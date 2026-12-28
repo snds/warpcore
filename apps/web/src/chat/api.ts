@@ -1,4 +1,5 @@
 import { ChatContext, QueuedMessage, type QueueMessageRequest, type AddProviderRequest, AliasesResponse, type EditProviderRequest, type AnswerTaskRequest, type CreateTaskRequest, TaskResponse, TasksResponse, TaskView, type TaskRepo, type TaskRunState, Doc, DocChangesResponse, DocResponse, DownloadSourceView, LibraryItem, PagesResponse, Message, ProvidersResponse, ScanResponse, Reply, SearchResult, Session, SourcesResponse, Spend, SpendCaps, type AliasInfo, type CreateSourceRequest, type UpdateSourceRequest, type DocKind, type Partition, type UpdateDocRequest, type UpdateSessionRequest, UpdateStatus, type UpdateMode, SuggestionsResponse, ContinueResponse, ProjectChatResponse, ProjectResponse, ProjectContextResponse, ContextMoveResponse, WorkspaceFoldersResponse, type UpdateProjectRequest, AutomationResponse, AutomationRunResponse, AutomationRunsResponse, AutomationsResponse, type CreateAutomationRequest, type UpdateAutomationRequest, type TaskAutonomy, type LineNote } from "@warpcore/contracts";
+import type { AnswerQuestionRequest } from "@warpcore/contracts/question";
 import { LatestFix, RepoFiles, RepoFileText } from "@warpcore/contracts/repo-files";
 import { z } from "zod";
 import { holdReload } from "../shell/can-reload";
@@ -154,6 +155,7 @@ export const api = {
   /** Takes back the newest message of the person's and its reply, stopping one being written. */
   takeBackLastTurn: (sessionId: string) => request(z.object({ message: Message }), `/sessions/${sessionId}/turns/last`, undefined, "DELETE").then((r) => r.message),
   /** Null when an agent took it instead, in a copy of the chat's repo: its task shows how that goes. */
+  answerQuestion: (sessionId: string, given: AnswerQuestionRequest) => request(z.object({ message: Message, reply: Reply.nullable(), work: z.string().optional() }), `/sessions/${sessionId}/answers`, given),
   startReply: (sessionId: string, alias: string, resume = false, budgetId?: string) =>
     request(z.object({ reply: Reply.nullable() }), `/sessions/${sessionId}/replies`, { alias, ...(resume && { resume }), ...(budgetId && { budgetId }) }).then((r) => r.reply),
   /** pi-desktop's follow-up queue. Each answer is the queue as it now stands. */

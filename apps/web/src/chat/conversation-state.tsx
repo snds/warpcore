@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { staysHere, type AliasInfo, type ChecklistItem, type LineNote, type Message, type QueuedMessage, type Partition, type Reply, type ReplyEvent, type Session, type Spend, type TaskRepo, type UpdateSessionRequest, DEFAULT_TASK_ALIAS } from "@warpcore/contracts";
+import type { AnswerQuestionRequest } from "@warpcore/contracts/question";
 import { starterMessage, starterOf, type Starter } from "@warpcore/contracts/starters";
 import { api, ApiFailure, EARLIER_PAGE, Offline, onApiTrouble, OPEN_PAGE } from "./api";
 import { isOnline, onConnection, useOnline } from "./connection";
@@ -123,6 +124,14 @@ export type ConversationState = {
   cancelWaiting: () => void;
   /** Takes the person's newest message and its reply back into the box, stopping the reply if it's running. */
   editLast: () => Promise<void>;
+  /** The question the box's words will answer: one picked with Something else, or the open one once typing starts. */
+  answering: Answering | null;
+  /** Points the box at a question, or with null, back at the chat. */
+  setAnswering: (to: Answering | null) => void;
+  /** Answers a chat's question, this one's or a thread's. Whether it went. */
+  answerQuestion: (sessionId: string, given: AnswerQuestionRequest) => Promise<boolean>;
+  /** Answers given here to other chats' questions, by the question. */
+  given: Record<string, { how: "chose" | "said"; words: string }>;
   /** An edit is on its way: a reply being written is stopping. */
   takingBack: boolean;
   /** Goes up each time something's put back in the box, so the box can take focus. */
@@ -180,6 +189,9 @@ export type ConversationState = {
   /** Connecting or removing a provider changes where an alias falls back to. */
   refreshAliases: () => Promise<void>;
 };
+
+/** `sessionId` null: an agent at work in this chat asked, and it hears what's said here. */
+export type Answering = { sessionId: string | null; callId: string; question: string };
 
 const ConversationContext = createContext<ConversationState | null>(null);
 
@@ -878,7 +890,72 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     }
     return sent;
   }, [alias, fail, live, newProjectId, partition, pickedBudget, remember, replyTo, repo, session, setNotice, startReply]);
-  const send = useCallback(async () => void (await sendWords(draft, true)), [draft, sendWords]);
+  // One question, answered from wherever it shows (coordination canvas): this chat's own, or a thread's.
+  const [given, setGiven] = useState<ConversationState["given"]>({});
+  const [picked, setPicked] = useState<(Answering & { chat: string | null }) | null>(null);
+  const [passedOver, setPassedOver] = useState<string | null>(null);
+  const openQuestion = useMemo((): Answering | null => {
+    const newest = messages.at(-1);
+    if (live || newest?.role !== "assistant") return null;
+    const of = (it: Session | undefined) => (it?.question ? { sessionId: it.id, callId: it.question.callId, question: it.question.question } : null);
+    const own = of(sessions.find((it) => it.id === newest.sessionId));
+    if (own && newest.toolCalls?.some((call) => call.id === own.callId)) return own;
+    const asking = (newest.threads ?? []).flatMap((link) => (link.way === "from" ? (of(sessions.find((it) => it.id === link.id)) ?? []) : []));
+    return asking.length === 1 ? asking[0]! : null;
+  }, [live, messages, sessions]);
+  const answering = useMemo(() => {
+    const still = picked && picked.chat === openId && (picked.sessionId === null || sessions.find((it) => it.id === picked.sessionId)?.question?.callId === picked.callId);
+    if (still) return picked;
+    return openQuestion && draft.trim() && !replyTo && passedOver !== openQuestion.callId ? openQuestion : null;
+  }, [draft, openId, openQuestion, passedOver, picked, replyTo, sessions]);
+  const setAnswering = useCallback(
+    (to: Answering | null) => {
+      setPicked(to && { ...to, chat: openedId.current });
+      setPassedOver(to ? null : (openQuestion?.callId ?? null));
+      if (to) setPutBack((n) => n + 1);
+    },
+    [openQuestion],
+  );
+  const answerQuestion = useCallback(
+    async (sessionId: string, given: AnswerQuestionRequest): Promise<boolean> => {
+      setNotice(null);
+      try {
+        const { message, reply, work } = await api.answerQuestion(sessionId, given);
+        setPicked(null);
+        setGiven((all) => ({ ...all, [given.callId]: { how: message.answered?.how ?? "said", words: message.content } }));
+        if (openedId.current === sessionId) {
+          setMessages((list) => (list.some((it) => it.id === message.id) ? list : [...list, message]));
+          if (reply) follow(reply);
+          else if (work) tasksChanged(sessionId);
+          setHandedTo(work ? sessionId : null);
+        }
+        return true;
+      } catch (err) {
+        fail(err);
+        // Answered elsewhere first: what was said there is brought in.
+        if (err instanceof ApiFailure && err.status === 409 && openedId.current === sessionId) await reload(sessionId).catch(() => {});
+        return false;
+      } finally {
+        void api.sessions().then(remember, () => {});
+      }
+    },
+    [fail, follow, reload, remember, setNotice],
+  );
+  /** The box's words, to the question it's answering. False: there's none, and they're a message. */
+  const sayAnswer = useCallback(async (): Promise<boolean> => {
+    const words = draft.trim();
+    if (!answering?.sessionId || !words || !isOnline()) return false;
+    setWaitingToSend(false);
+    setDraftState("");
+    // The saved words stay until they've gone, and come back if they don't.
+    if (await answerQuestion(answering.sessionId, { callId: answering.callId, words })) clearDraftIfUnchanged(openedId.current ?? NEW_DRAFT, draft);
+    else setDraftState((now) => now || draft);
+    return true;
+  }, [answerQuestion, answering, draft, setDraft]);
+  const send = useCallback(async () => {
+    if (await sayAnswer()) return;
+    if (await sendWords(draft, true)) setPicked(null);
+  }, [draft, sayAnswer, sendWords]);
   const starting = useRef(false);
   const start = useCallback(
     async (starter: Starter) => {
@@ -946,6 +1023,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
 
   const queueDraft = useCallback(
     async (how: { steer?: boolean } = {}) => {
+      if (await sayAnswer()) return;
       const typed = draft;
       const { content, replyTo: link } = outgoing(replyTo, typed.trim());
       if (!typed.trim() || !alias || !session) return;
@@ -960,7 +1038,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
         fail(err);
       }
     },
-    [alias, draft, fail, queued, replyTo, session],
+    [alias, draft, fail, queued, replyTo, session, sayAnswer],
   );
 
   const removeQueued = useCallback(
@@ -1013,8 +1091,11 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       setMessages((list) => list.filter((m) => m.seq < taken.seq));
       // Anything typed meanwhile stays, after the message.
       const now = typed.current;
-      setDraft(now.trim() ? `${taken.content}\n\n${now}` : taken.content);
-      setPutBack((n) => n + 1);
+      // A choice taken back opens its question again, and was never typed.
+      if (taken.answered?.how !== "chose") {
+        setDraft(now.trim() ? `${taken.content}\n\n${now}` : taken.content);
+        setPutBack((n) => n + 1);
+      }
       void api.sessions().then(remember, () => {});
     } catch (err) {
       fail(err);
@@ -1153,8 +1234,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const signInNeeded = failure?.signIn ?? false;
   const signInExpired = signInNeeded || expired;
   const value = useMemo<ConversationState>(
-    () => ({ status, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, projectId, setProjectId, repo, setRepo, budgetId, setBudgetId, offerRepo: setOfferedRepo, draftNew, handedOver, refreshMessages, unread, newAfter, aliasChoice: shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, modelCount: aliases.length, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, canContinue, checklist, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, start, answer, askNew, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases }),
-    [status, sessions, session, messages, offered, aliases.length, partition, projectId, setProjectId, repo, setRepo, budgetId, setBudgetId, draftNew, handedOver, refreshMessages, unread, newAfter, shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, takingBack, putBack, canRetry, canContinue, checklist, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, start, answer, askNew, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases],
+    () => ({ status, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, projectId, setProjectId, repo, setRepo, budgetId, setBudgetId, offerRepo: setOfferedRepo, draftNew, handedOver, refreshMessages, unread, newAfter, aliasChoice: shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, modelCount: aliases.length, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, answering, setAnswering, answerQuestion, given, takingBack, putBack, canRetry, canContinue, checklist, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, start, answer, askNew, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases }),
+    [status, sessions, session, messages, offered, aliases.length, partition, projectId, setProjectId, repo, setRepo, budgetId, setBudgetId, draftNew, handedOver, refreshMessages, unread, newAfter, shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, answering, setAnswering, answerQuestion, given, takingBack, putBack, canRetry, canContinue, checklist, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, start, answer, askNew, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases],
   );
 
   return <ConversationContext.Provider value={value}>{children}</ConversationContext.Provider>;

@@ -1,9 +1,9 @@
 {
   "bundle": {
-    "initialJsGzipKb": 408.5,
+    "initialJsGzipKb": 409.6,
     "initialCssGzipKb": 43.7,
     "largestLazyChunkGzipKb": 451.5,
-    "totalJsGzipKb": 2519
+    "totalJsGzipKb": 2523.5
   },
   "phone": {
     "fcpMs": 3530,

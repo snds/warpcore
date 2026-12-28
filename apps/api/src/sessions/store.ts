@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, gt, gte, inArray, lt, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { searchWords, type Citation, type CreateSessionRequest, type LineNote, type Message, type QueuedMessage, type SearchResult, type Session, type ThreadLink, type ToolCall, type UpdateSessionRequest } from "@warpcore/contracts";
 import { ASK_FORM_TOOL } from "@warpcore/contracts/ask-form";
+import { questionIn, type AnswerQuestionRequest } from "@warpcore/contracts/question";
 import type { Db } from "../db/client";
 import { asks, docs, messages, messageSummaries, projects, queuedMessages, replyDrafts, searchVector, sessions, tasks } from "../db/schema";
 import type { Summary } from "./compactor";
@@ -69,6 +70,7 @@ const toMessage = (row: typeof messages.$inferSelect): Message => ({
   replyTo: row.replyExcerpt !== null ? { id: row.replyToId, excerpt: row.replyExcerpt } : null,
   about: row.about ?? null,
   threads: row.threads ?? null,
+  answered: row.answered ?? null,
   suggestions: row.suggestions ?? null,
   createdAt: row.createdAt.toISOString(),
 });
@@ -131,7 +133,8 @@ export function createSessionStore(db: Db) {
           answeredByWork: sql<boolean>`exists (select 1 from ${tasks} where ${tasks.sessionId} = ${sessions.id} and ${tasks.askedSeq} >= ${sessions.lastSeq})`,
         })
         .from(sessions)
-        .leftJoin(messages, and(eq(messages.sessionId, sessions.id), eq(messages.seq, sessions.lastSeq)))
+        // Its newest message, not `lastSeq`: a number a turn taken back leaves behind is never used again.
+        .leftJoin(messages, and(eq(messages.sessionId, sessions.id), eq(messages.seq, sql`(select max(newest.seq) from ${messages} newest where newest.session_id = ${sessions.id})`)))
         .where(and(eq(sessions.ownerSub, ownerSub), opts.archived ? isNotNull(sessions.archivedAt) : isNull(sessions.archivedAt)))
         .orderBy(desc(sessions.updatedAt), desc(sessions.id))
         .limit(SESSION_PAGE);
@@ -141,8 +144,9 @@ export function createSessionStore(db: Db) {
         needsYou: Boolean(needsYou),
         working: Boolean(working),
         ask,
-        // The newest word is the model's ask form: the chat waits on the person (audit G4).
-        asking: role === "assistant" && (toolCalls ?? []).some((call) => call.name === ASK_FORM_TOOL),
+        // The newest word is the model's ask form or question: the chat waits on the person (audit G4).
+        asking: role === "assistant" && ((toolCalls ?? []).some((call) => call.name === ASK_FORM_TOOL) || questionIn(toolCalls) !== null),
+        question: role === "assistant" ? questionIn(toolCalls) : null,
       }));
     },
 
@@ -354,6 +358,38 @@ export function createSessionStore(db: Db) {
         await tx.delete(messages).where(and(eq(messages.sessionId, sessionId), gte(messages.seq, last.seq)));
         return toMessage(last);
       });
+    },
+
+    /**
+     * The person's answer to the question the chat waits on, as their message. Null: it isn't theirs. `"gone"`: it was
+     * answered already, here or on another device, or the talk has moved on, so nothing is written.
+     */
+    async answer(ownerSub: string, sessionId: string, given: AnswerQuestionRequest, alias: string | null): Promise<Message | null | "gone"> {
+      return db.transaction(async (tx) => {
+        const [session] = await tx.select({ seq: sessions.lastSeq }).from(sessions).where(owned(ownerSub, sessionId)).for("update");
+        if (!session) return null;
+        const [newest] = await tx.select().from(messages).where(eq(messages.sessionId, sessionId)).orderBy(desc(messages.seq)).limit(1);
+        const asked = newest?.role === "assistant" ? questionIn(newest.toolCalls) : null;
+        if (!asked || asked.callId !== given.callId || ("choice" in given && !asked.choices.some((it) => it.label === given.choice))) return "gone";
+        const [row] = await tx
+          .insert(messages)
+          .values({ sessionId, seq: session.seq + 1, role: "user", content: "choice" in given ? given.choice : given.words, alias, answered: { callId: asked.callId, question: asked.question, how: "choice" in given ? "chose" : "said" } })
+          .returning();
+        await tx.update(sessions).set({ lastSeq: session.seq + 1, updatedAt: sql`now()`, archivedAt: null }).where(eq(sessions.id, sessionId));
+        return toMessage(row!);
+      });
+    },
+
+    /** The question a chat waits on, if that's its newest word. */
+    async questionOf(sessionId: string) {
+      const [newest] = await db.select({ role: messages.role, toolCalls: messages.toolCalls }).from(messages).where(eq(messages.sessionId, sessionId)).orderBy(desc(messages.seq)).limit(1);
+      return newest?.role === "assistant" ? questionIn(newest.toolCalls) : null;
+    },
+
+    /** The alias a chat last used. */
+    async lastAlias(sessionId: string): Promise<string | null> {
+      const [row] = await db.select({ alias: messages.alias }).from(messages).where(and(eq(messages.sessionId, sessionId), isNotNull(messages.alias))).orderBy(desc(messages.seq)).limit(1);
+      return row?.alias ?? null;
     },
 
     /** The chat's queue, in the order it runs: steered first, then oldest first. `null` if it isn't the owner's. */

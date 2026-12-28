@@ -1,16 +1,15 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { AskRow, type AskRowChoice } from "@unicron/ui";
 import type { AskChoice, TaskView } from "@warpcore/contracts";
 import { api } from "../chat/api";
+import { QuestionCard } from "../chat/question-card";
 import { taskPath } from "../chat/route";
+import { useHeld } from "../shell/held";
 import { navigate } from "../shell/navigation";
 import { metaLine, When } from "../shell/when";
 import { wordsFor } from "./task-block";
 import { PROMPT_COPY, type PromptAnswer } from "./task-question";
 import { useNeedsYou } from "./tasks-state";
-
-/** How long an answer waits before it goes, so Undo can take it back (Ask Row, synapse#262). */
-export const UNDO_MS = 5_000;
 
 /**
  * A question's one-click choices. Yes-or-no: Deny is the safe answer, so it is the recommended one
@@ -27,71 +26,40 @@ export function askChoices(permission: boolean, offered: readonly AskChoice[] = 
 export const answerFor = (label: string, permission: boolean): PromptAnswer =>
   permission ? (label === PROMPT_COPY.once ? { how: "once" } : { how: "deny" }) : { how: "reply", text: label };
 
-/**
- * A task's question as one Ask Row, for lists of what needs the person (Home). A choice shows as
- * answered at once, with Undo; it goes to the server when the undo time is up, or straight away if
- * the row goes first, so a choice is never lost. A question that takes words opens the task.
- */
 const permissionOf = (task: TaskView) => task.waiting?.kind === "question" && task.waiting.permission;
 
+/**
+ * A task's question as one row, for lists of what needs the person (Home). Its own choices come with "Something
+ * else", answered right here; a permission is allow or deny, and a question with no choices opens the task.
+ */
 export function TaskAsk({ task, project }: { task: TaskView; project?: string }) {
   const { refresh } = useNeedsYou();
-  const [answer, setAnswer] = useState<string | null>(null);
-  const [sent, setSent] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const pending = useRef<{ label: string; timer: ReturnType<typeof setTimeout> } | null>(null);
-
-  const send = (label: string) => {
-    pending.current = null;
-    setSent(true);
+  const { held, hold, undo } = useHeld<string>((label) =>
     api.answerTask(task.id, answerFor(label, permissionOf(task))).then(refresh, (err: unknown) => {
-      setAnswer(null);
-      setSent(false);
       setProblem(wordsFor(err));
-    });
-  };
-
-  useEffect(
-    () => () => {
-      // Leaving the screen sends a held answer now rather than dropping it.
-      const held = pending.current;
-      if (held) {
-        clearTimeout(held.timer);
-        void api.answerTask(task.id, answerFor(held.label, permissionOf(task))).catch(() => undefined);
-      }
-    },
-    [task.id],
+      throw err;
+    }),
   );
 
   if (task.waiting?.kind !== "question") return null;
+  const { question, permission, choices = [] } = task.waiting;
   const open = () => navigate(taskPath(task.id));
+  const choose = (label: string) => {
+    setProblem(null);
+    hold(label);
+  };
+  const source = metaLine(project, task.title, <When at={task.updatedAt} />);
+  const answer = held?.value ?? null;
+  const onUndo = held?.sent ? undefined : undo;
 
   return (
     <div role="listitem" data-task={task.id} className="flex flex-col">
-      <AskRow
-        question={task.waiting.question}
-        source={metaLine(project, task.title, <When at={task.updatedAt} />)}
-        choices={askChoices(task.waiting.permission, task.waiting.choices)}
-        answer={answer}
-        onChoose={(label) => {
-          setProblem(null);
-          setAnswer(label);
-          pending.current = { label, timer: setTimeout(() => send(label), UNDO_MS) };
-        }}
-        onUndo={
-          sent
-            ? undefined
-            : () => {
-                if (pending.current) clearTimeout(pending.current.timer);
-                pending.current = null;
-                setAnswer(null);
-              }
-        }
-        replyLabel="Reply"
-        onReply={open}
-        openLabel="Open task"
-        onOpen={open}
-      />
+      {!permission && choices.length > 1 ? (
+        <QuestionCard question={{ question, choices, recommended: choices.find((it) => it.recommended)?.label }} source={source} answer={answer} onChoose={choose} onSay={choose} onUndo={onUndo} openLabel="Open task" onOpen={open} />
+      ) : (
+        <AskRow question={question} source={source} choices={askChoices(permission, choices)} answer={answer} onChoose={choose} onUndo={onUndo} replyLabel="Reply" onReply={open} openLabel="Open task" onOpen={open} />
+      )}
       {problem && (
         <p role="alert" className="px-3 pb-2 ps-8 type-caption text-critical-text">
           {problem}

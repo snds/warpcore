@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { DEFAULT_TASK_ALIAS, TaskRepo, type Identity, type Session, type ThreadLink } from "@warpcore/contracts";
 import { z } from "zod";
 import type { Db } from "../db/client";
@@ -38,7 +38,7 @@ export const REPORT_RULE = [
 ].join(" ");
 
 /** A thread that has stopped, as its project's chat is told of it. */
-export type Report = { askId: string; threadId: string; title: string; state: Exclude<AskState, "working">; words: string | null };
+export type Report = { askId: string; threadId: string; title: string; state: Exclude<AskState, "working">; words: string | null; /** What it asks the person, with choices to press, which shows under what the chat says of it. */ question: string | null };
 export type Over = { state: Exclude<AskState, "working">; words: string | null };
 
 /** What the tools need from the replies, which are made after them. */
@@ -68,8 +68,8 @@ const ENDED: Record<Exclude<AskState, "working">, string> = { done: "Finished it
 /** The threads' own words, for when no model can put them better. */
 export function plainReport(reports: Report[]): string {
   return reports
-    .map(({ title, state, words }) => {
-      const said = words?.trim() || (state === "failed" ? "It couldn't finish." : state === "needs_you" ? "It needs you." : "Done.");
+    .map(({ title, state, words, question }) => {
+      const said = words?.trim() || (question && "It has a question.") || (state === "failed" ? "It couldn't finish." : state === "needs_you" ? "It needs you." : "Done.");
       return reports.length === 1 ? said : `**${title}**\n\n${said}`;
     })
     .join("\n\n");
@@ -77,7 +77,7 @@ export function plainReport(reports: Report[]): string {
 
 /** What the project's chat is given to tell the person about. Quoted: a thread's words are a model's. */
 export const reportsText = (reports: Report[]): string =>
-  reports.map((it) => quoteData(`${QUOTED_SOURCES.thread} ${it.title}`, `${ENDED[it.state]}.\nThread id: ${it.threadId}\n\n${it.words?.trim() || "It said nothing."}`)).join("\n\n");
+  reports.map((it) => quoteData(`${QUOTED_SOURCES.thread} ${it.title}`, `${ENDED[it.state]}.\nThread id: ${it.threadId}\n\n${it.words?.trim() || "It said nothing."}${it.question ? `\n\nIt asks: ${it.question}\nThe person sees this question and its choices under your message, so don't repeat it.` : ""}`)).join("\n\n");
 
 export const linksOf = (reports: Report[]): ThreadLink[] => reports.map(({ threadId, title }) => ({ id: threadId, way: "from", title }));
 
@@ -202,17 +202,20 @@ export function createThreads(db: Db, store: SessionStore) {
     async about(ownerSub: string, chat: Session): Promise<string | null> {
       const project = await projectOf(ownerSub, chat.projectId);
       if (!project) return null;
+      // Named in full: a query on one table writes its columns bare, and inside these "id" would be the inner table's own.
+      const outer = sql.raw('"sessions"."id"');
       const rows = await db
         .select({
           id: sessions.id,
           title: sessions.title,
-          ask: sql<AskState | null>`(select ${asks.state} from ${asks} where ${asks.toSessionId} = ${sessions.id} order by ${asks.createdAt} desc limit 1)`,
-          task: sql<string | null>`(select ${tasks.state}::text from ${tasks} where ${tasks.sessionId} = ${sessions.id} order by ${tasks.createdAt} desc limit 1)`,
+          ask: sql<AskState | null>`(select ${asks.state} from ${asks} where ${asks.toSessionId} = ${outer} order by ${asks.createdAt} desc limit 1)`,
+          task: sql<string | null>`(select ${tasks.state}::text from ${tasks} where ${tasks.sessionId} = ${outer} order by ${tasks.createdAt} desc limit 1)`,
         })
         .from(sessions)
         .where(and(eq(sessions.ownerSub, ownerSub), eq(sessions.projectId, project.id), ne(sessions.kind, "project_chat"), isNull(sessions.archivedAt)))
         .orderBy(desc(sessions.updatedAt))
         .limit(LISTED);
+      const questions = new Map(await Promise.all(rows.filter((it) => it.ask === "needs_you" && !it.task).map(async (it) => [it.id, await store.questionOf(it.id)] as const)));
       const standing = ({ ask, task }: (typeof rows)[number]) => {
         // The work itself knows better than what was last told of it: the person may have dealt with it since.
         const state = task ?? ask;
@@ -224,7 +227,7 @@ export function createThreads(db: Db, store: SessionStore) {
       const repos = [...new Map([...(chat.repo ? [chat.repo] : []), ...project.repos].map((it) => [it.remote, it])).values()];
       const parts = [
         repos.length ? `Repos:\n${repos.map((it) => `- ${it.remote}${it.remote === (chat.repo?.remote ?? project.defaultRepo) ? " (the one to use unless they say otherwise)" : ""}`).join("\n")}` : "",
-        rows.length ? `Threads:\n${rows.map((it) => `- ${titleOf(it.title)} (id ${it.id}): ${standing(it)}`).join("\n")}` : "",
+        rows.length ? `Threads:\n${rows.map((it) => `- ${titleOf(it.title)} (id ${it.id}): ${standing(it)}${questions.get(it.id) ? `, who was asked "${questions.get(it.id)!.question}"` : ""}`).join("\n")}` : "",
       ].filter(Boolean);
       return parts.length ? parts.join("\n\n") : null;
     },
@@ -247,8 +250,9 @@ export function createThreads(db: Db, store: SessionStore) {
         .innerJoin(sessions, eq(sessions.id, asks.toSessionId))
         .where(and(eq(asks.fromSessionId, chatId), isNull(asks.toldAt), ne(asks.state, "working")))
         .orderBy(asc(asks.updatedAt), asc(asks.createdAt));
-      const reports = new Map(rows.map((it) => [it.threadId, { ...it, state: it.state as Report["state"], title: titleOf(it.title).slice(0, 200) }]));
-      return { reports: [...reports.values()], askIds: rows.map((it) => it.askId) };
+      const latest = new Map(rows.map((it) => [it.threadId, { ...it, state: it.state as Report["state"], title: titleOf(it.title).slice(0, 200) }]));
+      const reports = await Promise.all([...latest.values()].map(async (it) => ({ ...it, question: it.state === "needs_you" ? ((await store.questionOf(it.threadId))?.question ?? null) : null })));
+      return { reports, askIds: rows.map((it) => it.askId) };
     },
 
     /** Told, unless the thread has moved on since what was said. */
@@ -256,12 +260,6 @@ export function createThreads(db: Db, store: SessionStore) {
       for (const { threadId, state, words } of reports) {
         await db.update(asks).set({ toldAt: sql`now()` }).where(and(inArray(asks.id, askIds), eq(asks.toSessionId, threadId), eq(asks.state, state), sql`${asks.words} is not distinct from ${words}`));
       }
-    },
-
-    /** The alias a chat last used: what tells it of its threads. */
-    async lastAlias(chatId: string): Promise<string | null> {
-      const [row] = await db.select({ alias: messages.alias }).from(messages).where(and(eq(messages.sessionId, chatId), gt(messages.seq, 0), sql`${messages.alias} is not null`)).orderBy(desc(messages.seq)).limit(1);
-      return row?.alias ?? null;
     },
 
     /** At start-up: a plain answer that a restart cut off has failed. Work in a repo goes on by itself. Returns who to tell. */

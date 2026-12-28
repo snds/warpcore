@@ -18,6 +18,7 @@
     "./repo-files": "./src/repo-files.ts",
     "./session-requests": "./src/session-requests.ts",
     "./push": "./src/push.ts",
+    "./question": "./src/question.ts",
     "./starters": "./src/starters.ts",
     "./sync": "./src/sync.ts",
     "./this-computer": "./src/this-computer.ts"
