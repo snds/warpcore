@@ -54,7 +54,7 @@ Supporting text that may only repeat what the screen already shows.
 
 ## Is it worded well?
 
-70 of 1741 sentences.
+66 of 1741 sentences.
 
 | Text | Where | What the check says |
 |---|---|---|
@@ -70,7 +70,6 @@ Supporting text that may only repeat what the screen already shows.
 | Leave it out | apps/web/src/chat/context-panel/changes-tab.tsx:337 | Look: 'Leave it' points at something this text never names. |
 | Open it | apps/web/src/chat/continue-chip.tsx:67 | Look: 'Open it' points at something this text never names. |
 | It may have been deleted on another device. | apps/web/src/chat/conversation.tsx:1022 | Look: 'It' points at something this text never names. |
-| Tokens | apps/web/src/chat/message-bubble.tsx:62 | **Fix:** 'Tokens' is a word the makers use. Say what it means for the reader. |
 | It may have been deleted, on this device or another. | apps/web/src/docs/doc-reader.tsx:213 | Look: 'It' points at something this text never names. |
 | It opens like an app, without the browser bar, and can tell you when something needs you. | apps/web/src/home/on-this-phone.tsx:49 | Look: 'It' points at something this text never names. |
 | Got it | apps/web/src/home/on-this-phone.tsx:59 | Look: 'Got it' points at something this text never names. |
@@ -111,9 +110,6 @@ Supporting text that may only repeat what the screen already shows.
 | Its sign-in ended | apps/web/src/setup/models.tsx:342 | Look: 'Its' points at something this text never names. |
 | Its page was closed before it finished. | apps/web/src/setup/models.tsx:396 | Look: 'Its' points at something this text never names. |
 | It may have moved. Pick it again, or choose another. | apps/web/src/setup/workspace.tsx:160 | Look: 'It' points at something this text never names. |
-| Workspace context: {…} {…}, about {…} tokens. Show what's in it | apps/web/src/tasks/context-chip.tsx:27 | **Fix:** 'tokens' is a word the makers use. Say what it means for the reader. |
-| \~{…} tokens | apps/web/src/tasks/context-chip.tsx:49 | **Fix:** 'tokens' is a word the makers use. Say what it means for the reader. |
-| tokens | apps/web/src/tasks/context-chip.tsx:72 | **Fix:** 'tokens' is a word the makers use. Say what it means for the reader. |
 | It's already here. | apps/web/src/tasks/repo-picker.tsx:132 | Look: 'It' points at something this text never names. |
 | It ends before it runs. This can't be undone. | apps/web/src/tasks/task-cancel.tsx:28 | Look: 'It' points at something this text never names. |
 | Its steps and changes go with it. This can't be undone. | apps/web/src/tasks/task-cancel.tsx:66 | Look: 'Its' points at something this text never names. |
