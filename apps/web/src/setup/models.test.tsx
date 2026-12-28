@@ -65,11 +65,11 @@ describe("setup's Models step", () => {
     show(host);
     fireEvent.click((await row("Claude Code")).getByRole("button", { name: "Fix" }));
     const dialog = within(await screen.findByRole("dialog", { name: "Connect Claude" }));
-    fireEvent.change(dialog.getByLabelText("Or use a Claude API key"), { target: { value: " sk-ant-x " } });
+    fireEvent.change(dialog.getByLabelText("Claude API key"), { target: { value: " sk-ant-x " } });
     const connect = vi.spyOn(host.models, "connect");
     fireEvent.click(dialog.getByRole("button", { name: "Connect" }));
     expect(await dialog.findByText("That key isn't valid. Copy it again, or make a new one.")).toBeInTheDocument();
-    expect(connect).toHaveBeenCalledWith("anthropic", "sk-ant-x");
+    expect(connect).toHaveBeenCalledWith("anthropic", "sk-ant-x", undefined);
     fireEvent.click(dialog.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("Finish in your browser")).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -83,6 +83,28 @@ describe("setup's Models step", () => {
     fireEvent.click(dialog.getByRole("button", { name: "Connect" }));
     expect(await (await row("Groq")).findByText("Added")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
+  });
+
+  it("shows the other clouds when asked, with a link to each one's keys and Cloudflare's account ID", async () => {
+    const host = with_(NOTHING);
+    const keys = vi.spyOn(host.models, "openKeys");
+    const connect = vi.spyOn(host.models, "connect");
+    show(host);
+    await row("Groq");
+    expect(screen.queryByText("DeepInfra")).toBeNull();
+    press("See more");
+    for (const name of ["Claude API key", "Google AI Studio", "DeepInfra"]) expect(screen.getByText(name)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "See more" })).toBeNull();
+    fireEvent.click((await row("Cloudflare Workers AI")).getByRole("button", { name: "Connect" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Connect Cloudflare Workers AI" }));
+    fireEvent.click(dialog.getByRole("link", { name: "Get a free key from Cloudflare Workers AI" }));
+    expect(keys).toHaveBeenCalledWith("cloudflare");
+    fireEvent.change(dialog.getByLabelText("Cloudflare Workers AI API key"), { target: { value: "cf" } });
+    expect(dialog.getByRole("button", { name: "Connect" })).toBeDisabled();
+    fireEvent.change(dialog.getByLabelText("Account ID"), { target: { value: "0123456789abcdef0123456789abcdef" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Connect" }));
+    expect(await (await row("Cloudflare Workers AI")).findByText("Added")).toBeInTheDocument();
+    expect(connect).toHaveBeenCalledWith("cloudflare", "cf", "0123456789abcdef0123456789abcdef");
   });
 
   it("starts Ollama, and says so when it never comes up", async () => {

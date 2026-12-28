@@ -73,5 +73,35 @@
     "text": "Your Claude plan pays",
     "job": "limit",
     "without": "People fear a second bill."
+  },
+  {
+    "text": "A Linear workspace admin has to approve it.",
+    "job": "limit",
+    "without": "Someone who isn't an admin tries again and gets the same failure, with nothing saying why."
+  },
+  {
+    "text": "Make an app in Linear , then paste its details here.",
+    "job": "next-step",
+    "without": "The fields ask for an ID and a secret that don't exist until an app is made in Linear."
+  },
+  {
+    "text": "Get a free key from {…} , then paste it here with your account ID. {…} bills you for what you use.",
+    "job": "next-step",
+    "without": "The field asks for a key, and nothing says where one comes from or that a paid one costs money."
+  },
+  {
+    "text": "Get a free key from {…} , then paste it here. {…} bills you for what you use.",
+    "job": "next-step",
+    "without": "The field asks for a key, and nothing says where one comes from or that a paid one costs money."
+  },
+  {
+    "text": "Get a key from {…} , then paste it here with your account ID. {…} bills you for what you use.",
+    "job": "next-step",
+    "without": "The field asks for a key, and nothing says where one comes from or that a paid one costs money."
+  },
+  {
+    "text": "Get a key from {…} , then paste it here. {…} bills you for what you use.",
+    "job": "next-step",
+    "without": "The field asks for a key, and nothing says where one comes from or that a paid one costs money."
   }
 ]

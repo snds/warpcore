@@ -26,6 +26,7 @@ import { DetailChrome } from "../../shell/detail-chrome";
 import { meta } from "../../shell/format";
 import { applyProviders, useProviders } from "./providers-store";
 import { ACCOUNT_ID, disconnectEffects, KEY_SAVED, PLAN_WORDS, READ_ONLY, SIGN_IN_LINE, TRAINS, wordsFor } from "./words";
+import { KeyLine } from "./key-line";
 import { AgentLimits } from "./agent-limits";
 import { onThisComputer } from "../../shell/projects";
 import { useViewer } from "../../shell/status";
@@ -210,6 +211,7 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
 
   const keyFields = (
     <>
+      {provider.keysUrl && <KeyLine provider={provider} />}
       {provider.needsAccountId && (
         <TextField
           label="Account ID"
@@ -219,7 +221,6 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
           spellCheck={false}
           maxLength={32}
           disabled={busy !== null}
-          helper="32 characters, 0 to 9 and a to f."
           error={account.trim().length === 32 && !accountOk ? "Only 0 to 9 and a to f." : asked && !accountOk ? "Enter the account ID: 32 characters, 0 to 9 and a to f." : undefined}
         />
       )}
@@ -231,13 +232,6 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
         disabled={busy !== null}
         required
         error={keyError ?? (asked && mode === "connect" && !key.trim() ? `Enter your ${provider.label} API key.` : undefined)}
-        description={
-          provider.keysUrl ? (
-            <a className="underline" href={provider.keysUrl} target="_blank" rel="noreferrer noopener">
-              Get a key from {provider.label}
-            </a>
-          ) : undefined
-        }
       />
     </>
   );

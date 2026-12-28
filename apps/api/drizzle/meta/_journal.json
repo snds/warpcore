@@ -351,6 +351,13 @@
       "when": 1798343325378,
       "tag": "0049_line_notes",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1798418953547,
+      "tag": "0050_linear_sign_in",
+      "breakpoints": true
     }
   ]
 }

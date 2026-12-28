@@ -72,7 +72,9 @@ export interface ModelsHost {
   /** Tries the helper model's download again now. It also does by itself. */
   helper(): Promise<ThisComputer>;
   providers(): Promise<ProvidersResponse>;
-  connect(id: string, key: string): Promise<void>;
+  connect(id: string, key: string, accountId?: string): Promise<void>;
+  /** Opens the page where a provider hands out its keys. */
+  openKeys(id: string): Promise<void>;
   /** Opens OpenRouter's sign-in in the browser. It comes back to the server by itself. */
   openRouter(): Promise<void>;
   startApp(id: "ollama" | "lmstudio"): Promise<void>;
@@ -152,7 +154,8 @@ export function desktopHost(): SetupHost | null {
       openGrok: () => ask("open-grok"),
       helper: () => ask("helper"),
       providers: () => ask("providers"),
-      connect: (id, key) => ask("connect", { id, key }),
+      connect: (id, key, accountId) => ask("connect", { id, key, accountId }),
+      openKeys: (id) => ask("open-keys", { id }),
       openRouter: () => ask("open-router"),
       startApp: (id) => ask("start-app", { id }),
       getApp: (id) => ask("get-app", { id }),

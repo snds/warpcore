@@ -23,6 +23,14 @@ test("Providers lists each agent in the order work uses them, with what's left i
   await expectNoBlockingViolations(page);
 });
 
+test("what's left stays while a row is hovered, beside its menu", async ({ page }) => {
+  await start(page);
+  await page.goto("/settings/models");
+  await rows(page).nth(1).hover();
+  await expect(rows(page).nth(1).getByText("14% left")).toBeVisible();
+  await expect(rows(page).nth(1).getByRole("button", { name: /More actions/ })).toHaveCSS("opacity", "1");
+});
+
 test("an agent moves up its list from the row's menu, for that job only", async ({ page }) => {
   const { api } = await start(page);
   await page.goto("/settings/models");
@@ -53,7 +61,7 @@ test("Copilot and Grok Build say what they need before they download", async ({ 
   await start(page);
   await page.goto("/settings/models");
   await expect(page.getByText("Downloads about 600 MB. GitHub asks for wide access.")).toBeVisible();
-  await expect(page.getByText("Downloads about 210 MB. Can't run tests in a repo.")).toBeVisible();
+  await expect(page.getByText("Downloads about 210 MB. Edits code but can't run it.")).toBeVisible();
   await page.getByRole("button", { name: "Sign in: GitHub Copilot" }).click();
   await expect(page.getByText(/42%/)).toBeVisible();
 });

@@ -11,6 +11,12 @@ app's own page. It joins the list once that's done.
 
 An app added by address says **Nobody has checked this app**. Add it only if you trust who runs it.
 
+## Connect Linear
+
+Press **Connect** beside Linear, approve on Linear's page, and pick the team that gets the issues. A Linear
+workspace admin has to approve it. To use an app you made in Linear instead, open **…** and pick
+**Use your own Linear app**.
+
 ## What chats may do
 
 | Rule | Meaning |

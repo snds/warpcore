@@ -31,6 +31,9 @@ export const ROUTES: Record<string, RouteRule> = {
   "GET /api/connectors": viewer,
   "POST /api/connectors/linear": owner,
   "DELETE /api/connectors/linear": owner,
+  "POST /api/connectors/linear/sign-in": owner,
+  "GET /api/connectors/linear/sign-in": viewer,
+  "POST /api/connectors/linear/team": owner,
   // Other apps: an owner's own, by the sign-in. Adding one makes this server call an address they typed.
   "GET /api/connectors/apps": owner,
   "GET /api/connectors/apps/signed-in": owner,

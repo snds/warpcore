@@ -479,7 +479,9 @@ export const linearConnection = pgTable("linear_connection", {
   ownerSub: text("owner_sub").notNull(),
   teamKey: text("team_key").notNull(),
   clientId: text("client_id").notNull(),
-  secretSealed: bytes("secret_sealed").notNull(),
+  /** Of an app typed in by hand. Null for a sign-in on Linear's page, which renews with `refreshSealed`. */
+  secretSealed: bytes("secret_sealed"),
+  refreshSealed: bytes("refresh_sealed"),
   tokenSealed: bytes("token_sealed").notNull(),
   expiresAt: timestamp("expires_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

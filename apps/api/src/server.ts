@@ -218,8 +218,10 @@ const monitor = createMonitor({
 const stopMonitor = monitor.startSweeping();
 // T3, G3: Linear follows each task, through Warpcore's own sign-in (Settings › Connectors) or, without one,
 // Synapse's Linear route. Neither: the mirror waits until one is connected.
+// Where a sign-in that began in Settings › Connectors comes back to: the app's own address, or the server's.
+const appSignedIn = local ? `http://127.0.0.1:${config.port}${APP_SIGNED_IN}` : new URL("/api/connectors/apps/signed-in", config.monitor.appUrl).href;
 const synapseLinear = config.syServiceSocket ? syLinearLocal(config.syServiceSocket) : config.syRemote ? syLinearRemote(config.syRemote) : null;
-const linearPort = createLinearHub({ db, synapse: synapseLinear, synapseAt: config.syServiceSocket ? "this-computer" : config.syRemote ? "another-computer" : null, sealer: config.sourcesKey ? createSealer(config.sourcesKey) : null, owners: config.linearMirrorOwners });
+const linearPort = createLinearHub({ db, synapse: synapseLinear, synapseAt: config.syServiceSocket ? "this-computer" : config.syRemote ? "another-computer" : null, sealer: config.sourcesKey ? createSealer(config.sourcesKey) : null, owners: config.linearMirrorOwners, signIn: config.linearClientId ? { clientId: config.linearClientId, redirectUrl: appSignedIn } : null });
 const stopLinear = createLinearMirror({ db, port: linearPort, owners: () => linearPort.owners(), appUrl: config.monitor.appUrl, clean: customerScrubber(config.monitor.customerTerms) }).start();
 const stopPausing = pauser.startTicking();
 // D12: checks for a newer published build at start and every 6 hours (a switch), and when asked.
@@ -299,9 +301,11 @@ pastWork?.start();
 const connectedApps = createConnectedApps({
   db,
   sealer: config.sourcesKey ? createSealer(config.sourcesKey) : null,
-  redirectUrl: local ? `http://127.0.0.1:${config.port}${APP_SIGNED_IN}` : new URL("/api/connectors/apps/signed-in", config.monitor.appUrl).href,
+  redirectUrl: appSignedIn,
   fetchFn: outsideFetch(),
 });
+/** Linear's comes back to the same place as the other apps'. */
+const finishSignIn = async (back: URLSearchParams, sub: string) => (await linearPort.signIn?.finish(back, sub)) || (await connectedApps.finish(back, sub));
 const app = createApp(
   auth,
   sessionStore,
@@ -340,7 +344,7 @@ const app = createApp(
 // After createApp, which fills in what runs check-ins.
 const stopAutomations = createScheduler({ store: automationStore, runtime: automationRuntime }).start();
 
-const server = serve({ fetch: local ? await local.serving(app, localModels?.providers.finishSignIn, yourServer, (back) => connectedApps.finish(back, LOCAL_IDENTITY.sub)) : app.fetch, port: config.port, hostname: config.host }, (info) => {
+const server = serve({ fetch: local ? await local.serving(app, localModels?.providers.finishSignIn, yourServer, (back) => finishSignIn(back, LOCAL_IDENTITY.sub)) : app.fetch, port: config.port, hostname: config.host }, (info) => {
   const mode = "devNoAuth" in config.access ? "DEV, no Access check" : "localKey" in config.access ? "this computer only" : `Access team ${config.access.team}`;
   // The desktop app waits for this line before it opens its window.
   console.log(`warpcore-api listening on ${info.address}:${info.port} (${mode})`);

@@ -9,6 +9,9 @@ import type { LinearPort } from "./port";
 export const GRAPHQL_URL = "https://api.linear.app/graphql";
 const MARKER = "Warpcore task: ";
 
+/** Where a team without Agent states shows each status: its first state of that kind, "In Review" for a review. */
+const KINDS: Record<string, string> = { todo: "unstarted", working: "started", needs_input: "started", review: "started", done: "completed" };
+
 /** The Agent statuses, and each one's state in the team. */
 const STATUSES = [
   ["todo", "Agent Todo"],
@@ -43,14 +46,14 @@ export function directLinear(options: { token: () => Promise<string>; teamKey: s
   const key = options.teamKey;
 
   async function team() {
-    const d = await ask("query($key:String!){teams(filter:{key:{eq:$key}}){nodes{id states{nodes{id name type}}}}}", { key });
+    const d = await ask("query($key:String!){teams(filter:{key:{eq:$key}}){nodes{id states{nodes{id name type position}}}}}", { key });
     const t = d.teams?.nodes?.[0];
     if (!t?.id) throw new Error(`Linear has no team ${key} the app can see`);
-    const states: { id: string; name: string; type: string }[] = t.states?.nodes ?? [];
+    const states: { id: string; name: string; type: string; position?: number }[] = [...(t.states?.nodes ?? [])].sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
     const ids = new Map<string, string>();
     for (const [status, name] of STATUSES) {
       // The completed one may be named otherwise: the first completed state starting "Agent".
-      const found = states.find((s) => s.name === name) ?? (status === "done" ? states.find((s) => s.type === "completed" && s.name.startsWith("Agent")) : undefined);
+      const found = states.find((s) => s.name === name) ?? (status === "done" ? states.find((s) => s.type === "completed" && s.name.startsWith("Agent")) : undefined) ?? (status === "review" ? states.find((s) => s.type === "started" && /review/i.test(s.name)) : undefined) ?? states.find((s) => s.type === KINDS[status]);
       if (!found) throw new Error(`team ${key} has no "${name}" state`);
       ids.set(status, found.id);
     }

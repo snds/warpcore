@@ -203,7 +203,7 @@ export function createApp(
     automationRuntime.task = scheduledTaskRunner({ note: (id) => budgets?.note(id, { use: "automations", picked: null }), branchOf, sessions: store, store: tasks.store, runner: tasks.runner, lastTaskId: automations ? (id) => automations.lastTaskId(id) : undefined, taskCap: caps ? async () => (await caps.get().catch(() => null))?.taskUsd ?? null : undefined });
   }
   if (projects) app.route("/projects", projectRoutes(projects, onDocDeleted, contexts ?? undefined));
-  app.route("/connectors/apps", connectedAppRoutes(connectedApps, isOwner));
+  app.route("/connectors/apps", connectedAppRoutes(connectedApps, isOwner, linear && "signIn" in linear ? linear.signIn : null));
   app.route("/connectors", connectorRoutes(linear, isOwner, gitHub));
   if (push) app.route("/push", pushRoutes(push));
   if (tray) app.route("/notifications", notificationRoutes(tray, isOwner));

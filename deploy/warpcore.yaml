@@ -74,6 +74,7 @@ services:
       SY_REMOTE_TOKEN: ${SY_REMOTE_TOKEN:-}
       # T3: Linear follows these people's tasks, through Synapse's Linear route above. No Linear token here, ever.
       LINEAR_MIRROR_OWNERS: ${LINEAR_MIRROR_OWNERS:-}
+      LINEAR_CLIENT_ID: ${LINEAR_CLIENT_ID:-}
       # D12: Settings → Updates, for these sign-ins only (comma-separated emails), and the checkout its command updates.
       WARPCORE_OWNERS: ${WARPCORE_OWNERS:-}
       WARPCORE_SRC_DIR: ${WARPCORE_SRC_DIR:-/mnt/user/appdata/warpcore/src}

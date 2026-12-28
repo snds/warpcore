@@ -16,7 +16,7 @@ one has its own address, `/settings/models/<id>`. On a phone it opens as its own
 - **Claude:** open it, paste a key from console.anthropic.com › API keys and press **Connect**. Claude
   answers last for General and Coding (Haiku and Sonnet), and first for Strongest (Opus), on the paid
   plan, priced from the gateway's own price list. Disconnect it and nothing goes to Claude at all.
-- **Everything else:** open it, paste the key from the provider's key page (**Get a key from …**, under
+- **Everything else:** open it, paste the key from the provider's key page (**Get a key from …**, above
   the box) and press **Connect**. Cloudflare also needs your account ID (32 characters, from the
   dashboard's sidebar). If the provider refuses the key, it stays in the box with the reason, to fix.
 

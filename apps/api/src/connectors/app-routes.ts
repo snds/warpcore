@@ -2,6 +2,7 @@ import { Hono, type Context } from "hono";
 import type { ApiError, Identity } from "@warpcore/contracts";
 import { AddAppRequest, ChangeAppRequest, LookAtAppRequest, type AddAppResponse, type ConnectedAppsResponse } from "@warpcore/contracts/connected-apps";
 import type { AccessVariables } from "../access";
+import type { LinearHub } from "../linear/connection";
 import { AppError, type AppRefusal, type ConnectedApps } from "./apps";
 import { signedInPage } from "./signed-in-page";
 
@@ -14,7 +15,9 @@ const SAID: Record<AppRefusal, { status: 404 | 409 | 422; message: string }> = {
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 /** /api/connectors/apps: the owner's other apps. A sign-in is never part of an answer. */
-export function connectedAppRoutes(apps: ConnectedApps | null, isOwner: (identity: Identity) => boolean) {
+export function connectedAppRoutes(apps: ConnectedApps | null, isOwner: (identity: Identity) => boolean, linear: LinearHub["signIn"] = null) {
+  /** Linear's own sign-in comes back to the same address. */
+  const finish = async (back: URLSearchParams, sub: string) => (await linear?.finish(back, sub)) || (await apps?.finish(back, sub)) !== undefined;
   const app = new Hono<{ Variables: AccessVariables }>();
   type C = Context<{ Variables: AccessVariables }>;
   const says = (c: C, status: 400 | 403 | 404 | 409 | 422, code: ApiError["error"]["code"], message: string) => c.json<ApiError>({ error: { code, message } }, status);
@@ -42,7 +45,7 @@ export function connectedAppRoutes(apps: ConnectedApps | null, isOwner: (identit
   app.get("/signed-in", async (c) => {
     c.header("Cache-Control", "no-store");
     c.header("Referrer-Policy", "no-referrer");
-    const done = apps ? await apps.finish(new URL(c.req.url).searchParams, c.get("identity").sub).then(() => true, () => false) : false;
+    const done = await finish(new URL(c.req.url).searchParams, c.get("identity").sub).catch(() => false);
     // On a server the sign-in took over Warpcore's own tab, so it goes straight back.
     return done ? c.redirect("/settings/connectors", 303) : c.html(signedInPage(false, "/settings/connectors"), 400);
   });

@@ -247,6 +247,7 @@ describe("the Providers section", () => {
     render(<ProviderSettings />);
     const dialog = await detail("Connect Cloudflare Workers AI");
     expect(dialog.getByText("Providers · Free")).toBeTruthy();
+    expect(dialog.getByRole("link", { name: "Get a free key from Cloudflare Workers AI" }).closest("p")!.textContent).toBe("Get a free key from Cloudflare Workers AI, then paste it here with your account ID.");
     expect(dialog.queryByText("Enter your Cloudflare Workers AI API key.")).toBeNull();
     fireEvent.click(dialog.getByRole("button", { name: "Connect" }));
     expect(dialog.getByText("Enter your Cloudflare Workers AI API key.")).toBeTruthy();

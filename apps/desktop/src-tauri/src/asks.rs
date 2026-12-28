@@ -45,7 +45,15 @@ pub enum Ask {
     /// The helper model's download, tried again now.
     Helper,
     Providers,
-    Connect { id: String, key: String },
+    Connect {
+        id: String,
+        key: String,
+        /// Only for a provider that asks for one (Cloudflare).
+        #[serde(default, rename = "accountId")]
+        account_id: Option<String>,
+    },
+    /// The page where a provider hands out its keys, in the person's browser.
+    OpenKeys { id: String },
     /// OpenRouter's sign-in, in the person's browser.
     OpenRouter,
     /// The GitHub accounts and the Synapse on this computer.
@@ -89,7 +97,18 @@ fn answer(app: &AppHandle, ask: Ask) -> Answer {
         Ask::OpenGrok => open_waiting(app, "grok"),
         Ask::Helper => call(app, "POST", "this-computer/helper", None),
         Ask::Providers => call(app, "GET", "providers", None),
-        Ask::Connect { id, key } => call(app, "PUT", &format!("providers/{}", plain(&id)?), Some(json!({ "apiKey": key }))),
+        Ask::Connect { id, key, account_id } => {
+            let mut said = json!({ "apiKey": key });
+            if let Some(account) = account_id {
+                said["accountId"] = account.into();
+            }
+            call(app, "PUT", &format!("providers/{}", plain(&id)?), Some(said))
+        }
+        Ask::OpenKeys { id } => {
+            let listed = call(app, "GET", "providers", None)?;
+            let one = listed["providers"].as_array().and_then(|all| all.iter().find(|it| it["id"] == id.as_str()));
+            one.and_then(|it| it["keysUrl"].as_str()).map_or(Err("no page".into()), browse)
+        }
         Ask::OpenRouter => {
             let page = call(app, "POST", "this-computer/openrouter/sign-in", None)?;
             page["url"].as_str().map_or(Err("no sign-in page".into()), browse)
@@ -210,7 +229,9 @@ mod tests {
     fn asks_are_a_fixed_set() {
         let read = |text| serde_json::from_str::<Ask>(text);
         assert!(matches!(read(r#"{"do":"start-app","id":"lmstudio"}"#), Ok(Ask::StartApp { id: ModelApp::LmStudio })));
-        assert!(matches!(read(r#"{"do":"connect","id":"groq","key":"k"}"#), Ok(Ask::Connect { .. })));
+        assert!(matches!(read(r#"{"do":"connect","id":"groq","key":"k"}"#), Ok(Ask::Connect { account_id: None, .. })));
+        assert!(matches!(read(r#"{"do":"connect","id":"cloudflare","key":"k","accountId":"a"}"#), Ok(Ask::Connect { account_id: Some(_), .. })));
+        assert!(matches!(read(r#"{"do":"open-keys","id":"groq"}"#), Ok(Ask::OpenKeys { .. })));
         assert!(matches!(read(r#"{"do":"open-chat-gpt"}"#), Ok(Ask::OpenChatGpt)));
         assert!(matches!(read(r#"{"do":"open-copilot"}"#), Ok(Ask::OpenCopilot)));
         assert!(matches!(read(r#"{"do":"open-grok"}"#), Ok(Ask::OpenGrok)));

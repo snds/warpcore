@@ -92,6 +92,8 @@ const Env = z
      * through Synapse's Linear route (SY_SERVICE_SOCKET or SY_REMOTE_URL), so no Linear token is ever set here (TX16).
      */
     LINEAR_MIRROR_OWNERS: z.string().default(""),
+    /** An OAuth app at Linear that sends people back to this server. The desktop app has Warpcore's own. */
+    LINEAR_CLIENT_ID: z.preprocess((v) => (v === "" ? undefined : v), z.string().trim().max(200).optional()),
     /** D12: this build's version (deploy/version.sh), baked into the image. Empty: Settings can't compare. */
     WARPCORE_VERSION: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().optional()),
     /** D12: the sign-ins (emails, comma-separated) that see Settings → Updates. Empty: nobody does. */
@@ -157,6 +159,8 @@ export type Config = {
   sySources: string | null;
   syRemote: { url: string; token: string } | null;
   linearMirrorOwners: string[];
+  /** Null: Linear is connected with an app's id and secret, typed in. */
+  linearClientId: string | null;
   /** Null without a token: Accept is off, and says so. */
   github: { token: string; personalOwners: string[] } | null;
   monitor: { digestHourUtc: number; pause: boolean; haWebhookUrl: string | null; appUrl: string; workKey: string | null; customerTerms: string[] };
@@ -183,6 +187,11 @@ export type Config = {
   ownBrain: { url: string; token: string } | null;
 };
 
+/**
+ * Warpcore's public app at Linear, for the desktop app. Not a secret: a sign-in needs the person's own yes on Linear's
+ * page and comes back only to the addresses the app lists there (127.0.0.1, ports 47310 and 47311).
+ */
+const WARPCORE_AT_LINEAR = "ad63f81ae9da2f616ca0f0245e896abb";
 const GatewayKeys = z.record(z.string().min(1), z.string().min(1));
 const AliasFile = z.record(z.string().min(1), AliasInfo.omit({ alias: true }));
 
@@ -224,6 +233,7 @@ export function loadConfig(
     syServiceSocket: findSynapse(env.SY_SERVICE_SOCKET, exists),
     sySources: findSySources(env.SY_SOURCES_BIN, source, exists),
     linearMirrorOwners: env.LINEAR_MIRROR_OWNERS.split(",").map((o) => o.trim()).filter(Boolean),
+    linearClientId: env.LINEAR_CLIENT_ID ?? (env.WARPCORE_LOCAL_KEY ? WARPCORE_AT_LINEAR : null),
     syRemote: env.SY_REMOTE_URL && env.SY_REMOTE_TOKEN && env.SY_REMOTE_TOKEN.trim().length >= 32 ? { url: env.SY_REMOTE_URL, token: env.SY_REMOTE_TOKEN.trim() } : null,
     github: env.GITHUB_TOKEN
       ? {

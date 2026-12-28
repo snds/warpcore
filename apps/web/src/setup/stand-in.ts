@@ -53,7 +53,7 @@ export function standInHost(over: Partial<SetupStatus> = {}, answers: { server?:
   let server: YourServer = { state: "off", url: null, email: null, code: null, signInUrl: null, reached: true, failed: null };
   const off = server;
   const connected = new Set<string>();
-  const provider = (id: string, label: string) => ({ id, label, connected: connected.has(id), aliases: [], keysUrl: "", plan: "free", plans: ["free"], trains: false, rateLimited: false, signIn: null, needsAccountId: false, custom: false }) satisfies ProviderInfo;
+  const provider = (id: string, label: string, more: Partial<ProviderInfo> = {}) => ({ id, label, connected: connected.has(id), aliases: [], keysUrl: `https://${id}.example/keys`, plan: "free", plans: ["free"], trains: false, rateLimited: false, signIn: null, needsAccountId: false, custom: false, ...more }) satisfies ProviderInfo;
   const claude = (state: ThisComputer["claudeCode"]["state"], signInUrl: string | null = null) => {
     computer.claudeCode = { state, signInUrl, failed: null };
     return structuredClone(computer);
@@ -102,12 +102,13 @@ export function standInHost(over: Partial<SetupStatus> = {}, answers: { server?:
         computer.helper = { ...computer.helper, state: "getting", short: 0 };
         return structuredClone(computer);
       },
-      providers: async () => ({ providers: [provider("anthropic", "Claude"), provider("groq", "Groq"), provider("openrouter", "OpenRouter")], hidden: [], canEdit: true }),
+      providers: async () => ({ providers: [provider("anthropic", "Claude", { plan: "paid" }), provider("groq", "Groq"), provider("cloudflare", "Cloudflare Workers AI", { needsAccountId: true }), provider("openrouter", "OpenRouter"), provider("gemini", "Google AI Studio", { trains: true }), provider("deepinfra", "DeepInfra", { plan: "paid" })], hidden: [], canEdit: true }),
       connect: async (id) => {
         if (answers.key) throw answers.key;
         connected.add(id);
         computer.answers = true;
       },
+      openKeys: async () => {},
       openRouter: async () => {},
       startApp: async () => {},
       getApp: async () => {},
