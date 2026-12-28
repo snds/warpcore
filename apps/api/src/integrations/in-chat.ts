@@ -1,9 +1,12 @@
 import type { ChatIntegration, Identity, Message, Session } from "@warpcore/contracts";
 import type { NearMiss, NearMissAnswer } from "@warpcore/contracts/near-miss";
+import { SIGN_IN_TOOL, type SignInAsk } from "@warpcore/contracts/question";
 import type { IntegrationFit } from "@warpcore/contracts/integration-fit";
+import type { Integration } from "@warpcore/contracts/integrations";
 import { QUOTED_SOURCES, quoteData } from "../prompt/quote";
 import type { ChatTool, FitForChat, Fits } from "../sessions/replies";
 import type { SessionStore } from "../sessions/store";
+import { connectionRules } from "./connections";
 import type { IntegrationsPort } from "./integrations";
 
 /** Room for one long skill, or a few short ones. What's cut can still be opened as a file. */
@@ -35,7 +38,7 @@ export type IntegrationTalk = {
 const QUIET: IntegrationTalk = { last: null, setAside: [], asked: false };
 
 /** What fits a chat's newest request, and a question when a term nearly does. Null when it isn't the owner's chat, or the engine can't say. */
-export function integrationsInChat(port: IntegrationsPort, isOwner: (identity: Identity) => boolean, store: Pick<SessionStore, "integrationTalk" | "setIntegrationTalk">): Fits {
+export function integrationsInChat(port: IntegrationsPort, isOwner: (identity: Identity) => boolean, store: Pick<SessionStore, "integrationTalk" | "setIntegrationTalk">, connectedTo: ((ownerSub: string) => Promise<Set<string>>) | null = null): Fits {
   return async (identity, session, newest, earlier) => {
     const request = newest.content;
     if (!isOwner(identity) || !request.trim()) return null;
@@ -60,8 +63,10 @@ export function integrationsInChat(port: IntegrationsPort, isOwner: (identity: I
     await store.setIntegrationTalk(session.id, now);
     const means = fit?.ask?.how === "card" && !talk.asked ? known.find((i) => i.id === fit.ask!.integrations[0]) : undefined;
     const near: NearMiss | null = means ? { term: fit!.ask!.term, phrase: fit!.ask!.phrase, integration: means.id, name: means.name } : null;
+    const chosen = fit && forChat(fit, port, known);
+    const signIn = chosen && connectedTo ? signInTool(chosen.used, known, await connectedTo(identity.sub).catch(() => null), session.projectId) : null;
     return {
-      fit: fit && forChat(fit, port, known),
+      fit: chosen && (signIn ? { ...chosen, tools: [...chosen.tools, signIn] } : chosen),
       // Counted as asked only once the question is on a saved reply, so one that failed doesn't lose it.
       ask: near && {
         near,
@@ -104,6 +109,35 @@ export function forChat(fit: IntegrationFit, port: Pick<IntegrationsPort, "part"
   return { rule: SKILL_RULE, skills: blocks.join("\n\n"), tools: [readFileTool(port, fit.parts.map((p) => p.id))], used: [...used.values()] };
 }
 
+/** The ones that bring a connection chats may use here, but no account for it yet. Null: none, or nothing can say. */
+export function signInTool(used: readonly ChatIntegration[], known: readonly Integration[], connected: Set<string> | null, projectId: string | null): ChatTool | null {
+  if (!connected) return null;
+  const allowed = connectionRules(known, projectId);
+  const needs = known.filter((i) => used.some((it) => it.id === i.id) && i.parts.some((p) => p.kind === "connection" && p.url && !connected.has(p.url) && (allowed.get(p.url) ?? "never") !== "never"));
+  if (needs.length === 0) return null;
+  const ask = (args: string): SignInAsk | null => {
+    const { integration, why } = readAsked(args);
+    const one = needs.find((i) => i.id === integration);
+    return one && typeof why === "string" && why.trim() ? { integration: one.id, name: one.name, why: why.trim().slice(0, 120) } : null;
+  };
+  return {
+    name: SIGN_IN_TOOL,
+    description:
+      "Asks the person to sign in to an integration, when the next step needs its account. Do everything that works without it first. Say in a sentence what's ready and what comes next, then call it, then stop: you go on when they have. If they said \"Not now\" in this conversation, don't ask again unless they bring it up.",
+    parameters: {
+      type: "object",
+      properties: { integration: { type: "string", enum: needs.map((i) => i.id) }, why: { type: "string", description: "What needs the account, in under ten words, like \"Exporting a video needs an account\"." } },
+      required: ["integration", "why"],
+    },
+    ends: true,
+    keepCall: (args) => ask(args) !== null,
+    keepAs: (args) => JSON.stringify(ask(args)),
+    async run(args) {
+      return JSON.stringify(ask(args) ? { shown: true, next: "Stop here. You go on once they've answered." } : { shown: false, reason: "It needs one of the listed integrations, and why." });
+    },
+  };
+}
+
 function readFileTool(port: Pick<IntegrationsPort, "part">, parts: string[]): ChatTool {
   return {
     name: READ_FILE_TOOL,
@@ -129,9 +163,10 @@ function readFileTool(port: Pick<IntegrationsPort, "part">, parts: string[]): Ch
   };
 }
 
-function readAsked(args: string): { part?: unknown; file?: unknown } {
+type Asked = { part?: unknown; file?: unknown; integration?: unknown; why?: unknown };
+function readAsked(args: string): Asked {
   try {
-    return (JSON.parse(args) as { part?: unknown; file?: unknown } | null) ?? {};
+    return (JSON.parse(args) as Asked | null) ?? {};
   } catch {
     return {};
   }

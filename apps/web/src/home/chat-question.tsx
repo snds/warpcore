@@ -35,6 +35,7 @@ export function ChatQuestion({ chat, project }: { chat: Session; project?: strin
   return (
     <div role="listitem" data-asking={chat.id} className="flex flex-col">
       <QuestionCard
+        sessionId={chat.id}
         question={question}
         source={meta(project, chat.title?.trim() || UNTITLED_CHAT)}
         answer={held && ("choice" in held.value ? held.value.choice : held.value.words)}

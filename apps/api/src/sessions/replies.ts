@@ -47,6 +47,8 @@ export type ChatTool = ToolDefinition & {
   allowed?: (session: Session) => boolean;
   /** Whether this call is kept on the saved message, for the app to draw from (the ask form). Default: not kept. */
   keepCall?: (args: string) => boolean;
+  /** What's kept in place of the call's own words, when the app fills in the rest. */
+  keepAs?: (args: string) => string;
   /** The person allows each call first: the app it goes to, and what it does there. */
   ask?: { app: string; action: string };
   /** An agent on its own plan, which can call nothing, may ask for it in writing. */
@@ -345,8 +347,9 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       const about = await threads!.about(reply.ownerSub, reply.chat).catch(() => null);
       if (about) prompt.splice(Math.max(0, prompt.length - 1), 0, { role: "user", content: quoteData("this project's repos and threads", about) });
     }
-    // An integration the person's newest words fit: its skills, and a tool for the files they point to.
-    const [newest, earlier] = reply.telling || reply.check ? [] : messages.filter((m) => m.role === "user" && m.status === "complete").slice(-2).reverse();
+    // An integration the person's newest words fit: its skills, and a tool for the files they point to. A choice they
+    // pressed isn't a new request, so the one it was about still counts.
+    const [newest, earlier] = reply.telling || reply.check ? [] : messages.filter((m) => m.role === "user" && m.status === "complete" && m.answered?.how !== "chose").slice(-2).reverse();
     const found = fits && newest && reply.identity ? await fits(reply.identity, reply.session, newest, earlier ?? null).catch(() => null) : null;
     reply.nearMiss = found?.ask ?? null;
     const fit = found?.fit;
@@ -482,7 +485,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
           const id = call.id || randomUUID();
           emit(reply, { type: "tool_call", call: { id, name: call.name, arguments: call.arguments } });
           const tool = offered.find((t) => t.name === call.name);
-          if (tool?.keepCall?.(call.arguments)) kept.push({ id, name: call.name, arguments: call.arguments });
+          if (tool?.keepCall?.(call.arguments)) kept.push({ id, name: call.name, arguments: tool.keepAs?.(call.arguments) ?? call.arguments });
           const answer = tool?.ask ? await allowed(reply, id, tool.ask) : "allowed";
           const refused = answer === "refused" ? "The person said no. Don't try it again unless they ask." : answer === "no_answer" ? "The person didn't answer, so it wasn't done." : null;
           const result = await tracer().run(`tool ${call.name}`, { "gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": call.name, "gen_ai.tool.call.id": id, "warpcore.tool_known": Boolean(tool) }, () =>

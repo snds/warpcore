@@ -47,6 +47,8 @@ Some integrations connect to a service that needs an account. Press **Connect** 
 in with your browser, the way you usually do. **Sign out** keeps the integration. Its rules still hold: signing in
 doesn't make anything happen without asking.
 
+When a chat needs the account, it asks there. Sign in, and it goes on by itself. **Not now** goes on without it.
+
 When a sign-in runs out, **Reconnect** shows in the list and on its page. The account is also in **Connectors**.
 Deleting things through it is off until you allow it there.
 

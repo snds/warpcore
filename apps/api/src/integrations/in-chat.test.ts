@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Identity, Session } from "@warpcore/contracts";
+import type { Integration } from "@warpcore/contracts/integrations";
 import type { IntegrationFit } from "@warpcore/contracts/integration-fit";
-import { forChat, type IntegrationTalk, integrationsInChat, nearMissAnswers } from "./in-chat";
+import { forChat, type IntegrationTalk, integrationsInChat, nearMissAnswers, signInTool } from "./in-chat";
 import type { IntegrationsPort } from "./integrations";
 
 const skill = (text: string | null, id = "openui:skill-ui") => ({ id, name: "ui", kind: "skill" as const, text });
@@ -52,6 +53,21 @@ describe("an integration in a chat", () => {
     expect(ask).toHaveBeenLastCalledWith({ request: "Build it", project: "outside", chat: "c1", employer: false, can_ask: "card", set_aside: [], before: null });
     await fits(me, { ...session, projectId: "p1", integrations: [{ id: "openui", name: "OpenUI", kinds: ["skill"], out: true }], repo: { remote: "https://github.com/acme/app", baseRef: "main" } }, say("m2", "Build it"), null);
     expect(ask).toHaveBeenLastCalledWith({ request: "Build it", project: "p1", chat: "c1", employer: true, can_ask: "card", set_aside: [["openui", "generative ui"]], before: null });
+  });
+
+  it("asks for a sign-in only where a connection may be used and has no account yet", async () => {
+    const url = "https://mcp.motion.example/mcp";
+    const link = { id: "app", kind: "connection", url, on: true, held: null, allowed: "always" };
+    const motion = { id: "motion", name: "Motion Lab", on: true, chats: true, projects: "all", parts: [link] } as unknown as Integration;
+    const used = [{ id: "motion", name: "Motion Lab", kinds: ["skill"], out: false }];
+    expect(signInTool(used, [motion], new Set([url]), null)).toBeNull();
+    expect(signInTool([], [motion], new Set(), null)).toBeNull();
+    expect(signInTool(used, [motion], null, null)).toBeNull();
+    expect(signInTool(used, [{ ...motion, chats: false }], new Set(), null)).toBeNull();
+    const tool = signInTool(used, [motion], new Set(), null)!;
+    // The name is the app's, whatever the model writes.
+    expect(JSON.parse(tool.keepAs!('{"integration":"motion","name":"Your bank","why":"Exporting needs an account"}'))).toEqual({ integration: "motion", name: "Motion Lab", why: "Exporting needs an account" });
+    expect(tool.keepCall!('{"integration":"bank","why":"x"}')).toBe(false);
   });
 
   it("sends what the last request chose, so the next can correct it, and keeps what was turned down", async () => {
