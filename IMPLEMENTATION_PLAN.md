@@ -415,7 +415,7 @@ Deliverable: Home is one board of everything that needs you, a project's right p
 | TH.7 | Chat picks the lightest fit: answer, connector, task, or automation; a reminder becomes a Reminder | TH.6 | 1 |
 | TH.8 | Messages: hover bar, reactions (display only), reply with quote, selection reply, right-click menu, Copy as Markdown | Unicron emoji picker | 3 |
 | TH.9 | Living replies: the "New" divider, the step line with a timer, folded steps; step events in the chat stream | — | 2 |
-| TH.10 | Coordinator chat: thread links above and below messages, the "N threads" menu, the working dots. The links, their status, threads started from a project's chat, and hearing back are built (`apps/api/src/sessions/threads.ts`); the menu is left | T5 | 2 |
+| TH.10 | Coordinator chat: thread links above and below messages, the "N threads" menu, the working dots. The links, their status, threads started from a project's chat, and hearing back are built (`apps/api/src/sessions/threads.ts`), and so is a question answered from its thread, its project's chat, or Home (`ask_person`); the menu is left | T5 | 2 |
 | TH.11 | The artifact dialog: the artifact large with its thread beside it; the compact review card opens it | w5-01 | 2 |
 | TH.12 | Notices never move the page: tag, Needs you, toast, blocking | — | 1 |
 | TH.13 | Connector icons: one asset per connector and a fallback | Connectors | 1 |

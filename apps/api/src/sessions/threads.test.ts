@@ -11,6 +11,7 @@ import { createContinue } from "../projects/continue";
 import { createProjectStore } from "../projects/store";
 import type { ChatWork } from "../tasks/chat-work";
 import { askFormTool } from "./ask-form-tool";
+import { askPersonTool } from "./ask-person-tool";
 import { createReplies } from "./replies";
 import { createSessionStore } from "./store";
 import { createThreads, MAX_UNASKED, type Over } from "./threads";
@@ -51,7 +52,7 @@ async function setup(say: { chat: Say; thread?: Say; told?: Say }, { work = null
     },
   };
   const threads = createThreads(db, store);
-  const replies = createReplies(store, gateway, null, [...threads.tools, askFormTool()], null, null, work, threads);
+  const replies = createReplies(store, gateway, null, [...threads.tools, askFormTool(), askPersonTool()], null, null, work, threads);
   const project = await projects.ensure(ALICE, "Warpcore", undefined, "personal");
   if (repos.length) await projects.update(ALICE, project.id, { repos });
   const chatId = await createContinue(db).projectChat(ALICE, project);
@@ -119,6 +120,45 @@ describe("a project's chat and its threads", () => {
     await ask("Thanks", (await thread("Links")).id);
     await new Promise((done) => setTimeout(done, 80));
     expect(told).toHaveLength(2);
+  });
+
+  it("shows a thread's question everywhere, and takes one answer", async () => {
+    const heard: string[] = [];
+    const { ask, said, linked, told, thread, replies } = await setup({
+      chat: starts(start("Links")),
+      // It never gets to go on past its own question.
+      thread: ({ messages, last }) => (heard.push(messages.map((it) => it.content).join("\n")), last === "Settings" ? [{ text: "All four links work." }] : [{ text: "One old link leads nowhere." }, ...calls(["ask_person", { question: "Where should it go?", choices: ["Settings", { label: "Remove it", what: "The page loses a line" }, "Something else"], recommended: "Settings" }])]),
+      told: () => [{ text: "Finished." }],
+    });
+    await ask("Fix the links");
+    // Passed on in its own words: no model has to put it better.
+    await soon(async () => expect((await said()).at(-1)).toBe("assistant: One old link leads nowhere."));
+    expect((await linked()).at(-1)).toEqual(["from Links"]);
+    expect(told).toHaveLength(0);
+    expect(heard).toHaveLength(1);
+    const links = await thread("Links");
+    expect(links).toMatchObject({ asking: true, ask: "needs_you", question: { callId: "c0", question: "Where should it go?", choices: [{ label: "Settings" }, { label: "Remove it", what: "The page loses a line" }], recommended: "Settings" } });
+
+    expect(await replies.answer("bob", links.id, { callId: "c0", choice: "Settings" }, null)).toBeNull();
+    expect(await replies.answer(ALICE, links.id, { callId: "c0", choice: "Nowhere" }, null)).toBe("gone");
+    const both = await Promise.all([replies.answer(ALICE, links.id, { callId: "c0", choice: "Settings" }, null), replies.answer(ALICE, links.id, { callId: "c0", words: "To Help" }, null)]);
+    expect(both.filter((it) => it === "gone")).toHaveLength(1);
+    expect(both.find((it) => it !== "gone")).toMatchObject({ message: { role: "user", content: "Settings", answered: { callId: "c0", question: "Where should it go?", how: "chose" } }, started: { reply: {} } });
+    await soon(async () => expect((await said()).at(-1)).toBe("assistant: Finished."));
+    expect(heard[1]).toContain("You asked: Where should it go? (Settings, Remove it)");
+    expect(await thread("Links")).toMatchObject({ asking: false, question: null });
+  });
+
+  it("tells the chat what a waiting thread asked, so an answer typed there finds its way", async () => {
+    let seen = "";
+    const { ask, said } = await setup({
+      chat: (turn) => ((seen = turn.messages.map((it) => it.content).join("\n")), starts(start("Links"))(turn)),
+      thread: () => calls(["ask_person", { question: "Where should it go?", choices: ["Settings", "Nowhere"] }]),
+    });
+    await ask("Fix the links");
+    await soon(async () => expect((await said()).at(-1)).toBe("assistant: It has a question."));
+    await ask("Settings then");
+    await soon(async () => expect(seen).toContain('who was asked "Where should it go?"'));
   });
 
   it("lets the person speak first, and tells them after", async () => {

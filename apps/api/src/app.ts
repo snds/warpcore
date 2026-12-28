@@ -25,6 +25,7 @@ import { createReplies } from "./sessions/replies";
 import { SpendCapsError, type SpendCapsClient } from "./spend-caps";
 import { checklistTool } from "./sessions/checklist-tool";
 import { askFormTool } from "./sessions/ask-form-tool";
+import { askPersonTool } from "./sessions/ask-person-tool";
 import { sessionRoutes } from "./sessions/routes";
 import type { Threads } from "./sessions/threads";
 import { chatCopyRoutes, type ChatCopying } from "./sessions/copy-routes";
@@ -178,6 +179,7 @@ export function createApp(
     ...(automations ? [setReminderTool({ store: automations })] : []),
     // pi-desktop's agent checklist: the model keeps its plan above the composer.
     checklistTool(store),
+    askPersonTool(),
     ...(threads?.tools ?? []),
     // The ask form (docs/a2ui-catalog.md): a few details at once, drawn from Unicron parts. Off until tried.
     ...(trying.askForms ? [askFormTool()] : []),

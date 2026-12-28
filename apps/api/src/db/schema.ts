@@ -2,7 +2,7 @@ import type { StoredContext } from "../workspace/context";
 import { sql, type SQL } from "drizzle-orm";
 import { bigint, boolean, customType, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Budgets } from "@warpcore/contracts/budgets";
-import type { Citation, LineNote, Session, ThreadLink, Schedule, TaskAutonomy, TaskPolicy, ToolCall } from "@warpcore/contracts";
+import type { Answered, Citation, LineNote, Session, ThreadLink, Schedule, TaskAutonomy, TaskPolicy, ToolCall } from "@warpcore/contracts";
 import type { AbilityRules, AppAbility } from "@warpcore/contracts/connected-apps";
 import type { NotificationAction, NotificationKind, NotificationTone } from "@warpcore/contracts/notifications";
 
@@ -332,6 +332,8 @@ export const messages = pgTable(
     replyExcerpt: text("reply_excerpt"),
     /** The line of a change it's about. */
     about: jsonb("about").$type<LineNote>(),
+    /** The question it answers. */
+    answered: jsonb("answered").$type<Answered>(),
     /** The threads it started, or the chat it came from. */
     threads: jsonb("threads").$type<ThreadLink[]>(),
     /** Up to three short next messages the person might send, after a reply. */

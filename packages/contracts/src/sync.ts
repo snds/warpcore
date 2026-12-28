@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Citation, LineNote, Partition, SessionKind, ThreadLink, ToolCall } from "./index";
+import { Answered, Citation, LineNote, Partition, SessionKind, ThreadLink, ToolCall } from "./index";
 
 /** How the desktop app and the person's server keep the same chats. Kept apart so the web app never downloads it. */
 
@@ -47,6 +47,7 @@ export const ChatMessage = z.object({
   // One side may be older than this.
   about: LineNote.nullable().default(null),
   threads: z.array(ThreadLink).nullable().default(null),
+  answered: Answered.nullable().default(null),
   importedFrom: App.nullable(),
   createdAt: When,
 });

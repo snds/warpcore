@@ -9,12 +9,15 @@ import { useContextControls } from "./panel-state";
 import { quoteLine, quotedParts } from "./reply-quote";
 import { modelName, usd } from "./provenance";
 import { ReplyBlocks } from "../artifacts/html-block";
-import { askFormsOf } from "./ask-forms-of";
+import { askFormsOf, questionCallOf } from "./ask-forms-of";
 import { SourceChips } from "./source-chips";
 import { ThreadLinks } from "./thread-links";
 import { StreamingText } from "./streaming-text";
 
 // The ask form's parts load the first time a reply has one.
+const questionParts = () => import("./question-card");
+const QuestionCall = lazy(() => questionParts().then((m) => ({ default: m.QuestionCall })));
+const AnswerLine = lazy(() => questionParts().then((m) => ({ default: m.AnswerLine })));
 const AskFormCall = lazy(() => import("./ask-form").then((m) => ({ default: m.AskFormCall })));
 
 /** How a reply ended, after its text (Warpcore U-07). */
@@ -204,6 +207,21 @@ function Bubble({ message, onEdit, onReply, error, retry, onAnswer, askFollowedB
     </>
   ) : null;
   const state: ChatMessageState = error || retry ? "error" : "done";
+  if (message.answered)
+    return (
+      <div data-message-id={message.id} className="flex flex-col gap-2">
+        <Suspense fallback={null}>
+          <AnswerLine how={message.answered.how} words={message.content} onChange={onEdit} />
+        </Suspense>
+        {(error || retry) && (
+          <div className="flex flex-col items-start gap-2 type-caption text-critical-text">
+            {error}
+            {retry}
+          </div>
+        )}
+      </div>
+    );
+  const asks = questionCallOf(message);
   const handoff = message.role === "user" ? handoffParts(message.content) : null;
   if (handoff) {
     // A moved conversation: Warpcore brought it in, so it's not the person's own words and has no Edit.
@@ -298,6 +316,11 @@ function Bubble({ message, onEdit, onReply, error, retry, onAnswer, askFollowedB
           <AskFormCall call={call} open={Boolean(onAnswer)} onAnswer={onAnswer} followedBy={askFollowedBy} />
         </Suspense>
       ))}
+      {asks && (
+        <Suspense fallback={null}>
+          <QuestionCall call={asks} sessionId={message.sessionId} open={Boolean(onAnswer)} />
+        </Suspense>
+      )}
       <SourceChips messageId={message.id} sources={message.sources} />
     </ChatMessage>
   );
