@@ -37,7 +37,7 @@ let announced = false;
 /** The provider the address names: `/settings/models/<id>`. */
 export function useProviderAddress(): string | null {
   const route = useRoute();
-  return route.kind === "settings" && route.section === "models" ? route.provider : null;
+  return route.kind === "settings" && route.section === "models" ? route.item : null;
 }
 
 /** Back to the list; the browser's Back when the detail was pushed from it. */

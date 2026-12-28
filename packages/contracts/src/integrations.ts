@@ -25,8 +25,11 @@ export type OnInProjects = z.infer<typeof OnInProjects>;
 
 const Point = z.object({ licence: z.string().optional(), version: z.string().optional(), commit: z.string().optional() });
 
-/** How a change is answered: take the new version, keep this one as a local fork, or turn the part off. */
-export const PartChoice = z.enum(["take", "keep", "off"]);
+/**
+ * How a change is answered: take the new version, keep this one as a local fork, stop using it but keep its copy, or
+ * delete its copy (Sean, 2026-12-27). `off` leaves a new part off.
+ */
+export const PartChoice = z.enum(["take", "keep", "quarantine", "remove", "off"]);
 export type PartChoice = z.infer<typeof PartChoice>;
 
 export const PartChange = z.object({
@@ -54,6 +57,8 @@ export const IntegrationPart = z.object({
   allowed: PartRule,
   /** Its licence changed, and the person hasn't answered. */
   paused: z.boolean(),
+  /** The person took it out of use, on every device. */
+  held: z.enum(["quarantined", "removed"]).nullish(),
   /** The day the person kept this version: a local fork. */
   kept: z.string().optional(),
   licence: z.string(),
@@ -126,6 +131,10 @@ export const LookCheck = z.object({
 });
 export type LookCheck = z.infer<typeof LookCheck>;
 
+/** Words that bring an integration in, from its own files. A weak one is too common to be a clear sign. */
+export const Phrase = z.object({ text: z.string(), parts: z.array(z.string()).default([]), strength: z.enum(["strong", "weak"]) });
+export type Phrase = z.infer<typeof Phrase>;
+
 export const Look = z.object({
   location: z.string(),
   commit: z.string().optional(),
@@ -134,6 +143,7 @@ export const Look = z.object({
   licence: z.string(),
   parts: z.array(z.object({ id: z.string(), kind: PartKind, group: PartGroup, name: z.string(), description: z.string().optional(), licence: z.string() })),
   checks: z.array(LookCheck),
+  phrases: z.array(Phrase).default([]),
 });
 export type Look = z.infer<typeof Look>;
 
@@ -155,7 +165,8 @@ const Commit = z.string().max(100);
 const Id = z.string().min(1).max(200);
 
 export const LookRequest = z.object({ location: Location }).strict();
-export const AddIntegrationRequest = z.object({ location: Location, commit: Commit.optional(), parts: z.array(Id).max(500).optional(), consent: z.array(z.string().max(500)).max(200).optional() }).strict();
+export const AddIntegrationRequest = z.object({ location: Location, commit: Commit.optional(), parts: z.array(Id).max(500).optional(), consent: z.array(z.string().max(500)).max(200).optional(), phrases: z.array(z.object({ text: z.string().min(1).max(200), parts: z.array(Id).max(500) }).strict()).max(50).optional() }).strict();
+export type AddIntegrationRequest = z.infer<typeof AddIntegrationRequest>;
 export const IntegrationSettings = z
   .object({
     on: z.boolean(),
@@ -169,3 +180,5 @@ export const IntegrationSettings = z
   .strict();
 export type IntegrationSettings = z.infer<typeof IntegrationSettings>;
 export const UpdateIntegrationRequest = z.object({ commit: Commit.optional(), choices: z.record(Id, PartChoice).optional(), consent: z.array(z.string().max(500)).max(200).optional() }).strict();
+/** Take parts out of use, or bring them back with null. */
+export const HoldPartsRequest = z.object({ parts: z.record(Id, z.enum(["quarantined", "removed"]).nullable()) }).strict();

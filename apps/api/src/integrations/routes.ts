@@ -1,10 +1,10 @@
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import type { ApiError, Identity } from "@warpcore/contracts";
-import { AddIntegrationRequest, type IntegrationChanged, IntegrationSettings, type IntegrationsResponse, LookRequest, UpdateIntegrationRequest } from "@warpcore/contracts/integrations";
+import { AddIntegrationRequest, HoldPartsRequest, type IntegrationChanged, IntegrationSettings, type IntegrationsResponse, LookRequest, UpdateIntegrationRequest } from "@warpcore/contracts/integrations";
 import type { AccessVariables } from "../access";
 import type { SourcesEngine } from "../skill-sources/engine";
-import { IntegrationsPort } from "./integrations";
+import { checkDaily, IntegrationsPort } from "./integrations";
 
 /** /api/integrations. They live in the server owner's workspace, so only owners reach them. */
 const ProposalId = z.string().regex(/^[A-Za-z0-9._-]{1,120}$/);
@@ -17,6 +17,7 @@ const readBody = (c: Context): Promise<unknown> => c.req.json().catch(() => unde
 export function integrationRoutes(engine: SourcesEngine | null, isOwner: (identity: Identity) => boolean) {
   const app = new Hono<{ Variables: AccessVariables }>();
   const port = engine && new IntegrationsPort(engine);
+  if (port) checkDaily(port);
   app.use("*", async (c, next) => (isOwner(c.get("identity")) ? next() : notFound(c)));
 
   /** The engine's own words say what to do, except for an answer this server can't read. */
@@ -57,6 +58,10 @@ export function integrationRoutes(engine: SourcesEngine | null, isOwner: (identi
   app.post("/:id/update", async (c) => {
     const body = UpdateIntegrationRequest.safeParse(await readBody(c));
     return body.success ? byId(c, (p, id) => p.update(id, body.data)) : invalid(c, "Choose what to do with each part.");
+  });
+  app.post("/:id/hold", async (c) => {
+    const body = HoldPartsRequest.safeParse(await readBody(c));
+    return body.success ? byId(c, (p, id) => p.hold(id, body.data.parts)) : invalid(c, "Choose what to do with each part.");
   });
   app.delete("/:id", (c) => byId(c, (p, id) => p.remove(id)));
   app.post("/undo/:proposal", (c) => {

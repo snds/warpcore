@@ -1,0 +1,265 @@
+import { expect, test, type Page } from "@playwright/test";
+import { expectNoBlockingViolations as clean } from "./support/axe";
+
+/** Settings › Integrations (canvas approved 2026-12-27), against a fake API: the list, one integration, finding one, and updates. */
+const part = (id: string, kind: string, group: string, more: object = {}) => ({ id, kind, name: id, on: true, group, allowed: group === "reads" ? "always" : "ask-first", paused: false, licence: "MIT", ...more });
+const PERMISSIONS = { reads: "always", changes: "ask-first", runs: "ask-first", sends: "ask-first" };
+const integration = (id: string, name: string, more: object = {}) => ({
+  id,
+  name,
+  added: "2026-12-27",
+  on: true,
+  projects: "all",
+  chats: true,
+  review: "once-per-project",
+  permissions: PERMISSIONS,
+  parts: [part("OpenUI skill", "skill", "reads", { licence: "NONE", mode: "link" }), part("Docs", "docs", "reads"), part("Command-line tool", "tool", "runs"), part("react-lang", "package", "runs", { version: "0.3.0" })],
+  location: `https://github.com/example/${id}`,
+  update: { checked: new Date(Date.now() - 2 * 3_600_000).toISOString(), commit: "b".repeat(40), changes: [] },
+  ...more,
+});
+const LICENSED = { now: { licence: "MIT", version: "1.0" }, to: { licence: "Form Tools Pro", version: "2.0" } };
+const FORMS = integration("form-tools", "Form Tools", {
+  parts: [part("Form design", "skill", "reads"), part("Build a form", "tool", "runs", { paused: true, allowed: "never" }), part("Send a form", "tool", "sends", { paused: true, allowed: "never" })],
+  update: {
+    checked: new Date(Date.now() - 2 * 3_600_000).toISOString(),
+    commit: "c".repeat(40),
+    changes: ["Build a form", "Send a form"].map((id) => ({ part: id, name: id, kind: "tool", what: "changed", ...LICENSED, decide: "licence", can: ["take", "keep", "quarantine", "remove"] })),
+  },
+});
+const MOTION = integration("motion-lab", "Motion Lab", {
+  update: { checked: new Date(Date.now() - 3_600_000).toISOString(), commit: "d".repeat(40), changes: [{ part: "Command-line tool", name: "Command-line tool", kind: "tool", what: "changed", now: { version: "1.4" }, to: { version: "1.5" }, can: ["take", "keep", "quarantine", "remove"] }] },
+});
+const days = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
+const listing = (name: string, repo: string, kinds: string[], stars: number, age: number, more: object = {}) => ({ id: repo.replace("/", "-").toLowerCase(), name, location: `https://github.com/${repo}`, description: `${name} for coding agents, with everything it takes to begin.`, kinds, from: ["github"], topics: [], stars, created: days(age), licence: "MIT", added: false, ...more });
+const LISTINGS = [
+  listing("Graph Maker", "example/graph-maker", ["skill", "tool"], 166_000, 260, { topics: ["graph"] }),
+  listing("Polish", "example/polish", ["skill"], 132_000, 300, { topics: ["design"] }),
+  listing("Video Kit", "example/video-kit", ["tool", "package"], 115_000, 200, { topics: ["video"] }),
+  listing("Docs Now", "example/docs-now", ["connection"], 67_000, 400, { topics: ["docs"] }),
+  listing("Icon Design", "example/icon-design", ["skill"], 1_200, 18, { topics: ["icon"] }),
+  listing("Scene Film", "example/scene-film", ["skill"], 2_500, 12, { topics: ["blender"] }),
+  listing("Game Fixer", "example/game-fixer", ["skill"], 1_300, 25, { topics: ["godot"], licence: undefined }),
+  listing("Memory Base", "example/memory-base", ["connection"], 1_800, 21),
+];
+const LOOK = {
+  location: "https://github.com/example/polish",
+  commit: "a".repeat(40),
+  name: "Polish",
+  description: "Design review and polish",
+  licence: "MIT",
+  parts: [
+    { id: "skill-polish", kind: "skill", group: "reads", name: "Polish", description: "Reviews a screen", licence: "NONE" },
+    { id: "cli", kind: "tool", group: "runs", name: "polish", licence: "MIT" },
+    { id: "docs", kind: "docs", group: "reads", name: "Docs", licence: "MIT" },
+    { id: "examples", kind: "examples", group: "reads", name: "Examples", licence: "MIT" },
+  ],
+  checks: [
+    { id: "usable", state: "ok" },
+    { id: "hidden", state: "ok" },
+    { id: "tracking", state: "warn", seen: ["posthog in packages/cli"] },
+  ],
+  phrases: [
+    { text: "design polish", parts: ["skill-polish"], strength: "strong" },
+    { text: "screen review", parts: ["skill-polish"], strength: "strong" },
+    { text: "components", parts: ["skill-polish"], strength: "weak" },
+  ],
+};
+
+type World = { integrations: object[]; gallery: object; look: object; asks: object[]; asked: { call: string; body: unknown }[] };
+async function open(page: Page, at = "/settings/integrations", more: Partial<World> = {}) {
+  const world: World = {
+    integrations: [integration("openui", "OpenUI", { description: "Builds apps, chats, and dashboards" }), FORMS, MOTION, integration("page-kit", "Page Kit", { on: false })],
+    gallery: { listings: LISTINGS, sources: [{ id: "github", updated: days(0.1) }, { id: "npm", updated: days(0.1) }], updated: days(0.1), stale: false },
+    look: LOOK,
+    asks: [],
+    asked: [],
+    ...more,
+  };
+  await page.route("**/api/**", (r) => {
+    const url = new URL(r.request().url());
+    const path = url.pathname.replace("/api", "");
+    const method = r.request().method();
+    const json = (body: unknown, status = 200) => r.fulfill({ status, json: body });
+    if (path.startsWith("/integrations") && method !== "GET") world.asked.push({ call: `${method} ${path}`, body: r.request().postDataJSON() });
+    if (path === "/health") return json({ ok: true });
+    if (path === "/me") return json({ identity: { email: "owner@example.com", sub: "owner" } });
+    if (path === "/aliases") return json({ aliases: [] });
+    if (path === "/sessions") return json({ sessions: [] });
+    if (path === "/projects") return json({ projects: [] });
+    if (path === "/integrations/look") return json(world.look);
+    if (path === "/integrations/gallery" || path === "/integrations/gallery/refresh") {
+      const q = url.searchParams.get("q")?.toLowerCase();
+      return json(q ? { ...world.gallery, listings: LISTINGS.filter((l) => l.name.toLowerCase().includes(q)) } : world.gallery);
+    }
+    if (path === "/integrations" && method === "POST") {
+      const asks = (r.request().postDataJSON() as { consent: string[] }).consent.length ? [] : world.asks;
+      if (!asks.length) world.integrations = [...world.integrations, integration("polish", "Polish")];
+      return json({ undo: "p1", asks, kept: [] });
+    }
+    if (path === "/integrations" || path === "/integrations/check") return json({ available: true, integrations: world.integrations });
+    if (path.startsWith("/integrations/")) {
+      const id = path.split("/")[2]!;
+      const mine = (i: object) => (i as { id: string }).id === id;
+      if (method === "DELETE") world.integrations = world.integrations.filter((i) => !mine(i));
+      if (method === "PATCH") world.integrations = world.integrations.map((i) => (mine(i) ? { ...i, ...(r.request().postDataJSON() as { on?: boolean }).on === undefined ? {} : { on: (r.request().postDataJSON() as { on: boolean }).on } } : i));
+      return json({ undo: "p2", asks: [], kept: [] });
+    }
+    return json({ error: { code: "not_found", message: "No such route." } }, 404);
+  });
+  await page.goto(at);
+  return world;
+}
+const row = (page: Page, id: string) => page.locator(`[data-integration="${id}"]`);
+const shot = async (page: Page, name: string) => {
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png`, fullPage: false });
+};
+
+test.describe("desktop", () => {
+  test.use({ viewport: { width: 1280, height: 860 } });
+
+  test("the list says what's added, what's paused, and what's new; a switch turns one off", async ({ page }) => {
+    const world = await open(page);
+    await expect(page.getByRole("region", { name: "On", exact: true }).getByRole("listitem")).toHaveCount(3);
+    await expect(row(page, "form-tools")).toContainText("2 of 3 parts paused");
+    await expect(page.getByText("2 updates")).toBeVisible();
+    await clean(page);
+    await shot(page, "list");
+    await page.getByRole("switch", { name: "Use OpenUI" }).click();
+    await expect(page.getByRole("region", { name: "Off", exact: true }).getByRole("listitem")).toHaveCount(2);
+    expect(world.asked[0]).toEqual({ call: "PATCH /integrations/openui", body: { on: false } });
+  });
+
+  test("one integration has its own page: a group sets its parts, and removing it can be undone", async ({ page }) => {
+    const world = await open(page);
+    await row(page, "openui").getByRole("link").click();
+    await expect(page).toHaveURL(/\/settings\/integrations\/openui$/);
+    await expect(page.getByRole("heading", { name: "OpenUI", level: 1 })).toBeVisible();
+    await page.getByRole("button", { name: "Installs or runs code, show parts" }).click();
+    await clean(page);
+    await shot(page, "page");
+    await page.getByRole("combobox", { name: "react-lang may be used" }).click();
+    await page.getByRole("option", { name: "Never" }).click();
+    await expect.poll(() => world.asked.at(-1)).toEqual({ call: "PATCH /integrations/openui", body: { parts: { "react-lang": { permission: "never" } } } });
+    await page.getByRole("button", { name: "Remove…" }).click();
+    await page.getByRole("alertdialog").or(page.getByRole("dialog")).getByRole("button", { name: "Remove", exact: true }).click();
+    await expect(page).toHaveURL(/\/settings\/integrations$/);
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect.poll(() => world.asked.at(-1)?.call).toBe("POST /integrations/undo/p2");
+    // The title row's parent is the way back.
+    await row(page, "form-tools").getByRole("link").click();
+    await expect(page.getByText("Partly unavailable")).toBeVisible();
+    await shot(page, "paused");
+    await page.getByRole("link", { name: "Integrations", exact: true }).click();
+    await expect(page).toHaveURL(/\/settings\/integrations$/);
+  });
+
+  test("Find opens on lists, searches, and adds after looking inside", async ({ page }) => {
+    const world = await open(page, "/settings/integrations/~find", { asks: [{ id: "cli/run", part: "cli", tool: { name: "setup.sh" } }] });
+    await expect(page.getByRole("region", { name: "New this month" }).getByRole("listitem")).toHaveCount(3);
+    await clean(page);
+    await shot(page, "find");
+    await page.getByRole("button", { name: "See all, New this month" }).click();
+    await expect(page.getByRole("list", { name: "New", exact: true }).getByRole("listitem")).toHaveCount(4);
+    await shot(page, "see-all");
+    await page.getByRole("searchbox", { name: "Find integrations" }).fill("polish");
+    await page.getByRole("list", { name: "Results" }).getByRole("button", { name: /Polish/ }).click();
+    const dialog = page.getByRole("dialog", { name: "Add Polish?" });
+    await expect(dialog).toContainText("Docs and examples");
+    await expect(dialog).toContainText("Sends usage data");
+    await clean(page);
+    await shot(page, "add");
+    await dialog.getByRole("checkbox", { name: "Docs and examples" }).click();
+    // Clear words start on, common ones off.
+    await expect(dialog.getByRole("button", { name: "components" })).toHaveAttribute("aria-pressed", "false");
+    await dialog.getByRole("button", { name: "screen review" }).click();
+    await dialog.getByRole("button", { name: "Add Polish" }).click();
+    await expect(page.getByRole("dialog", { name: "Let Polish bring these?" })).toContainText("setup.sh");
+    await page.getByRole("button", { name: "Allow and add" }).click();
+    await expect(page.getByText("Added Polish")).toBeVisible();
+    expect(world.asked.at(-1)).toEqual({ call: "POST /integrations", body: { location: LOOK.location, commit: LOOK.commit, parts: ["skill-polish", "cli"], consent: ["cli/run"], phrases: [{ text: "design polish", parts: ["skill-polish"] }] } });
+  });
+
+  test("a pasted link is looked inside, and one that fails a safety check can't be added", async ({ page }) => {
+    await open(page, "/settings/integrations/~find", { look: { ...LOOK, name: "Copycat", checks: [{ id: "hidden", state: "stop", seen: ["skill.md, line 14"] }] } });
+    await page.getByRole("searchbox", { name: "Find integrations" }).fill("github.com/example/copycat");
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Can't add Copycat" });
+    await expect(dialog).toContainText("skill.md, line 14");
+    await expect(dialog.getByRole("button", { name: /^Add/ })).toHaveCount(0);
+  });
+
+  test("a source that failed says why, and the last lists stay", async ({ page }) => {
+    const failed = { why: "busy", again: new Date(Date.now() + 12 * 60_000).toISOString() };
+    await open(page, "/settings/integrations/~find", { gallery: { listings: LISTINGS, sources: [{ id: "github", updated: days(0.1) }, { id: "npm", updated: days(1), failed }], updated: days(0.1), stale: false } });
+    await page.getByRole("button", { name: "npm failed to load" }).hover();
+    await expect(page.getByText("npm is busy")).toBeVisible();
+    await expect(page.getByText("Will try again in 12 minutes")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Most starred" })).toBeVisible();
+    await shot(page, "failed");
+  });
+
+  test("a new license is answered part by part", async ({ page }) => {
+    const world = await open(page, "/settings/integrations/~updates");
+    await expect(page.getByRole("region", { name: "Needs a decision" })).toContainText("2 parts with a new license");
+    await clean(page);
+    await shot(page, "updates");
+    await page.getByRole("button", { name: "Decide" }).click();
+    await clean(page);
+    await shot(page, "decide");
+    await page.getByRole("combobox", { name: "Build a form" }).click();
+    await expect(page.getByRole("option", { name: /Quarantine/ })).toContainText("Stop using it, keep the copy");
+    await shot(page, "answers");
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Save" }).click();
+    // Kept by default, except the part that sends.
+    await expect.poll(() => world.asked.at(-1)).toEqual({ call: "POST /integrations/form-tools/update", body: { commit: "c".repeat(40), choices: { "Build a form": "keep", "Send a form": "quarantine" }, consent: [] } });
+  });
+
+  test("a quarantined part stays listed, and Restore brings it back", async ({ page }) => {
+    const parts = [part("Form design", "skill", "reads"), part("Send a form", "tool", "sends", { held: "quarantined", allowed: "never" })];
+    const world = await open(page, "/settings/integrations/form-tools", { integrations: [integration("form-tools", "Form Tools", { parts })] });
+    await page.getByRole("button", { name: "Sends or publishes, show parts" }).click();
+    await expect(page.getByText("Quarantined")).toBeVisible();
+    await clean(page);
+    await shot(page, "quarantined");
+    await page.getByRole("button", { name: "Restore Send a form" }).click();
+    await expect.poll(() => world.asked.at(-1)).toEqual({ call: "POST /integrations/form-tools/hold", body: { parts: { "Send a form": null } } });
+  });
+
+  test("with nothing added it opens on the lists; with no lists it says so", async ({ page }) => {
+    await open(page, undefined, { integrations: [] });
+    await expect(page.getByRole("region", { name: "Most starred" })).toBeVisible();
+    await shot(page, "empty");
+    await page.unrouteAll();
+    await open(page, "/settings/integrations/~find", { gallery: { listings: [], sources: [{ id: "github", updated: null, failed: { why: "unreached", again: new Date(Date.now() + 5 * 60_000).toISOString() } }], updated: null, stale: false } });
+    await expect(page.getByText("Integrations failed to load")).toBeVisible();
+    await expect(page.getByText("Will try again in 5 minutes")).toBeVisible();
+  });
+});
+
+test.describe("phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("the list, one integration, and Find each have their own screen", async ({ page }) => {
+    await open(page);
+    await expect(row(page, "openui")).toBeVisible();
+    await clean(page);
+    await shot(page, "phone-list");
+    await row(page, "openui").getByRole("link").click();
+    await expect(page.getByRole("button", { name: "Back to Integrations" })).toBeVisible();
+    await shot(page, "phone-page");
+    await page.getByRole("button", { name: /Installs or runs code/ }).click();
+    await expect(page.getByRole("dialog", { name: "Installs or runs code" })).toBeVisible();
+    await shot(page, "phone-group");
+    await page.getByRole("button", { name: "Done" }).click();
+    await page.getByRole("button", { name: "Back to Integrations" }).click();
+    await page.getByRole("button", { name: "Add an integration" }).click();
+    await expect(page.getByRole("region", { name: "New this month" })).toBeVisible();
+    await clean(page);
+    await shot(page, "phone-find");
+    await page.getByRole("button", { name: "Filters" }).click();
+    await shot(page, "phone-filters");
+    await page.getByRole("button", { name: "Show results" }).click();
+  });
+});

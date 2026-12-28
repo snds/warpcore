@@ -88,4 +88,27 @@ describe("integrations", () => {
     expect(waits).toHaveLength(2);
     expect(engine.asked.map(([m]) => m)).toEqual(["integrations_set", "apply", "apply", "apply", "integrations_set", "apply"]);
   });
+
+  it("makes this device's copies after a change, except beside Synapse, which does it by itself", async () => {
+    const answers = { integrations_set: { proposal: { id: "s" } }, integrations_hold: { proposal: { id: "h" } }, apply: {}, integrations_copies: {} };
+    const engine = fake(answers);
+    const port = new IntegrationsPort(engine);
+    await port.set("kit", { on: true });
+    await port.hold("kit", { "skill-kit": "quarantined" });
+    await port.copies();
+    expect(engine.asked).toContainEqual(["integrations_hold", { id: "kit", parts: { "skill-kit": "quarantined" } }]);
+    expect(engine.asked.at(-1)?.[0]).toBe("integrations_copies");
+    const beside = { ...fake(answers), kind: "synapse" as const };
+    await new IntegrationsPort(beside).copies();
+    expect(beside.asked).toEqual([]);
+  });
+
+  it("checks once a day only when there's something to check", async () => {
+    const none = fake({ integrations_list: { integrations: [] } });
+    await new IntegrationsPort(none).daily();
+    expect(none.asked.map(([m]) => m)).toEqual(["integrations_list"]);
+    const some = fake({ integrations_list: { integrations: [kit] }, integrations_check: {}, integrations_copies: {} });
+    await new IntegrationsPort(some).daily();
+    expect(some.asked.map(([m]) => m)).toEqual(["integrations_list", "integrations_check", "integrations_copies"]);
+  });
 });

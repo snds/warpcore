@@ -178,5 +178,75 @@
     "text": "The task ends and your repo stays as it is. You can still download the patch.",
     "job": "consequence",
     "without": "People can't tell whether rejecting undoes something or loses the work."
+  },
+  {
+    "text": "They can run code on your computer.",
+    "job": "consequence",
+    "without": "The names of the files don't say what allowing them means."
+  },
+  {
+    "text": "Will load when you're back online",
+    "job": "next-step",
+    "without": "People would keep reloading the page."
+  },
+  {
+    "text": "{…} of {…} paused",
+    "job": "state",
+    "without": "An integration that's on looks like all of it works."
+  },
+  {
+    "text": "{…} has none",
+    "job": "state",
+    "without": "One license looks like it covers every part."
+  },
+  {
+    "text": "{…} parts have none",
+    "job": "state",
+    "without": "One license looks like it covers every part."
+  },
+  {
+    "text": "Your fork since {…}",
+    "job": "state",
+    "without": "An old version looks like the newest one."
+  },
+  {
+    "text": "{…} paused by a new license.",
+    "job": "state",
+    "without": "Nothing else says how much stopped working, or why."
+  },
+  {
+    "text": "Each review counts toward your limits",
+    "job": "consequence",
+    "without": "People wouldn't expect a check in the background to cost anything."
+  },
+  {
+    "text": "To pause it, turn it off instead.",
+    "job": "next-step",
+    "without": "People remove one they only wanted to stop for a while."
+  },
+  {
+    "text": "Files you edited stay in your workspace.",
+    "job": "consequence",
+    "without": "People fear losing their own edits."
+  },
+  {
+    "text": "New, starts off",
+    "job": "state",
+    "without": "A new part looks like it's about to be used."
+  },
+  {
+    "text": "Parts you keep get no more updates or security fixes.",
+    "job": "consequence",
+    "without": "Keep mine looks like the choice with no downside."
+  },
+  {
+    "text": "Tools and skills you've added.",
+    "job": "term",
+    "without": "Integrations sounds the same as Connectors."
+  },
+  {
+    "text": "Also in cloud chats and on your phone",
+    "job": "consequence",
+    "without": "People may think Always only covers the computer they're on."
   }
 ]

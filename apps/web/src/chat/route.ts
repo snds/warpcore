@@ -9,8 +9,10 @@ export type Beside =
   | { kind: "canvas" | "note"; id: string }
   | { kind: "diff" | "task"; id: string };
 
-export const SETTINGS_SECTIONS = ["profile", "general", "past-work", "about", "models", "connectors", "tasks"] as const;
+export const SETTINGS_SECTIONS = ["profile", "general", "past-work", "about", "models", "integrations", "connectors", "tasks"] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
+/** Sections whose items have an address of their own. */
+const HAS_ITEMS: ReadonlySet<SettingsSection> = new Set(["models", "integrations"]);
 
 /** A project's settings sections, in order. */
 export const PROJECT_SETTINGS_SECTIONS = ["general", "instructions", "repos", "context", "connectors", "notifications", "automations", "danger"] as const;
@@ -54,7 +56,8 @@ export type Route =
   | { kind: "automations" }
   /** T2.7: what a project knows (`project` an id) or what the person's own workspace holds (`me`); `item` and `lines` open a cited stretch. */
   | { kind: "notes"; project: string; item: string | null; lines: { from: number; to: number } | null; at?: string }
-  | { kind: "settings"; section: SettingsSection | null; provider: string | null };
+  /** `item` is the one provider or integration that is open, or a page of Integrations (`FIND_INTEGRATIONS`). */
+  | { kind: "settings"; section: SettingsSection | null; item: string | null };
 
 export type Section = "chat" | "docs" | "tasks";
 
@@ -126,7 +129,7 @@ export function routeFor(pathname: string, search = ""): Route {
   const settings = SETTINGS_PATH.exec(path);
   if (settings) {
     const section = SETTINGS_SECTIONS.find((s) => s === settings[1]) ?? null;
-    return { kind: "settings", section, provider: section === "models" && settings[2] ? decodeURIComponent(settings[2]) : null };
+    return { kind: "settings", section, item: section && HAS_ITEMS.has(section) && settings[2] ? decodeURIComponent(settings[2]) : null };
   }
   return { kind: "home" };
 }
@@ -167,8 +170,12 @@ export const sessionPath = (id: string, beside?: Beside | null) => `/c/${id}${be
 export const docPath = (id: string, chat?: string | null) => `/docs/${id}${chat ? `?chat=${chat}` : ""}`;
 export const taskPath = (id: string) => `/tasks/${id}`;
 export const taskReviewPath = (id: string) => `/tasks/${id}/review`;
-export const settingsPath = (section?: SettingsSection | null, provider?: string | null) =>
-  `/settings${section ? `/${section}` : ""}${section === "models" && provider ? `/${encodeURIComponent(provider)}` : ""}`;
+export const settingsPath = (section?: SettingsSection | null, item?: string | null) =>
+  `/settings${section ? `/${section}` : ""}${section && HAS_ITEMS.has(section) && item ? `/${encodeURIComponent(item)}` : ""}`;
+
+/** Pages of Integrations that aren't one integration. An integration's id never has a `~`. */
+export const FIND_INTEGRATIONS = "~find";
+export const INTEGRATION_UPDATES = "~updates";
 
 /** The address of a place: what `routeFor` reads back. */
 export function pathFor(route: Route): string {
@@ -215,7 +222,7 @@ export function pathFor(route: Route): string {
     case "notes":
       return notesPath(route.project, route.item ? { item: route.item, lines: route.lines, at: route.at } : undefined);
     case "settings":
-      return settingsPath(route.section, route.provider);
+      return settingsPath(route.section, route.item);
   }
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { markPendingSetting } from "./setting-rows";
 import {
   AppFrameColumn,
@@ -18,7 +18,8 @@ import { api } from "../chat/api";
 import { SETTINGS_PATH_ROOT, SPEND_PATH, settingsPath, type SettingsSection } from "../chat/route";
 import { DetailChrome } from "../shell/detail-chrome";
 import { count } from "../shell/format";
-import { goBack, navigate } from "../shell/navigation";
+import { loadAgain } from "../shell/load-again";
+import { goBack, navigate, useRoute } from "../shell/navigation";
 import { onThisComputer } from "../shell/projects";
 import { useNewerBuild } from "../shell/new-version";
 import { ShellNotices } from "../shell/notices";
@@ -33,6 +34,8 @@ import { ConnectorSettings } from "./connector-settings";
 import { ProfileSettings } from "./profile-settings";
 import { displayName, initialsOf, useAccountLine, useProfile } from "../shell/profile";
 
+const Integrations = lazy(() => loadAgain(() => import("./integrations")));
+
 /** The sections (Warpcore U-21), in order, with the one line under each title. */
 const SECTIONS: { value: SettingsSection; label: string; icon: FrameSection["icon"]; description: string }[] = [
   { value: "profile", label: "Profile", icon: "user--avatar", description: "Your name and photo." },
@@ -40,6 +43,7 @@ const SECTIONS: { value: SettingsSection; label: string; icon: FrameSection["ico
   { value: "past-work", label: "Past work", icon: "download", description: "Chats and projects from the apps you used before Warpcore." },
   { value: "about", label: "About", icon: "information", description: "Versions of this app and the server." },
   { value: "models", label: "Providers", icon: "machine-learning-model", description: "Where answers come from." },
+  { value: "integrations", label: "Integrations", icon: "cube", description: "Tools and skills you've added." },
   { value: "connectors", label: "Connectors", icon: "plug", description: "Apps your chats and tasks can use." },
   { value: "tasks", label: "Tasks", icon: "settings--adjust", description: "What a task may do without asking." },
 ];
@@ -160,13 +164,15 @@ export function SettingsPage({ section, theme, onTheme, viewer }: { section: Set
   const newerBuild = useNewerBuild();
   const connected = useConnected();
   const provider = useProviderAddress();
+  const route = useRoute();
+  const integration = route.kind === "settings" && section === "integrations" ? route.item : null;
   const open = section ?? (split ? "general" : null);
 
   // A provider's detail takes focus itself, as a layer or a pushed screen.
   // A row the command menu asked for: marked once this section has drawn it.
   useEffect(() => markPendingSetting(), [section]);
   useEffect(() => {
-    if (!section || provider) return;
+    if (!section || provider || integration) return;
     const heading = document.querySelector<HTMLElement>('[data-slot="settings-frame-head"] h2');
     if (!heading) return;
     if (!heading.hasAttribute("tabindex")) heading.tabIndex = -1;
@@ -182,7 +188,7 @@ export function SettingsPage({ section, theme, onTheme, viewer }: { section: Set
     general: `${THEME_CHOICES.find((c) => c.value === theme)?.label} theme`,
     about: offered || newerBuild ? "Update ready" : undefined,
   };
-  const group: Record<string, string> = { general: "App", "past-work": "App", about: "App", models: "Agents", connectors: "Agents", tasks: "Agents", spending: "Agents" };
+  const group: Record<string, string> = { general: "App", "past-work": "App", about: "App", models: "Agents", integrations: "Agents", connectors: "Agents", tasks: "Agents", spending: "Agents" };
   // Grouped the same on a phone and a desktop. Profile has no row: the account row above the list opens it.
   // No counts on rows (page review issue 3): only About's update mark, which needs the person.
   const sections: FrameSection[] = [...SECTIONS, ...(onThisComputer(viewer) ? [] : [SPENDING])].map((s) => ({
@@ -197,6 +203,13 @@ export function SettingsPage({ section, theme, onTheme, viewer }: { section: Set
   }));
   const current = SECTIONS.find((s) => s.value === open);
 
+  // An integration, Find, and Updates are pages of their own, on every size.
+  if (integration)
+    return (
+      <Suspense fallback={null}>
+        <Integrations item={integration} />
+      </Suspense>
+    );
   // A phone pushes a provider's detail as its own screen, in place of Settings (U-22).
   if (phone && provider) return <ProviderScreen id={provider} />;
   // And Profile, which its landing reaches from the account card rather than a row: drawn as the frame draws a section.
@@ -237,6 +250,11 @@ export function SettingsPage({ section, theme, onTheme, viewer }: { section: Set
           {(split || section) && <ShellNotices align="start" />}
           {open === "profile" && <ProfileSettings viewer={viewer} />}
           {open === "models" && <ProviderSettings />}
+          {open === "integrations" && (
+            <Suspense fallback={null}>
+              <Integrations item={null} />
+            </Suspense>
+          )}
           {open === "connectors" && <ConnectorSettings />}
           {open === "tasks" && <TaskSettings />}
           {open === "past-work" && <PastWorkSettings />}

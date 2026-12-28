@@ -1,0 +1,62 @@
+# Integrations
+
+Skills, tools, and packages from other people's repositories that your agents can use. Each one you add is kept
+in your workspace.
+
+## Add one
+
+Settings → **Integrations** (`/settings/integrations`), then **Add**. Pick one from the lists, search, or paste a
+link to a repository. Warpcore looks inside first and shows what's there. Nothing in it runs while it looks.
+Untick anything you don't want, then add it.
+
+**Use it when I mention** shows the words that bring it in. Turn off any that don't fit.
+
+If it brings something that runs code, you're asked before it's added. One with hidden text in its files or a known
+security problem can't be added.
+
+A part with a license is copied into your workspace. A part without one is saved as a link, and each computer
+downloads its own copy. Everything you add also works offline.
+
+## Where it's on, and what it may do
+
+Open an integration to pick which projects use it, and whether chats outside projects do.
+
+| Rule | Meaning |
+|---|---|
+| Always | It happens without asking. |
+| Ask first | You're asked each time. |
+| Never | It isn't used. |
+
+Reading starts at **Always**. Changing files, running code, and sending start at **Ask first**. A rule on the group
+sets every part in it. A part with its own rule makes the group **Custom**.
+
+## Updates
+
+Press **Review** to see what's new. Most updates need one press.
+
+When a part gets a new license, or is gone from its repository, you choose:
+
+| Choice | What happens |
+|---|---|
+| Update | You take the new version. |
+| Keep mine | You keep this version. It gets no more updates or security fixes. |
+| Quarantine | Nothing uses the part, but its copy stays. **Restore**, on the integration's page, brings it back. |
+| Remove | Its copy is deleted. **Add back** gets it from the repository again. |
+
+Your choice is saved in your workspace, so all your devices follow it.
+
+With a new license, the part is paused until you choose.
+
+## Turn off or remove
+
+The switch turns one off and keeps its settings. **Remove** takes its files out of your workspace, except files you
+edited.
+
+## The lists
+
+Lists come from GitHub, npm, and plugin marketplaces, and are checked once a day. The button beside **Last updated**
+checks now. If a source fails to load, its last list stays, and pointing at the message says when it's tried again.
+
+## On a server
+
+Only the server's owners can use integrations, and the server needs Synapse.
