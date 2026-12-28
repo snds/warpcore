@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Answered, Citation, LineNote, Partition, SessionKind, ThreadLink, ToolCall } from "./index";
+import { Answered, MessageSource, LineNote, Partition, SessionKind, ThreadLink, ToolCall } from "./index";
 
 /** How the desktop app and the person's server keep the same chats. Kept apart so the web app never downloads it. */
 
@@ -40,7 +40,7 @@ export const ChatMessage = z.object({
   inputTokens: z.number().int().nonnegative().nullable(),
   outputTokens: z.number().int().nonnegative().nullable(),
   costUsd: z.string().regex(/^\d+(\.\d+)?$/).nullable(),
-  sources: z.array(Citation).nullable(),
+  sources: z.array(MessageSource).nullable(),
   replyToId: z.string().uuid().nullable(),
   replyExcerpt: z.string().nullable(),
   suggestions: z.array(z.string()).nullable(),

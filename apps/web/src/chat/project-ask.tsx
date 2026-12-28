@@ -4,7 +4,7 @@ import { Button, Icon, IconButton, IconTile, StatusOrb, Textarea } from "@unicro
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { clockTime } from "../shell/format";
 import { projectMark, useProjects } from "../shell/projects";
-import { ApiFailure, request } from "./api";
+import { ApiFailure, apiRequest } from "./api";
 import { useConversation } from "./conversation-state";
 import { QuestionCard } from "./question-card";
 import { sessionPath } from "./route";
@@ -18,7 +18,7 @@ export const NOT_NOW = "Not now";
 const CHECK_MS = 4_000;
 
 type Press = "allow" | "decline" | "take-back" | "again";
-export const pressAsk = (id: string, press: Press, body: AllowAskRequest = {}) => request(ProjectAskResponse, `/project-asks/${id}/${press}`, body).then((r) => r.ask);
+export const pressAsk = (id: string, press: Press, body: AllowAskRequest = {}) => apiRequest(ProjectAskResponse, `/project-asks/${id}/${press}`, body).then((r) => r.ask);
 const problemOf = (err: unknown) => (err instanceof ApiFailure ? err.message : "That didn't go through. Try again.");
 
 /** What a chat asked of other projects, looked at again while any of it is on its way, and when the chat moves. */
@@ -28,7 +28,7 @@ function useAsks(sessionId: string, moved: unknown) {
   const going = asks === null || asks.some((it) => isAskOpen(it.state));
   useEffect(() => {
     let live = true;
-    const read = () => request(ProjectAsksResponse, `/sessions/${sessionId}/asks`).then((r) => live && setAsks(r.asks), () => undefined);
+    const read = () => apiRequest(ProjectAsksResponse, `/sessions/${sessionId}/asks`).then((r) => live && setAsks(r.asks), () => undefined);
     void read();
     const timer = going ? setInterval(() => document.visibilityState === "visible" && void read(), CHECK_MS) : undefined;
     return () => {
@@ -68,6 +68,7 @@ const TITLE: Record<ProjectAsk["state"], (name: string) => string> = {
   needs_you: (name) => `Asked ${name}`,
   answered: (name) => `${name} answered`,
   cant: (name) => `${name} couldn’t do it`,
+  no_answer: (name) => `${name} hasn’t answered`,
   declined: (name) => `${name} wasn’t asked`,
   taken_back: () => "You took this back",
 };
@@ -101,6 +102,8 @@ function Standing({ ask }: { ask: ProjectAsk }) {
           {clockTime(ask.updatedAt)}
         </>
       );
+    case "no_answer":
+      return <Icon name="warning--alt" size="sm" />;
     case "cant":
       return <StatusOrb state="failed" size="xs" tooltip={false} />;
     default:
@@ -177,7 +180,7 @@ export function AskCard({ ask, onChanged }: { ask: ProjectAsk; onChanged: () => 
             Take it back
           </Button>
         )}
-        {(ask.state === "cant" || ask.state === "declined" || ask.state === "taken_back") && (
+        {(ask.state === "cant" || ask.state === "no_answer" || ask.state === "declined" || ask.state === "taken_back") && (
           <Button variant="secondary" size="sm" disabled={busy} onClick={() => press("again")}>
             {ask.state === "declined" ? `Ask ${name}` : "Ask again"}
           </Button>
@@ -198,8 +201,18 @@ export function AskCard({ ask, onChanged }: { ask: ProjectAsk; onChanged: () => 
 export function ProjectAsks({ message }: { message: Message }) {
   const { sessions } = useConversation();
   const { asks, again } = useAsks(message.sessionId, sessions.find((it) => it.id === message.sessionId)?.updatedAt);
-  const ids = new Set(message.threads?.flatMap((it) => (it.way === "asked" ? it.id : [])));
-  return asks?.filter((it) => ids.has(it.id)).map((it) => <AskCard key={it.id} ask={it} onChanged={again} />);
+  return message.threads?.map((link) => {
+    if (link.way !== "asked" || !asks) return null;
+    const ask = asks.find((it) => it.id === link.id);
+    if (ask) return <AskCard key={link.id} ask={ask} onChanged={again} />;
+    // Asked on another computer, which keeps how it stands, or of a project that's gone since.
+    return (
+      <p key={link.id} className="flex items-center gap-2 type-ui text-text-secondary">
+        <Icon name="send--alt" size="sm" />
+        {TITLE.sent(link.title)}
+      </p>
+    );
+  });
 }
 
 /** The asks of a chat's threads that wait for the person. Each stays once it's pressed, and shows how it goes on. */

@@ -52,6 +52,11 @@ async function serve(page: Page, start: Record<string, unknown> = {}) {
     if (path === "/spend") return json({ spend: { todayUsd: 1, capUsd: 10, warning: false, state: "ok", aliases: [] } });
     if (path === "/monitor/attention") return json({ paused: [], flagged: [] });
     if (path === "/tasks") return json({ tasks: [], available: true });
+    const links = /^\/projects\/[0-9a-f-]{36}\/links(\/.*)?$/.exec(path);
+    if (links) {
+      if (r.request().method() === "PUT") presses.push({ press: "link", body: r.request().postDataJSON() });
+      return json({ links: [{ project: { id: PARTS, name: "Parts" }, asks: "always", reads: false }] });
+    }
     const [, press] = /^\/project-asks\/[0-9a-f-]{36}\/(.*)$/.exec(path) ?? [];
     if (press) {
       const body = r.request().postDataJSON() as { words?: string };
@@ -121,6 +126,18 @@ for (const [size, viewport] of [["laptop", { width: 1440, height: 900 }], ["phon
         await expect(page.getByText("Ask Parts?")).toBeVisible();
         await expectNoBlockingViolations(page);
         await page.screenshot({ path: info.outputPath("9-home.png") });
+      });
+
+      test("what two projects may do is set in either one's settings", async ({ page }, info) => {
+        const served = await serve(page);
+        await page.goto(`/projects/${HARBOUR}/settings/links`);
+        const asks = page.getByRole("combobox", { name: "Harbour and Parts ask each other" });
+        await expect(asks).toHaveValue("always");
+        await expectNoBlockingViolations(page);
+        await asks.selectOption("Never");
+        await page.getByRole("combobox", { name: "What Parts reads here" }).selectOption("Notes");
+        await expect.poll(() => served.presses).toEqual([{ press: "link", body: { asks: "never" } }, { press: "link", body: { reads: true } }]);
+        await page.screenshot({ path: info.outputPath("c-settings.png") });
       });
 
       test("says why it couldn't, and takes back and asks again", async ({ page }, info) => {

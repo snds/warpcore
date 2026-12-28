@@ -189,6 +189,17 @@ export function createApp(
   const replies = createReplies(store, gateway, brains, chatTools, connectedApps && ((ownerSub, session, attended) => appTools(connectedApps, ownerSub, session, attended)), budgets, work, threads);
   // Listening first: work goes on by itself after a restart, and may stop at once.
   void replies.catchUp().catch((error: unknown) => console.error(`telling chats about their threads failed: ${error instanceof Error ? error.name : "unknown"}`));
+  if (threads) {
+    let looking = false;
+    setInterval(() => {
+      if (looking) return;
+      looking = true;
+      void replies
+        .checkAsks()
+        .catch((error: unknown) => console.error(`checking on asks between projects failed: ${error instanceof Error ? error.name : "unknown"}`))
+        .finally(() => (looking = false));
+    }, 60_000).unref();
+  }
   app.route("/sessions", sessionRoutes(store, replies));
   if (threads) app.route("/", projectAskRoutes(threads.between));
   if (chatCopies) {

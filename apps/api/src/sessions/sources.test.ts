@@ -13,6 +13,7 @@ import type { ChatMessage, Gateway } from "../gateway";
 import { createProjectStore } from "../projects/store";
 import { createReplies, sourcesBlock } from "./replies";
 import { createSessionStore } from "./store";
+import { createThreads } from "./threads";
 
 const client = new PGlite();
 const db = drizzle(client) as unknown as Db;
@@ -80,6 +81,30 @@ describe("cited sources in a reply (T2.6)", () => {
     const { kept } = await answer("How do deploys go?", { inProject: true });
     expect(kept.sources?.every((s) => s.text !== "Deploys go to the phone build lane.")).toBe(true);
     expect(kept.sources?.some((s) => s.projectId === null)).toBe(false);
+  });
+
+  it("adds the notes of a project that lets this one read them, under its name", async () => {
+    const board = await projects.ensure(ADA.sub, "Lender");
+    const reader = await projects.ensure(ADA.sub, "Reader");
+    const threads = createThreads(db, store);
+    const brain = await seeded(reader.id);
+    await brain.apply((await brain.propose({ projectId: board.id, path: "notes/lanes.md", after: "Deploys from Lender go at night." })).id);
+    const ask = async () => {
+      const made = await store.create(ADA.sub, { title: "Deploys", partition: "personal" });
+      await db.update(sessions).set({ projectId: reader.id }).where(eq(sessions.id, made.id));
+      await store.append(ADA.sub, made.id, { role: "user", content: "How do deploys go?" });
+      const { gateway, sent } = answering();
+      await createReplies(store, gateway, { for: () => brain }, [], null, null, null, threads).start(ADA.sub, made.id, "general", ADA);
+      await expect.poll(async () => (await store.messages(ADA.sub, made.id))!.at(-1)?.role, { timeout: 5000 }).toBe("assistant");
+      return { said: sent[0]!.map((m) => m.content).join("\n"), sources: (await store.messages(ADA.sub, made.id))!.at(-1)!.sources };
+    };
+    expect((await ask()).said).not.toContain("at night");
+    await threads.between.link(ADA.sub, board.id, reader.id, { reads: true });
+    const { said, sources } = await ask();
+    expect(said).toContain("[2] Lender: notes/lanes.md, lines 1–1:\nDeploys from Lender go at night.");
+    expect(sources?.map((it) => [it.projectId, it.project])).toEqual([[reader.id, undefined], [board.id, "Lender"]]);
+    await threads.between.link(ADA.sub, board.id, reader.id, { reads: false });
+    expect((await ask()).said).not.toContain("at night");
   });
 
   it("gives a chat in no project the person's own notes only", async () => {

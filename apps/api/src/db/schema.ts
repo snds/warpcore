@@ -3,7 +3,7 @@ import { sql, type SQL } from "drizzle-orm";
 import { bigint, boolean, customType, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Budgets } from "@warpcore/contracts/budgets";
 import type { AskEachOther, ProjectAskState } from "@warpcore/contracts/project-asks";
-import type { Answered, Citation, LineNote, Session, ThreadLink, Schedule, TaskAutonomy, TaskPolicy, ToolCall } from "@warpcore/contracts";
+import type { Answered, MessageSource, LineNote, Session, ThreadLink, Schedule, TaskAutonomy, TaskPolicy, ToolCall } from "@warpcore/contracts";
 import type { AbilityRules, AppAbility } from "@warpcore/contracts/connected-apps";
 import type { NotificationAction, NotificationKind, NotificationTone } from "@warpcore/contracts/notifications";
 
@@ -84,6 +84,8 @@ export const projectLinks = pgTable(
     kind: projectLinkKind("kind").notNull(),
     /** Whether the two may ask each other. Kept the same on both directions. */
     asks: text("asks").$type<AskEachOther>().notNull().default("ask"),
+    /** Chats in the first project may read the second one's notes. One direction only. */
+    reads: boolean("reads").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique("project_links_pair").on(t.fromProjectId, t.toProjectId, t.kind)],
@@ -329,7 +331,7 @@ export const messages = pgTable(
     outputTokens: integer("output_tokens"),
     costUsd: numeric("cost_usd", { precision: 12, scale: 6 }),
     /** T2.6: the notes the reply was given, as citations, so its chips open the lines it used. */
-    sources: jsonb("sources").$type<Citation[]>(),
+    sources: jsonb("sources").$type<MessageSource[]>(),
     /** Reply as a link: the message this one answers (null once that's taken back) and the words quoted from it. */
     replyToId: uuid("reply_to_id").references((): AnyPgColumn => messages.id, { onDelete: "set null" }),
     replyExcerpt: text("reply_excerpt"),
@@ -398,6 +400,8 @@ export const projectAsks = pgTable(
     pressedAt: timestamp("pressed_at", { withTimezone: true }),
     /** When the asking chat was told how it ended. */
     toldAt: timestamp("told_at", { withTimezone: true }),
+    /** When Warpcore looked into its silence, which it does once. */
+    checkedAt: timestamp("checked_at", { withTimezone: true }),
   },
   (t) => [index("project_asks_from").on(t.fromSessionId, t.createdAt), index("project_asks_to").on(t.toSessionId)],
 );

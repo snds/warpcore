@@ -1,9 +1,9 @@
 import { and, asc, desc, eq, inArray, isNull, ne, notInArray, or, sql } from "drizzle-orm";
 import type { Identity, Message, Session, ThreadLink } from "@warpcore/contracts";
-import { OPEN_ASK_STATES, type AskEachOther, type ProjectAsk, type ProjectAskState } from "@warpcore/contracts/project-asks";
+import { OPEN_ASK_STATES, type AskEachOther, type ChangeLinkRequest, type ProjectLink, type ProjectAsk, type ProjectAskState } from "@warpcore/contracts/project-asks";
 import { z } from "zod";
 import type { Db } from "../db/client";
-import { asks, projectAsks, projectLinks, projects, queuedMessages, sessions } from "../db/schema";
+import { asks, projectAsks, projectLinks, projects, queuedMessages, sessions, tasks } from "../db/schema";
 import { QUOTED_SOURCES, quoteData } from "../prompt/quote";
 import type { ChatTool } from "./replies";
 import type { SessionStore } from "./store";
@@ -21,6 +21,8 @@ export const MAX_WAITING = 5;
 export const MAX_CHAIN = 3;
 /** Asks between two projects on a standing yes since the person last pressed one: past this, they're asked again. */
 export const MAX_UNPRESSED = 6;
+/** Silent this long with nothing at work on it, an ask is looked into once, and given up on if it stays silent. */
+export const SILENT_MIN = 10;
 const WORDS_CHARS = 8_000;
 const LISTED = 30;
 
@@ -38,6 +40,9 @@ export const ANSWER_RULE = [
   "Go on with the job it was asked for. If it couldn't be done, go on without it when you can, and otherwise say plainly what's missing.",
 ].join(" ");
 
+export const checkText = (words: string): string =>
+  `${quoteData(QUOTED_SOURCES.linkedRequest, words)}\n\nNothing is at work on this any more, and no answer went back. If it's finished, answer it now. If it isn't, finish it, or say why it can't be done with answer_project.`;
+
 type Row = typeof projectAsks.$inferSelect;
 /** An ask that ended, as the chat that asked is told of it. */
 export type Answer = { askId: string; project: string; chatId: string | null; state: ProjectAskState; words: string | null; via: string[] };
@@ -53,13 +58,15 @@ const parsed = <T>(shape: z.ZodType<T>, text: string): T | null => {
   }
 };
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+/** What can be asked once more. */
+const AGAIN: readonly ProjectAskState[] = ["cant", "no_answer", "declined", "taken_back"];
 const open = inArray(projectAsks.state, [...OPEN_ASK_STATES]);
-const ENDED: Partial<Record<ProjectAskState, string>> = { answered: "Answered", cant: "Couldn't do it", declined: "Not sent: the person said not now", taken_back: "The person took it back" };
+const ENDED: Partial<Record<ProjectAskState, string>> = { answered: "Answered", cant: "Couldn't do it", no_answer: "No answer came", declined: "Not sent: the person said not now", taken_back: "The person took it back" };
 
 export const answersText = (answers: Answer[]): string =>
   answers.map((it) => quoteData(`${QUOTED_SOURCES.linkedRequest}, answer from ${it.project}`, `${ENDED[it.state] ?? it.state}.${it.via.length ? ` First from ${it.via.join(", ")}.` : ""}\n\n${it.words?.trim() || "Nothing more was said."}`)).join("\n\n");
 export const plainAnswers = (answers: Answer[]): string =>
-  answers.map((it) => (it.state === "answered" ? `${it.project} answered: ${it.words?.trim() || "Done."}` : it.state === "cant" ? `${it.project} couldn't do it. ${it.words?.trim() ?? ""}`.trim() : it.state === "declined" ? `${it.project} wasn't asked.` : `You took back what was asked of ${it.project}.`)).join("\n\n");
+  answers.map((it) => (it.state === "answered" ? `${it.project} answered: ${it.words?.trim() || "Done."}` : it.state === "cant" ? `${it.project} couldn't do it. ${it.words?.trim() ?? ""}`.trim() : it.state === "no_answer" ? `${it.project} hasn't answered.` : it.state === "declined" ? `${it.project} wasn't asked.` : `You took back what was asked of ${it.project}.`)).join("\n\n");
 
 /** The ask a message carries in from another project. */
 export const askIn = (message: Pick<Message, "threads"> | undefined) => message?.threads?.find((it) => it.way === "from" && it.ask)?.ask ?? null;
@@ -93,14 +100,21 @@ export function createProjectAsks(db: Db, store: SessionStore, chatOf: (ownerSub
       .onConflictDoUpdate({ target: [projectLinks.fromProjectId, projectLinks.toProjectId, projectLinks.kind], set: { asks: mode } });
   }
 
+  async function setReads(ownerSub: string, reader: string, read: string, reads: boolean): Promise<void> {
+    await db
+      .insert(projectLinks)
+      .values({ ownerSub, fromProjectId: reader, toProjectId: read, kind: "related", reads })
+      .onConflictDoUpdate({ target: [projectLinks.fromProjectId, projectLinks.toProjectId, projectLinks.kind], set: { reads } });
+  }
+
   /** Projects this one could ever ask: the person's, on the same side of the privacy line, in use. */
-  const others = (ownerSub: string, project: { id: string; partition: "personal" | "work" }) =>
+  const others = (ownerSub: string, project: { id: string; partition: "personal" | "work" }, inUse = true) =>
     db
       .select({ id: projects.id, name: projects.name })
       .from(projects)
-      .where(and(eq(projects.ownerSub, ownerSub), ne(projects.id, project.id), eq(projects.partition, project.partition), eq(projects.unsorted, false), isNull(projects.archivedAt), or(isNull(projects.status), ne(projects.status, "paused"))))
+      .where(and(eq(projects.ownerSub, ownerSub), ne(projects.id, project.id), eq(projects.partition, project.partition), eq(projects.unsorted, false), isNull(projects.archivedAt), inUse ? or(isNull(projects.status), ne(projects.status, "paused")) : undefined))
       .orderBy(asc(projects.name))
-      .limit(LISTED);
+      .limit(inUse ? LISTED : 200);
 
   /** How many asks led to this one. */
   async function chain(id: string | null): Promise<number> {
@@ -259,6 +273,34 @@ export function createProjectAsks(db: Db, store: SessionStore, chatOf: (ownerSub
     allowedBetween,
     setAllowed,
 
+    /** Every project this one can work with, and what each may do. Null: it isn't theirs. */
+    async links(ownerSub: string, projectId: string): Promise<ProjectLink[] | null> {
+      const project = await projectBy(ownerSub, projectId);
+      if (!project) return null;
+      const [list, rows] = await Promise.all([
+        others(ownerSub, project, false),
+        db.select().from(projectLinks).where(and(eq(projectLinks.ownerSub, ownerSub), eq(projectLinks.toProjectId, projectId), eq(projectLinks.reads, true))),
+      ]);
+      const readers = new Set(rows.map((it) => it.fromProjectId));
+      return Promise.all(list.map(async (it) => ({ project: it, asks: await allowedBetween(projectId, it.id), reads: readers.has(it.id) })));
+    },
+    /** What `otherId` may do with this project. False: one of them isn't there, or they're on two sides of the privacy line. */
+    async link(ownerSub: string, projectId: string, otherId: string, change: ChangeLinkRequest): Promise<boolean> {
+      const project = await projectBy(ownerSub, projectId);
+      if (!project || !(await others(ownerSub, project, false)).some((it) => it.id === otherId)) return false;
+      if (change.asks) await setAllowed(ownerSub, projectId, otherId, change.asks);
+      if (change.reads !== undefined) await setReads(ownerSub, otherId, projectId, change.reads);
+      return true;
+    },
+    /** The projects whose notes a chat in this one may read. Asked each time, so turning it off counts at once. */
+    async readsFrom(ownerSub: string, projectId: string): Promise<{ id: string; name: string }[]> {
+      const project = await projectBy(ownerSub, projectId);
+      if (!project) return [];
+      const rows = await db.select({ id: projectLinks.toProjectId }).from(projectLinks).where(and(eq(projectLinks.ownerSub, ownerSub), eq(projectLinks.fromProjectId, projectId), eq(projectLinks.reads, true)));
+      const may = new Set(rows.map((it) => it.id));
+      return may.size ? (await others(ownerSub, project, false)).filter((it) => may.has(it.id)) : [];
+    },
+
     startWith(it: Starter, whenEnded: typeof ended) {
       starter = it;
       ended = whenEnded;
@@ -318,8 +360,8 @@ export function createProjectAsks(db: Db, store: SessionStore, chatOf: (ownerSub
     async again(ownerSub: string, id: string, identity: Identity | null): Promise<ProjectAsk | null | "gone"> {
       const ask = await find(ownerSub, id);
       if (!ask) return null;
-      if (!["cant", "declined", "taken_back"].includes(ask.state)) return "gone";
-      const back = await move(ownerSub, id, ["cant", "declined", "taken_back"], { state: "sent", answer: null, pressedAt: sql`now()` as unknown as Date, toldAt: null });
+      if (!AGAIN.includes(ask.state)) return "gone";
+      const back = await move(ownerSub, id, AGAIN, { state: "sent", answer: null, checkedAt: null, pressedAt: sql`now()` as unknown as Date, toldAt: null });
       if (!back) return "gone";
       await deliver(back, identity);
       return viewOf(ownerSub, id);
@@ -404,6 +446,30 @@ export function createProjectAsks(db: Db, store: SessionStore, chatOf: (ownerSub
     async parentsOf(ids: string[]): Promise<string[]> {
       if (ids.length === 0) return [];
       return (await db.selectDistinct({ id: projectAsks.parentId }).from(projectAsks).where(inArray(projectAsks.id, ids))).flatMap((it) => it.id ?? []);
+    },
+
+    /** Asks gone silent: nothing said, and no thread, task, or further ask at work on them. */
+    async silent(): Promise<{ id: string; ownerSub: string; chatId: string; words: string; checked: boolean }[]> {
+      const rows = await db
+        .select()
+        .from(projectAsks)
+        .where(
+          and(
+            inArray(projectAsks.state, ["sent", "working"]),
+            sql`greatest(${projectAsks.updatedAt}, coalesce(${projectAsks.checkedAt}, ${projectAsks.updatedAt})) < now() - make_interval(mins => ${SILENT_MIN})`,
+            sql`not exists (select 1 from ${asks} where ${asks.forAskId} = "project_asks"."id" and ${asks.state} in ('working', 'needs_you'))`,
+            sql`not exists (select 1 from ${projectAsks} child where child.parent_id = "project_asks"."id" and child.state in ('draft', 'sent', 'working', 'needs_you'))`,
+            sql`not exists (select 1 from ${tasks} where ${tasks.sessionId} = "project_asks"."to_session_id" and ${tasks.state} in ('queued', 'running', 'needs_you'))`,
+          ),
+        );
+      return rows.flatMap((it) => (it.toSessionId ? [{ id: it.id, ownerSub: it.ownerSub, chatId: it.toSessionId, words: it.words, checked: it.checkedAt !== null }] : []));
+    },
+    async checked(id: string): Promise<void> {
+      await db.update(projectAsks).set({ checkedAt: sql`now()` }).where(eq(projectAsks.id, id));
+    },
+    async giveUp(ownerSub: string, id: string): Promise<void> {
+      const ask = await move(ownerSub, id, ["sent", "working"], { state: "no_answer" });
+      if (ask) ended(ownerSub, ask.fromSessionId);
     },
 
     /** At start-up: what a restart cut off in the other project's chat has ended. Its threads tell it of theirs. */
