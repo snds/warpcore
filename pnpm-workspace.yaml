@@ -16,6 +16,8 @@ overrides:
   "@esbuild-kit/core-utils>esbuild": ^0.25.12
   # semver 7.8.5 (GHSA-rfgr-cjwv-66j6) is pinned by the @snds/dsa release; dsa itself has the fix since its #117.
   "@snds/dsa>semver": 7.8.6
+  # zod 3.25 (GHSA-mrhx-c7xc-m3w5) has no fixed release of its own. The sandbox only imports zod/v3, which zod 4 still has.
+  "@anthropic-ai/sandbox-runtime>zod": ^4.6.7
 
 # esbuild (used by Vite and tsup) needs its install script to fetch its native binary.
 onlyBuiltDependencies:
