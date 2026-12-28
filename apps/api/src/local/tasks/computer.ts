@@ -15,8 +15,9 @@ import { type GrokHome, grokEnv, grokHome, prepareGrok } from "../models/grok-se
 import { ask, environment, findProgram } from "../models/programs";
 import { NO_AGENT, type Worker } from "./agents";
 import { HELD, judgeArgs, profileFlags, readable, tryArgs, workArgs } from "./codex-limits";
+import { commandsHold, createCommandDoor, type Place, runIn } from "./commands";
 import { COPILOT_TOOLS, type CopilotJob, limitsHold, sandboxFor, through } from "./copilot-run";
-import { GROK_SANDBOX, type GrokJob, grokHolds, handOver, repoArgs, repoEnv, throughGrok } from "./grok-run";
+import { type Commands, GROK_SANDBOX, type GrokJob, grokHolds, handOver, repoArgs, repoEnv, OURS_NOTE, throughGrok } from "./grok-run";
 import { type Running, start } from "./run";
 
 /**
@@ -28,7 +29,8 @@ import { type Running, start } from "./run";
  * This holds less than a VM does, and Anthropic says so of its sandbox (code.claude.com/docs/en/sandboxing). What
  * there is: file tools stay in the task's folder, commands run in the agent's own sandbox (no writes outside, no reads
  * from the home folder, no network but npm). Where that sandbox doesn't exist, Claude Code gets no commands at all,
- * and the others don't work in a repo. Grok Build gets no commands anywhere (grok-run.ts).
+ * and the others don't work in a repo. Grok Build works through Warpcore's own
+ * tools, in a sandbox of the same kind (commands.ts), and without one it gets no commands.
  */
 
 /** The first with every setting below. An older one would skip those it doesn't know, and say nothing. */
@@ -162,7 +164,10 @@ export function createComputer(root: string, { claude, chatGpt = async () => nul
   /** Each task's Codex, by its folder, from when it was last looked for: a command can't wait to be told. */
   const codexOf = new Map<string, Codex>();
   const copilotOf = new Map<string, CopilotHome>();
-  const grokOf = new Map<string, GrokHome>();
+  const grokOf = new Map<string, GrokHome & { commands: Commands | null; end: () => void }>();
+  /** Keeps what Warpcore runs for a task's agent, so it ends with the task. */
+  const trackOf = new Map<string, (it: Running) => Running>();
+  const door = createCommandDoor();
 
   const folderOf = (sandbox: Pick<SandboxHandle, "workdir">) => dirname(sandbox.workdir);
 
@@ -216,12 +221,18 @@ export function createComputer(root: string, { claude, chatGpt = async () => nul
         open.delete(id);
         codexOf.delete(workdir);
         copilotOf.delete(workdir);
+        grokOf.get(workdir)?.end();
         grokOf.delete(workdir);
+        trackOf.delete(workdir);
         // A program that's still closing can hold a file for a moment.
         await rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => undefined);
       };
       const deadline = setTimeout(kill, (limits?.deadlineSeconds ?? DEADLINE_SECONDS) * 1000);
       deadline.unref();
+      trackOf.set(workdir, (it) => {
+        if (stopped) it.stop();
+        return track(it);
+      });
       open.set(id, { stop, kill });
 
       try {
@@ -399,17 +410,33 @@ export function createComputer(root: string, { claude, chatGpt = async () => nul
     if (!build) throw new Error(noCodex("Grok Build"));
     return build;
   };
+  /** Tools for a task's Grok, once their limits have been tried. Null where nothing would hold them. */
+  const commandsFor = async (sandbox: Pick<SandboxHandle, "workdir">, build: GrokHome): Promise<{ commands: Commands; end: () => void } | null> => {
+    const track = trackOf.get(sandbox.workdir);
+    if (!track || !(await canSandbox())) return null;
+    try {
+      const scratch = join(folderOf(sandbox), "scratch");
+      const place: Place = { work: sandbox.workdir, scratch, secrets: [root, build.folder], toolchains: TOOLCHAINS, env: taskEnv(scratch) };
+      const run: Parameters<typeof door.let>[0] = (command, signal, input) => runIn(place, command, signal, input, track);
+      const port = await door.port();
+      if (!(await commandsHold({ run, place, secret: join(grokHome(build.folder), `try-${randomUUID()}`), outside: join(folderOf(sandbox), "outside"), port }))) return null;
+      const { pass, end } = door.let(run);
+      return { commands: { url: `http://127.0.0.1:${port}/`, pass }, end };
+    } catch {
+      return null;
+    }
+  };
   const LINES = ["--verbatim", "--output-format", "streaming-messages-json"];
   const withGrok: OnComputer = {
     place: {
       async work(sandbox, alias, prompt) {
-        const { folder } = grokHere(sandbox);
+        const { folder, commands } = grokHere(sandbox);
         await prepareGrok(folder, GROK_SANDBOX);
         const files = await handOver(folder, [prompt]);
-        const job: GrokJob = { folder, files };
+        const job: GrokJob = { folder, files, ours: commands !== null };
         return {
-          command: ["grok", "--prompt-file", files[0]!, "--rules", noteFor(false), "--reasoning-effort", GROK_EFFORT[alias] ?? "medium", ...LINES, ...(await repoArgs(grokHome(folder)))],
-          options: { cwd: sandbox.workdir, env: repoEnv(grokHome(folder)), input: JSON.stringify(job) },
+          command: ["grok", "--prompt-file", files[0]!, "--rules", commands ? `${noteFor(true)}\n\n${OURS_NOTE}` : noteFor(false), "--reasoning-effort", GROK_EFFORT[alias] ?? "medium", ...LINES, ...(await repoArgs(grokHome(folder), commands))],
+          options: { cwd: sandbox.workdir, env: repoEnv(grokHome(folder), commands), input: JSON.stringify(job) },
         };
       },
       async judge(sandbox, _alias, prompt, system) {
@@ -426,9 +453,15 @@ export function createComputer(root: string, { claude, chatGpt = async () => nul
       try {
         const build = await grok();
         if (!build) return NO_AGENT;
-        grokOf.set(sandbox.workdir, build);
-        const run = (home: string, args: string[]) => sandbox.exec(["grok", ...args], { cwd: sandbox.workdir, env: { GROK_HOME: home, ...repoEnv(home) }, input: JSON.stringify({ folder: dirname(home), files: [] } satisfies GrokJob) });
-        return (await grokHolds({ run, work: sandbox.workdir, home: grokHome(join(folderOf(sandbox), "try")) })) ? null : cannot;
+        grokOf.get(sandbox.workdir)?.end();
+        const it = await commandsFor(sandbox, build);
+        const holds = async (commands: Commands | null) => {
+          grokOf.set(sandbox.workdir, { ...build, commands, end: it?.end ?? (() => undefined) });
+          const run = (home: string, args: string[]) => sandbox.exec(["grok", ...args], { cwd: sandbox.workdir, env: { GROK_HOME: home, ...repoEnv(home, commands) }, input: JSON.stringify({ folder: dirname(home), files: [], ours: commands !== null } satisfies GrokJob) });
+          return grokHolds({ run, work: sandbox.workdir, home: grokHome(join(folderOf(sandbox), "try")), commands });
+        };
+        // Without its commands it can still read and change files.
+        return (it && (await holds(it.commands))) || (await holds(null)) ? null : cannot;
       } catch {
         return cannot;
       }
@@ -465,6 +498,7 @@ export function createComputer(root: string, { claude, chatGpt = async () => nul
     /** The app is closing: nothing it started stays behind. The folders go at the next start. */
     stop: () => {
       for (const it of open.values()) it.kill();
+      door.stop();
     },
   };
 }

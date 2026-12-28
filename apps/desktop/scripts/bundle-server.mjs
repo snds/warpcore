@@ -1,7 +1,7 @@
 /**
  * Puts Warpcore's own server together for the desktop app to ship, in `src-tauri/server/`, laid out as in the repo:
  *
- *   api/dist/server.js, api/drizzle/, api/node_modules/@electric-sql/pglite/, artifacts/server.mjs, web/dist/
+ *   api/dist/server.js, api/dist/vendor/ (Linux), api/drizzle/, api/node_modules/@electric-sql/pglite/, artifacts/server.mjs, web/dist/
  *
  * And Node itself as `src-tauri/bin/warpcore-server-<target>`, which Tauri signs and puts beside the app's program.
  *
@@ -81,6 +81,8 @@ const lite = "api/node_modules/@electric-sql/pglite";
 copy(`${pglite}/package.json`, `${lite}/package.json`);
 copy(`${pglite}/LICENSE`, `${lite}/LICENSE`);
 copy(`${pglite}/dist`, `${lite}/dist`, (path) => !/\/(contrib|live|vector|worker|age|pg_[a-z]+)$/.test(path.replaceAll("\\", "/")) && ["", ".js", ".wasm", ".data"].includes(extname(path)));
+// On Linux, commands Warpcore runs for an agent start through this small program (apps/api/src/local/tasks/commands.ts).
+if (process.platform === "linux") copy("apps/api/node_modules/@anthropic-ai/sandbox-runtime/vendor/seccomp", "api/dist/vendor/seccomp", (path) => !path.endsWith(".ts"));
 writeFileSync(join(next, "api/package.json"), '{ "type": "module" }\n');
 rmSync(out, { recursive: true, force: true });
 renameSync(next, out);
