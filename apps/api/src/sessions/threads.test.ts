@@ -243,7 +243,8 @@ describe("a project's chat and its threads", () => {
     const inside = await store.create(ALICE, { partition: "personal", projectTag: project.name });
     await ask("Hi", chatId);
     await soon(async () => expect(offered[0]).toEqual(expect.arrayContaining(["start_thread", "send_to_thread"])));
-    expect(threads.tools.some((it) => it.allowed!(inside))).toBe(false);
+    // A thread can ask another project, but opens no threads and answers for none.
+    expect(threads.tools.filter((it) => it.allowed!(inside)).map((it) => it.name)).toEqual(["ask_project"]);
   });
 
   it("tells after a restart what was missed, and what the restart cut off", async () => {

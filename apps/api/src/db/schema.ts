@@ -2,6 +2,7 @@ import type { StoredContext } from "../workspace/context";
 import { sql, type SQL } from "drizzle-orm";
 import { bigint, boolean, customType, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Budgets } from "@warpcore/contracts/budgets";
+import type { AskEachOther, ProjectAskState } from "@warpcore/contracts/project-asks";
 import type { Answered, Citation, LineNote, Session, ThreadLink, Schedule, TaskAutonomy, TaskPolicy, ToolCall } from "@warpcore/contracts";
 import type { AbilityRules, AppAbility } from "@warpcore/contracts/connected-apps";
 import type { NotificationAction, NotificationKind, NotificationTone } from "@warpcore/contracts/notifications";
@@ -81,6 +82,8 @@ export const projectLinks = pgTable(
     fromProjectId: uuid("from_project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
     toProjectId: uuid("to_project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
     kind: projectLinkKind("kind").notNull(),
+    /** Whether the two may ask each other. Kept the same on both directions. */
+    asks: text("asks").$type<AskEachOther>().notNull().default("ask"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique("project_links_pair").on(t.fromProjectId, t.toProjectId, t.kind)],
@@ -360,6 +363,8 @@ export const asks = pgTable(
     fromSessionId: uuid("from_session_id").notNull().references(() => sessions.id, { onDelete: "cascade" }),
     toSessionId: uuid("to_session_id").notNull().references(() => sessions.id, { onDelete: "cascade" }),
     state: text("state").$type<AskState>().notNull().default("working"),
+    /** What another project asked that this is part of answering. */
+    forAskId: uuid("for_ask_id"),
     /** What the thread said as it stopped, in its own words. */
     words: text("words"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -368,6 +373,33 @@ export const asks = pgTable(
     toldAt: timestamp("told_at", { withTimezone: true }),
   },
   (t) => [index("asks_from").on(t.fromSessionId, t.createdAt), index("asks_to").on(t.toSessionId)],
+);
+
+/** Something a chat asked of another project: written by a model, let through by the person, answered by that project's chat. */
+export const projectAsks = pgTable(
+  "project_asks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerSub: text("owner_sub").notNull(),
+    fromProjectId: uuid("from_project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+    fromSessionId: uuid("from_session_id").notNull().references(() => sessions.id, { onDelete: "cascade" }),
+    toProjectId: uuid("to_project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+    /** The other project's chat. Null until it's sent. */
+    toSessionId: uuid("to_session_id").references(() => sessions.id, { onDelete: "set null" }),
+    /** The ask this one helps answer. */
+    parentId: uuid("parent_id"),
+    words: text("words").notNull(),
+    alias: text("alias").notNull(),
+    state: text("state").$type<ProjectAskState>().notNull().default("draft"),
+    answer: text("answer"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    /** When the person let it through themselves. Null: a standing yes did. */
+    pressedAt: timestamp("pressed_at", { withTimezone: true }),
+    /** When the asking chat was told how it ended. */
+    toldAt: timestamp("told_at", { withTimezone: true }),
+  },
+  (t) => [index("project_asks_from").on(t.fromSessionId, t.createdAt), index("project_asks_to").on(t.toSessionId)],
 );
 
 /**

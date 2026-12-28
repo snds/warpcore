@@ -27,6 +27,7 @@ import { checklistTool } from "./sessions/checklist-tool";
 import { askFormTool } from "./sessions/ask-form-tool";
 import { askPersonTool } from "./sessions/ask-person-tool";
 import { sessionRoutes } from "./sessions/routes";
+import { projectAskRoutes } from "./sessions/project-ask-routes";
 import type { Threads } from "./sessions/threads";
 import { chatCopyRoutes, type ChatCopying } from "./sessions/copy-routes";
 import { projectRoutes } from "./projects/routes";
@@ -189,6 +190,7 @@ export function createApp(
   // Listening first: work goes on by itself after a restart, and may stop at once.
   void replies.catchUp().catch((error: unknown) => console.error(`telling chats about their threads failed: ${error instanceof Error ? error.name : "unknown"}`));
   app.route("/sessions", sessionRoutes(store, replies));
+  if (threads) app.route("/", projectAskRoutes(threads.between));
   if (chatCopies) {
     chatCopies.busy = (sub, id) => replies.active(sub, id) !== null;
     // The desktop app's own server asks, and is never asked.

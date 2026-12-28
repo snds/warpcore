@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { Db } from "../db/client";
 import { asks, messages, projects, sessions, tasks, type AskState } from "../db/schema";
 import { QUOTED_SOURCES, quoteData } from "../prompt/quote";
+import { createProjectAsks } from "./project-asks";
 import type { ChatTool } from "./replies";
 import type { SessionStore } from "./store";
 
@@ -38,7 +39,7 @@ export const REPORT_RULE = [
 ].join(" ");
 
 /** A thread that has stopped, as its project's chat is told of it. */
-export type Report = { askId: string; threadId: string; title: string; state: Exclude<AskState, "working">; words: string | null; /** What it asks the person, with choices to press, which shows under what the chat says of it. */ question: string | null };
+export type Report = { askId: string; threadId: string; title: string; state: Exclude<AskState, "working">; words: string | null; /** What it asks the person, with choices to press, which shows under what the chat says of it. */ question: string | null; /** What another project asked that it was working on. */ forAsk?: string | null };
 export type Over = { state: Exclude<AskState, "working">; words: string | null };
 
 /** What the tools need from the replies, which are made after them. */
@@ -47,6 +48,10 @@ export type Starter = {
   start: (ownerSub: string, threadId: string, alias: string, identity: Identity | null) => Promise<string | null>;
   busy: (ownerSub: string, threadId: string) => boolean;
   knows: (alias: string) => boolean;
+  /** Something was queued just as the chat went quiet: it goes now. */
+  drain: (ownerSub: string, chatId: string) => void;
+  /** Stops the reply on another project's ask, and whatever these threads are saying. */
+  stop: (ownerSub: string, askId: string, threadIds: string[]) => Promise<void>;
 };
 
 const StartArgs = z.object({ title: z.string().trim().min(1).max(500), instructions: z.string().trim().min(1).max(100_000), repo: z.string().trim().max(2048).nullish() });
@@ -81,7 +86,9 @@ export const reportsText = (reports: Report[]): string =>
 
 export const linksOf = (reports: Report[]): ThreadLink[] => reports.map(({ threadId, title }) => ({ id: threadId, way: "from", title }));
 
-export function createThreads(db: Db, store: SessionStore) {
+/** `chatOf`: a project's own chat, made if it has none yet. */
+export function createThreads(db: Db, store: SessionStore, chatOf: (ownerSub: string, projectId: string) => Promise<string | null> = async () => null) {
+  const between = createProjectAsks(db, store, chatOf);
   let starter: Starter | null = null;
 
   const projectOf = async (ownerSub: string, id: string | null) => (id ? (await db.select().from(projects).where(and(eq(projects.id, id), eq(projects.ownerSub, ownerSub))))[0] : undefined);
@@ -101,9 +108,9 @@ export function createThreads(db: Db, store: SessionStore) {
   }
 
   /** Puts the words in the thread and has it answered. Null: it's under way. */
-  async function give(ownerSub: string, chat: { id: string; title: string | null }, threadId: string, words: string, alias: string, identity: Identity | null): Promise<string | null> {
+  async function give(ownerSub: string, chat: { id: string; title: string | null }, threadId: string, words: string, alias: string, identity: Identity | null, forAskId: string | null): Promise<string | null> {
     const from: ThreadLink[] = [{ id: chat.id, way: "from", title: titleOf(chat.title).slice(0, 200) }];
-    const [ask] = await db.insert(asks).values({ ownerSub, fromSessionId: chat.id, toSessionId: threadId }).returning({ id: asks.id });
+    const [ask] = await db.insert(asks).values({ ownerSub, fromSessionId: chat.id, toSessionId: threadId, forAskId }).returning({ id: asks.id });
     // A thread in the middle of an answer reads it at its next step, or after.
     if (starter!.busy(ownerSub, threadId)) {
       const queued = await store.enqueue(ownerSub, threadId, { content: words, alias, steer: true, threads: from });
@@ -116,6 +123,12 @@ export function createThreads(db: Db, store: SessionStore) {
     if (reason) await db.delete(asks).where(eq(asks.id, ask!.id));
     return reason;
   }
+
+  /** What a thread waits on when it would ask another project. */
+  const permitOf = async (threadId: string) => {
+    const { permit } = await between.waiting(threadId);
+    return permit && `Ask ${permit}?`;
+  };
 
   const inProjectChat = (session: Session) => session.kind === "project_chat" && session.projectId !== null;
 
@@ -153,7 +166,7 @@ export function createThreads(db: Db, store: SessionStore) {
       await store.update(call.ownerSub, made.id, { projectId: project.id, ...(chat.budgetId && { budgetId: chat.budgetId }) });
       await store.autoName(call.ownerSub, made.id, title);
       const alias = repo && starter.knows(DEFAULT_TASK_ALIAS) ? DEFAULT_TASK_ALIAS : call.reply.alias;
-      const reason = await give(call.ownerSub, chat, made.id, args.instructions, alias, call.identity);
+      const reason = await give(call.ownerSub, chat, made.id, args.instructions, alias, call.identity, call.reply.forAsk ?? null);
       if (reason) {
         await store.remove(call.ownerSub, made.id);
         return refused(reason);
@@ -184,7 +197,7 @@ export function createThreads(db: Db, store: SessionStore) {
       const stop = await full(chat.id);
       if (stop) return refused(stop);
       const alias = thread.repo && starter.knows(DEFAULT_TASK_ALIAS) ? DEFAULT_TASK_ALIAS : call.reply.alias;
-      const reason = await give(call.ownerSub, chat, thread.id, args.message, alias, call.identity);
+      const reason = await give(call.ownerSub, chat, thread.id, args.message, alias, call.identity, call.reply.forAsk ?? null);
       if (reason) return refused(reason);
       call.reply.link({ id: thread.id, way: "started", title: titleOf(thread.title).slice(0, 200) });
       return JSON.stringify({ sent: true, thread: thread.id, title: titleOf(thread.title) });
@@ -192,10 +205,13 @@ export function createThreads(db: Db, store: SessionStore) {
   };
 
   return {
-    tools: [startThread, sendToThread],
+    tools: [startThread, sendToThread, ...between.tools],
+    /** How this project and others ask each other. */
+    between,
 
-    startWith(it: Starter) {
+    startWith(it: Starter, ended: (ownerSub: string, chatId: string) => void) {
       starter = it;
+      between.startWith(it, ended);
     },
 
     /** What the project's chat knows of its repos and threads before it answers. */
@@ -245,13 +261,13 @@ export function createThreads(db: Db, store: SessionStore) {
     /** What a chat hasn't been told yet, oldest first, a thread once however much was asked of it. */
     async untold(chatId: string): Promise<{ reports: Report[]; askIds: string[] }> {
       const rows = await db
-        .select({ askId: asks.id, threadId: asks.toSessionId, title: sessions.title, state: asks.state, words: asks.words })
+        .select({ askId: asks.id, threadId: asks.toSessionId, title: sessions.title, state: asks.state, words: asks.words, forAsk: asks.forAskId })
         .from(asks)
         .innerJoin(sessions, eq(sessions.id, asks.toSessionId))
         .where(and(eq(asks.fromSessionId, chatId), isNull(asks.toldAt), ne(asks.state, "working")))
         .orderBy(asc(asks.updatedAt), asc(asks.createdAt));
       const latest = new Map(rows.map((it) => [it.threadId, { ...it, state: it.state as Report["state"], title: titleOf(it.title).slice(0, 200) }]));
-      const reports = await Promise.all([...latest.values()].map(async (it) => ({ ...it, question: it.state === "needs_you" ? ((await store.questionOf(it.threadId))?.question ?? null) : null })));
+      const reports = await Promise.all([...latest.values()].map(async (it) => ({ ...it, question: it.state === "needs_you" ? ((await store.questionOf(it.threadId))?.question ?? (await permitOf(it.threadId))) : null })));
       return { reports, askIds: rows.map((it) => it.askId) };
     },
 
