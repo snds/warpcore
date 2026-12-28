@@ -30,6 +30,15 @@ Open an integration to pick which projects use it, and whether chats outside pro
 Reading starts at **Always**. Changing files, running code, and sending start at **Ask first**. A rule on the group
 sets every part in it. A part with its own rule makes the group **Custom**.
 
+## Accounts
+
+Some integrations connect to a service that needs an account. Press **Connect** on the integration's page and sign
+in with your browser, the way you usually do. **Sign out** keeps the integration. Its rules still hold: signing in
+doesn't make anything happen without asking.
+
+When a sign-in runs out, **Reconnect** shows in the list and on its page. The account is also in **Connectors**.
+Deleting things through it is off until you allow it there.
+
 ## Updates
 
 Press **Review** to see what's new. Most updates need one press.
@@ -50,7 +59,7 @@ With a new license, the part is paused until you choose.
 ## Turn off or remove
 
 The switch turns one off and keeps its settings. **Remove** takes its files out of your workspace, except files you
-edited.
+edited, and signs out of its account.
 
 ## The lists
 

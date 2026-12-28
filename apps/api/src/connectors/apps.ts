@@ -20,7 +20,7 @@ export class AppError extends Error {
   }
 }
 
-type Waiting = { ownerSub: string; url: string; rules: AbilityRules; until: number; finish: (back: URLSearchParams) => Promise<{ signIn: SignIn; seen: Seen }> };
+type Waiting = { ownerSub: string; url: string; rules: AbilityRules; integration: string | undefined; until: number; finish: (back: URLSearchParams) => Promise<{ signIn: SignIn; seen: Seen }> };
 
 const view = (row: Row): ConnectedAppView => ({
   id: row.id,
@@ -85,14 +85,14 @@ export function createConnectedApps(options: { db: Db; sealer: Sealer | null; re
   };
 
   /** Adds it, or says where to sign in. */
-  async function connect(ownerSub: string, url: string, rules: AbilityRules, client?: SignIn["client"]): Promise<{ app: ConnectedAppView } | { signIn: string }> {
+  async function connect(ownerSub: string, url: string, rules: AbilityRules, client?: SignIn["client"], integration?: string): Promise<{ app: ConnectedAppView } | { signIn: string }> {
     if (!sealer) throw new AppError("unavailable");
     for (const [state, one] of waiting) if (one.until < now()) waiting.delete(state);
     if (waiting.size >= MAX_WAITING) throw new AppError("too_many");
     const state = randomBytes(24).toString("base64url");
     const started = await answers(startSignIn({ url, fetchFn, redirectUrl, state, client }));
     if (!started) return { app: await keep(ownerSub, url, rules, await answers(look({ url, fetchFn })), null) };
-    waiting.set(state, { ownerSub, url, rules, until: now() + SIGN_IN_MS, finish: started.finish });
+    waiting.set(state, { ownerSub, url, rules, integration, until: now() + SIGN_IN_MS, finish: started.finish });
     return { signIn: started.at };
   }
 
@@ -112,10 +112,10 @@ export function createConnectedApps(options: { db: Db; sealer: Sealer | null; re
       return { name: nameOf(url, seen), url, listed: listedApp(url) !== null, needsSignIn: seen === null, abilities: (seen?.tools ?? []).map(({ name, title, kind }) => ({ name, title, kind })) };
     },
 
-    async add(ownerSub: string, url: string, rules?: AbilityRules) {
+    async add(ownerSub: string, url: string, rules?: AbilityRules, integration?: string) {
       const had = await at(ownerSub, url);
       if (!had && (await db.$count(connectedApps, eq(connectedApps.ownerSub, ownerSub))) >= MAX_APPS) throw new AppError("too_many");
-      return connect(ownerSub, url, rules ?? startingRules(listedApp(url) !== null), had ? open(had)?.client : undefined);
+      return connect(ownerSub, url, rules ?? startingRules(listedApp(url) !== null), had ? open(had)?.client : undefined, integration);
     },
 
     async signInAgain(ownerSub: string, id: string) {
@@ -124,6 +124,9 @@ export function createConnectedApps(options: { db: Db; sealer: Sealer | null; re
       // The same registration, so the app doesn't list Warpcore twice.
       return connect(ownerSub, row.url, row.rules, open(row)?.client);
     },
+
+    /** The integration a sign-in was started from, while it waits. */
+    startedFrom: (back: URLSearchParams): string | undefined => waiting.get(back.get("state") ?? "")?.integration,
 
     /** The person's browser is back. The state works once, and only for whoever started it. */
     async finish(back: URLSearchParams, ownerSub: string): Promise<ConnectedAppView> {
@@ -159,9 +162,9 @@ export function createConnectedApps(options: { db: Db; sealer: Sealer | null; re
     },
 
     /** The abilities a person's chats may use now. */
-    async usable(ownerSub: string): Promise<{ id: string; app: string; tool: StoredTool; ask: boolean }[]> {
+    async usable(ownerSub: string): Promise<{ id: string; url: string; app: string; tool: StoredTool; ask: boolean }[]> {
       const rows = await db.select().from(connectedApps).where(and(eq(connectedApps.ownerSub, ownerSub), eq(connectedApps.enabled, true), eq(connectedApps.needsSignIn, false))).orderBy(asc(connectedApps.createdAt));
-      return rows.flatMap((row) => row.tools.filter((tool) => row.rules[tool.kind] !== "never").map((tool) => ({ id: row.id, app: row.name, tool, ask: row.rules[tool.kind] === "ask" })));
+      return rows.flatMap((row) => row.tools.filter((tool) => row.rules[tool.kind] !== "never").map((tool) => ({ id: row.id, url: row.url, app: row.name, tool, ask: row.rules[tool.kind] === "ask" })));
     },
 
     /** Uses one ability. The rule is read again here, since the person may have changed it while the chat ran. */

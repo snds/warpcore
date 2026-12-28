@@ -7,7 +7,7 @@ import type { LinearHub } from "./linear/connection";
 import type { LinearPort } from "./linear/port";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { AddProviderRequest, ConnectProviderRequest, EditProviderRequest, JobGroupOrderRequest, Profile, SpendCaps, type AliasesResponse, type ApiError, type HealthResponse, type MeResponse, type ProvidersResponse, type ScanResponse } from "@warpcore/contracts";
+import { AddProviderRequest, ConnectProviderRequest, EditProviderRequest, JobGroupOrderRequest, Profile, SpendCaps, type AliasesResponse, type ApiError, type HealthResponse, type MeResponse, type ProvidersResponse, type ScanResponse, type Session } from "@warpcore/contracts";
 import { requireAccess, devIdentity, type AccessVariables, type AccessVerifier } from "./access";
 import { brainRoutes } from "./brain/routes";
 import { recentRoutes } from "./recent";
@@ -44,6 +44,8 @@ import type { ProjectStore } from "./projects/store";
 import type { Continue } from "./projects/continue";
 import { continueRoutes } from "./projects/continue-routes";
 import { sourceRoutes } from "./sources/routes";
+import { connectionRules } from "./integrations/connections";
+import { IntegrationsPort } from "./integrations/integrations";
 import { integrationRoutes } from "./integrations/routes";
 import type { SourcesEngine } from "./skill-sources/engine";
 import { skillSourceRoutes } from "./skill-sources/routes";
@@ -187,7 +189,10 @@ export function createApp(
     ...(trying.askForms ? [askFormTool()] : []),
   ];
   const work = tasks ? createChatWork({ sessions: store, tasks: tasks.store, runner: tasks.runner, gateway, taskCap: caps ? async () => (await caps.get().catch(() => null))?.taskUsd ?? null : undefined, workspace: tasks.workspace ?? null, budgets }) : null;
-  const replies = createReplies(store, gateway, brains, chatTools, connectedApps && ((ownerSub, session, attended) => appTools(connectedApps, ownerSub, session, attended)), budgets, work, threads);
+  const integrations = skillSources && new IntegrationsPort(skillSources);
+  // An integration's own switches hold for the connections it brings.
+  const connections = integrations && (async (session: Session) => connectionRules(await integrations.recent(), session.projectId));
+  const replies = createReplies(store, gateway, brains, chatTools, connectedApps && ((ownerSub, session, attended) => appTools(connectedApps, ownerSub, session, attended, connections)), budgets, work, threads);
   // Listening first: work goes on by itself after a restart, and may stop at once.
   void replies.catchUp().catch((error: unknown) => console.error(`telling chats about their threads failed: ${error instanceof Error ? error.name : "unknown"}`));
   if (threads) {
@@ -237,7 +242,7 @@ export function createApp(
   if (docs) app.route("/recent", recentRoutes(docs, projects, brains));
   if (sources) app.route("/sources", sourceRoutes(sources));
   app.route("/skill-sources", skillSourceRoutes(skillSources, isOwner));
-  app.route("/integrations", integrationRoutes(skillSources, isOwner));
+  app.route("/integrations", integrationRoutes(integrations, isOwner));
   if (updates) app.route("/updates", updateRoutes(updates.service, updates.isOwner));
   if (monitor) app.route("/monitor", monitorRoutes(monitor.service, monitor.ledger, monitor.pauser ?? null, monitor.appUrl ?? "", { workLedger: monitor.workLedger ?? null, weekly: monitor.weekly ?? null }));
 

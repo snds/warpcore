@@ -63,6 +63,8 @@ export const IntegrationPart = z.object({
   kept: z.string().optional(),
   licence: z.string(),
   version: z.string().optional(),
+  /** Where a hosted connection answers; none for one that runs on the device. */
+  url: z.string().nullish(),
   /** Copied into the workspace, or read from its source; none for a part that's only pinned. */
   mode: z.enum(["copy", "link"]).nullish(),
 });

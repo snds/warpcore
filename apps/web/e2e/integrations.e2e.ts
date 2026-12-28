@@ -66,13 +66,18 @@ const LOOK = {
   ],
 };
 
-type World = { integrations: object[]; gallery: object; look: object; asks: object[]; asked: { call: string; body: unknown }[] };
+const HOSTED = "https://mcp.example.com/mcp";
+const account = (more: object = {}) => ({ id: "00000000-0000-4000-8000-000000000001", name: "Motion Lab", url: HOSTED, listed: false, enabled: true, state: "connected", rules: { read: "ask", change: "ask", delete: "never" }, abilities: [], addedAt: days(1), changedAt: days(1), ...more });
+const SIGNS_IN = integration("motion-lab", "Motion Lab", { parts: [part("Motion guide", "skill", "reads"), part("Motion server", "connection", "sends", { url: HOSTED })] });
+
+type World = { integrations: object[]; gallery: object; look: object; asks: object[]; apps: object[]; asked: { call: string; body: unknown }[] };
 async function open(page: Page, at = "/settings/integrations", more: Partial<World> = {}) {
   const world: World = {
     integrations: [integration("openui", "OpenUI", { description: "Builds apps, chats, and dashboards" }), FORMS, MOTION, integration("page-kit", "Page Kit", { on: false })],
     gallery: { listings: LISTINGS, sources: [{ id: "github", updated: days(0.1) }, { id: "npm", updated: days(0.1) }], updated: days(0.1), stale: false },
     look: LOOK,
     asks: [],
+    apps: [],
     asked: [],
     ...more,
   };
@@ -87,6 +92,16 @@ async function open(page: Page, at = "/settings/integrations", more: Partial<Wor
     if (path === "/aliases") return json({ aliases: [] });
     if (path === "/sessions") return json({ sessions: [] });
     if (path === "/projects") return json({ projects: [] });
+    if (path === "/connectors/apps" && method === "GET") return json({ available: true, apps: world.apps });
+    if (path === "/connectors/apps") {
+      world.asked.push({ call: "POST /connectors/apps", body: r.request().postDataJSON() });
+      world.apps = [account()];
+      return json({ app: world.apps[0] });
+    }
+    if (path.startsWith("/connectors/apps/")) {
+      world.apps = [];
+      return json({ ok: true });
+    }
     if (path === "/integrations/look") return json(world.look);
     if (path === "/integrations/gallery" || path === "/integrations/gallery/refresh") {
       const q = url.searchParams.get("q")?.toLowerCase();
@@ -128,6 +143,31 @@ test.describe("desktop", () => {
     await page.getByRole("switch", { name: "Use OpenUI" }).click();
     await expect(page.getByRole("region", { name: "Off", exact: true }).getByRole("listitem")).toHaveCount(2);
     expect(world.asked[0]).toEqual({ call: "PATCH /integrations/openui", body: { on: false } });
+  });
+
+  test("one that needs an account connects on its own page, and signs out there", async ({ page }) => {
+    const world = await open(page, "/settings/integrations/motion-lab", { integrations: [SIGNS_IN] });
+    const at = page.getByRole("region", { name: "Account" });
+    await expect(at).toContainText("Not connected");
+    await page.getByRole("button", { name: "Sends or publishes, show parts" }).click();
+    await expect(page.getByRole("list", { name: "Sends or publishes parts" })).toContainText("Not connected");
+    await clean(page);
+    await shot(page, "account");
+    await at.getByRole("button", { name: "Connect" }).click();
+    await expect(at.getByRole("button", { name: "Sign out" })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Sends or publishes parts" })).toContainText("Ask first");
+    expect(world.asked).toEqual([{ call: "POST /connectors/apps", body: { url: HOSTED, integration: "motion-lab" } }]);
+    await at.getByRole("button", { name: "Sign out" }).click();
+    await expect(at).toContainText("Not connected");
+  });
+
+  test("a sign-in that ran out says so in the list", async ({ page }) => {
+    const world = await open(page, "/settings/integrations", { integrations: [SIGNS_IN], apps: [account({ state: "needs_signin" })] });
+    await expect(row(page, "motion-lab")).toContainText("Signed out");
+    await shot(page, "signed-out");
+    await page.getByRole("button", { name: "Reconnect Motion Lab" }).click();
+    await expect(row(page, "motion-lab")).not.toContainText("Signed out");
+    expect(world.asked).toHaveLength(1);
   });
 
   test("one integration has its own page: a group sets its parts, and removing it can be undone", async ({ page }) => {
