@@ -92,6 +92,9 @@ export const Session = z.object({
   needsYou: z.boolean().default(false),
   /** Only the list reports this: its newest message is an ask form still waiting for the person's answers (audit G4). */
   asking: z.boolean().optional(),
+  /** Only the list reports these: an agent is at work on what was asked in it, and how what its project's chat asked of it last stands. */
+  working: z.boolean().optional(),
+  ask: z.enum(["working", "needs_you", "done", "failed", "stopped"]).nullable().optional(),
   /** pi-desktop's agent checklist: the plan this chat's model keeps (its `update_checklist` tool). Null when none. */
   checklist: z.array(z.object({ text: z.string(), done: z.boolean() })).nullable().optional(),
   /** Brought in from another app (import canvas, decision 2): where it came from and where it opens there. Resumable here. */
@@ -281,6 +284,13 @@ export const LineNote = z.object({
 });
 export type LineNote = z.infer<typeof LineNote>;
 
+/**
+ * A thread a message is tied to: one it `started` (or gave more to), or the chat its words came `from`. The title is
+ * as it was then, for when the thread is gone.
+ */
+export const ThreadLink = z.object({ id: z.string().uuid(), way: z.enum(["started", "from"]), title: z.string().max(200) });
+export type ThreadLink = z.infer<typeof ThreadLink>;
+
 export const Message = z.object({
   id: z.string().uuid(),
   sessionId: z.string().uuid(),
@@ -310,6 +320,7 @@ export const Message = z.object({
    */
   replyTo: z.object({ id: z.string().uuid().nullable(), excerpt: z.string() }).nullable().optional(),
   about: LineNote.nullable().optional(),
+  threads: z.array(ThreadLink).nullable().optional(),
   /** pi-desktop's suggested next steps: up to three short messages the person might send next. Fill, never send. */
   suggestions: z.array(z.string()).nullable().optional(),
   createdAt: z.string().datetime(),

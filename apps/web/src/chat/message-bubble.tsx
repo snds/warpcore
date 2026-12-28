@@ -11,6 +11,7 @@ import { modelName, usd } from "./provenance";
 import { ReplyBlocks } from "../artifacts/html-block";
 import { askFormsOf } from "./ask-forms-of";
 import { SourceChips } from "./source-chips";
+import { ThreadLinks } from "./thread-links";
 import { StreamingText } from "./streaming-text";
 
 // The ask form's parts load the first time a reply has one.
@@ -159,7 +160,15 @@ export const MessageBubble = memo(function MessageBubble(props: { message: Messa
   // Decision 3: on a phone, a long press opens the message's menu as a sheet.
   const { message, onLongPress } = props;
   const press = useLongPress(onLongPress && message.content ? () => onLongPress(message) : undefined);
-  const bubble = <Bubble {...props} />;
+  const bubble = message.threads?.length ? (
+    <div className="flex flex-col gap-1">
+      <ThreadLinks threads={message.threads} way="from" theirs={message.role === "user"} />
+      <Bubble {...props} />
+      <ThreadLinks threads={message.threads} way="started" />
+    </div>
+  ) : (
+    <Bubble {...props} />
+  );
   return onLongPress ? (
     <div className="contents" {...press}>
       {bubble}
