@@ -44,7 +44,7 @@ export class IntegrationsPort {
   }
 
   /** Which integration a request fits, by the engine's fixed rules. Null when none is on there. */
-  async fit(ask: { request: string; project: string; chat: string; employer: boolean }): Promise<IntegrationFit | null> {
+  async fit(ask: { request: string; project: string; chat: string; employer: boolean; set_aside: [string, string][] }): Promise<IntegrationFit | null> {
     return Fitting.parse(await this.engine.call("integrations_fit", { ...ask, can_ask: "none" })).fit;
   }
 

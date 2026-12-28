@@ -35,6 +35,8 @@ sets every part in it. A part with its own rule makes the group **Custom**.
 When you mention one of an integration's words, the reply follows its skill and can read its files. Your own
 instructions always win over a skill's. Chats only read: they don't run an integration's tools or packages.
 
+The chat's integrations show by the message box. **Leave out** keeps one out of this chat until you name it.
+
 ## Accounts
 
 Some integrations connect to a service that needs an account. Press **Connect** on the integration's page and sign

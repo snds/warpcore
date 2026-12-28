@@ -227,6 +227,7 @@ export const ROUTES: Record<string, RouteRule> = {
   "PATCH /api/integrations/:id": hidden,
   "POST /api/integrations/:id/update": hidden,
   "POST /api/integrations/:id/hold": hidden,
+  "GET /api/integrations/:id/parts/:part": hidden,
   "DELETE /api/integrations/:id": hidden,
   "POST /api/integrations/undo/:proposal": hidden,
 

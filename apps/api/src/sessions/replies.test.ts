@@ -837,7 +837,7 @@ describe("tools", () => {
     const asked: string[] = [];
     const replies = createReplies(store, fake.gateway, null, [], null, null, null, null, async (_who, _session, request) => {
       asked.push(request);
-      return { rule: "How to use a skill.", skills: "The skill.", tools: [read] };
+      return { rule: "How to use a skill.", skills: "The skill.", tools: [read], used: [{ id: "ui", name: "UI", kinds: ["skill"], out: false }] };
     });
     const session = await store.create(ALICE, { title: "x", partition: "personal" });
     await store.append(ALICE, session.id, { role: "user", content: "Build a dashboard" });
@@ -847,6 +847,10 @@ describe("tools", () => {
     expect(asked).toEqual(["Build a dashboard"]);
     expect(fake.offered[0]).toEqual(["read_integration_file"]);
     expect(fake.received[0]).toEqual([RULES, { role: "system", content: "How to use a skill." }, { role: "user", content: "The skill." }, { role: "user", content: "Build a dashboard" }]);
+    expect((await store.get(ALICE, session.id))?.integrations).toEqual([{ id: "ui", name: "UI", kinds: ["skill"], out: false }]);
+    // Left out of this chat, until a reply uses it again.
+    expect((await store.update(ALICE, session.id, { integration: { id: "ui", out: true } }))?.integrations).toMatchObject([{ id: "ui", out: true }]);
+    expect(await store.usedIntegrations(ALICE, session.id, [{ id: "ui", name: "UI", kinds: ["skill", "docs"], out: false }])).toEqual([{ id: "ui", name: "UI", kinds: ["skill", "docs"], out: false }]);
     await replies.start(ALICE, session.id, "draft");
     expect(asked).toHaveLength(1);
   });

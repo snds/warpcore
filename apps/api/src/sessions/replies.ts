@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { ChatWork } from "../tasks/chat-work";
 import { starterOf } from "@warpcore/contracts/starters";
 import { starterRule } from "./starter-rule";
-import { staysHere, type MessageSource, type Identity, type Message, type QueuedMessage, type Reply, type ReplyEvent, type Session, type ThreadLink } from "@warpcore/contracts";
+import { staysHere, type ChatIntegration, type MessageSource, type Identity, type Message, type QueuedMessage, type Reply, type ReplyEvent, type Session, type ThreadLink } from "@warpcore/contracts";
 import type { BudgetUse, ChatBudget } from "@warpcore/contracts/budgets";
 import type { Brains } from "../brain/service";
 import { GatewayError, onlyAgents, type ChatMessage, type Gateway, type ModelToolCall, type ToolDefinition, type Usage } from "../gateway";
@@ -114,7 +114,7 @@ type Running = Reply & {
 };
 
 /** What an integration gives one reply: the rule its skills come under, the skills, and a way to open their files. */
-export type FitForChat = { rule: string; skills: string; tools: ChatTool[] };
+export type FitForChat = { rule: string; skills: string; tools: ChatTool[]; used: ChatIntegration[] };
 
 export type StartResult = { reply: Reply } | { work: string } | { refused: "work_unavailable"; message: string } | { refused: "not_found" | "conflict" | "nothing_to_answer" | "unknown_alias" | "not_local" };
 
@@ -346,6 +346,8 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       prompt.splice(Math.max(0, prompt.length - 1), 0, { role: "user", content: fit.skills });
       reply.tools = [...reply.tools, ...fit.tools];
       reply.rounds = MAX_APP_ROUNDS;
+      const items = await store.usedIntegrations(reply.ownerSub, reply.sessionId, fit.used).catch(() => null);
+      if (items) emit(reply, { type: "integrations", items });
     }
     const others = threads && reply.projectId ? await threads.between.about(reply.ownerSub, reply.session).catch(() => null) : null;
     if (others) {

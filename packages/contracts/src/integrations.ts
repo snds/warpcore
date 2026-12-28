@@ -81,6 +81,8 @@ export const Integration = z.object({
   review: ReviewWhen,
   permissions: z.object({ reads: PartRule, changes: PartRule, runs: PartRule, sends: PartRule }),
   parts: z.array(IntegrationPart),
+  /** The words that bring it in. */
+  phrases: z.array(z.object({ text: z.string() })).default([]),
   location: z.string().nullish(),
   update: z.object({ checked: z.string().nullish(), commit: z.string().nullish(), changes: z.array(PartChange), failed: z.string().nullish() }).optional(),
 });

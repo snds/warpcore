@@ -17,6 +17,8 @@ export const UpdateSessionRequest = z
     archived: z.boolean().optional(),
     /** The budget this chat uses. Null: the first that covers it. */
     budgetId: z.string().uuid().nullable().optional(),
+    /** Leaves an integration out of this chat, or takes it back in. */
+    integration: z.object({ id: z.string().min(1).max(64), out: z.boolean() }).strict().optional(),
   })
   .strict()
   .refine((v) => Object.keys(v).length > 0, "nothing to change");

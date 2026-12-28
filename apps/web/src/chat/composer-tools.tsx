@@ -11,12 +11,15 @@ import { useRewrite } from "./rewrite-button";
 // Only the desktop app has it, and it needs what each agent has left first.
 const AgentPicker = lazy(() => import("./agent-picker").then((m) => ({ default: m.AgentPicker })));
 
+// Only a chat that has used an integration needs it.
+const LoadedChip = lazy(() => import("./loaded-chip").then((m) => ({ default: m.LoadedChip })));
+
 /**
  * The composer's tools row, as the canvas draws it (New chat, page review): `+` first, then the project, repo, and agent chips. The
  * row stays short: what used to be its own buttons (Rewrite) lives in the `+` menu (Sean, 2026-11-29).
  */
 export function ComposerTools({ compact = false }: { compact?: boolean }) {
-  const { partition } = useConversation();
+  const { partition, session } = useConversation();
   const here = onThisComputer(useViewer());
   return (
     <span className="inline-flex min-w-0 items-center gap-1">
@@ -27,6 +30,11 @@ export function ComposerTools({ compact = false }: { compact?: boolean }) {
         <span className="contents short:hidden group-data-[keyboard=open]/frame:hidden">
           <ProjectChip />
           <RepoChip />
+          {session?.integrations?.some((it) => !it.out) && (
+            <Suspense fallback={null}>
+              <LoadedChip />
+            </Suspense>
+          )}
           {here && partition !== "work" && (
             <Suspense fallback={null}>
               <AgentPicker />
