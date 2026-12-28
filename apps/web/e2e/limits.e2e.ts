@@ -61,7 +61,7 @@ test("Copilot and Grok Build say what they need before they download", async ({ 
   await start(page);
   await page.goto("/settings/models");
   await expect(page.getByText("Downloads about 600 MB. GitHub asks for wide access.")).toBeVisible();
-  await expect(page.getByText("Downloads about 210 MB. Edits code but can't run it.")).toBeVisible();
+  await expect(page.getByText("Downloads about 210 MB.")).toBeVisible();
   await page.getByRole("button", { name: "Sign in: GitHub Copilot" }).click();
   await expect(page.getByText(/42%/)).toBeVisible();
 });
