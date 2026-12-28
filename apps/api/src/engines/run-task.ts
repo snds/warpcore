@@ -87,7 +87,7 @@ export async function* runTask(
     // Over its cap, a key on an alias with a free local model isn't refused: the gateway only stops
     // falling back to paid models, so the engine sees the local model's errors and calls them temporary.
     const overCap = task.spendCapUsd > 0 && spent !== null && spent >= task.spendCapUsd;
-    yield stamp(overCap ? { ...failure, message: "The task reached its spend cap.", retryable: false } : failure);
+    yield stamp(overCap ? { ...failure, message: "It reached its spend cap.", retryable: false } : failure);
   }
 }
 

@@ -68,7 +68,7 @@ export const scenes: Scene[] = [
     world: { tasksUnavailable: true },
     draw: async (page) => {
       await openTask(page, TASK.token);
-      await expect(page.getByText("Tasks can't run on this server yet.")).toBeVisible();
+      await expect(page.getByText("Work can't run on this server yet.")).toBeVisible();
     },
   },
   {
@@ -81,8 +81,8 @@ export const scenes: Scene[] = [
     sizes: ["phone", "desktop", "medium"],
     draw: async (page) => {
       await openTask(page, TASK.token);
-      await page.getByRole("button", { name: "Cancel task" }).click();
-      const ask = page.getByRole("alertdialog", { name: "Cancel this task?" }).or(page.getByRole("dialog", { name: "Cancel this task?" }));
+      await page.getByRole("button", { name: "Cancel work" }).click();
+      const ask = page.getByRole("alertdialog", { name: "Cancel this work?" }).or(page.getByRole("dialog", { name: "Cancel this work?" }));
       await expect(ask.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
     },
   },
@@ -97,7 +97,7 @@ export const scenes: Scene[] = [
     sizes: ["phone", "desktop", "medium"],
     draw: async (page) => {
       await openTask(page, TASK.popover);
-      const prompt = page.getByRole("group", { name: "Question from the task" });
+      const prompt = page.getByRole("group", { name: "Question" });
       await expect(prompt).toContainText("Can I add @axe-core/playwright");
       // Deny takes focus on arrival; the picture is of the screen as it opens.
       await expect(prompt.getByRole("button", { name: "Deny" })).toBeFocused();
@@ -155,7 +155,7 @@ export const scenes: Scene[] = [
     world: DETAIL_STATES,
     draw: async (page) => {
       await openTask(page, TASK.game);
-      await expect(page.getByRole("region", { name: "Task", exact: true }).getByRole("img", { name: /^Paused while the desktop games/ })).toBeVisible();
+      await expect(page.getByRole("region", { name: "Work", exact: true }).getByRole("img", { name: /^Paused while the desktop games/ })).toBeVisible();
     },
   },
   {
@@ -182,7 +182,7 @@ export const scenes: Scene[] = [
     sizes: ["phone", "desktop", "medium"],
     draw: async (page) => {
       await page.goto(`/tasks/${TASK.gone}`);
-      await expect(page.getByText("That task isn't here any more")).toBeVisible();
+      await expect(page.getByText("That work isn't here any more")).toBeVisible();
     },
   },
   {
@@ -248,7 +248,7 @@ export const scenes: Scene[] = [
     sizes: ["phone", "desktop", "medium"],
     draw: async (page) => {
       await openTask(page, TASK.audit);
-      await expect(page.getByRole("alert").filter({ hasText: "Failed" })).toContainText("The task reached its spend cap.");
+      await expect(page.getByRole("alert").filter({ hasText: "Failed" })).toContainText("It reached its spend cap.");
       await expect(page.getByRole("region", { name: "Steps" })).toContainText("Scan the lockfiles");
     },
   },
@@ -344,7 +344,7 @@ export const scenes: Scene[] = [
     sizes: ["phone", "desktop", "medium"],
     draw: async (page) => {
       await page.goto("/tasks");
-      await expect(tasksPlace(page)).toContainText("No tasks yet");
+      await expect(tasksPlace(page)).toContainText("No work yet");
     },
   },
   {
@@ -393,7 +393,7 @@ export const scenes: Scene[] = [
       await page.goto("/tasks");
       await expect(tasksPlace(page).getByRole("listitem")).toHaveCount(7);
       await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-      await expect(tasksPlace(page).getByRole("alert").filter({ hasText: "Tasks couldn't be loaded" })).toBeVisible();
+      await expect(tasksPlace(page).getByRole("alert").filter({ hasText: "Couldn't load the work" })).toBeVisible();
     },
   },
   {
@@ -407,7 +407,7 @@ export const scenes: Scene[] = [
     draw: async (page) => {
       await page.route(/\/api\/tasks$/, (route) => route.fulfill({ status: 503, json: { error: { code: "unavailable", message: "The server is starting." } } }));
       await page.goto("/tasks");
-      await expect(tasksPlace(page)).toContainText("Tasks couldn't be loaded");
+      await expect(tasksPlace(page)).toContainText("Couldn't load the work");
     },
   },
   {

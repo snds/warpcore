@@ -7,9 +7,9 @@ export const ICON = { attached: "document", none: "search", locked: "locked", un
  * Synapse, or the person's own system). Shown when the chip is opened.
  */
 export const WHY = {
-  none: "Nothing in the workspace fits. Edit the task to pick again.",
-  locked: "Workspace locked. Unlock it, then edit the task to pick again.",
-  unreachable: "Workspace unavailable. Edit the task to pick again once it's back.",
+  none: "Nothing in the workspace fits. Edit this to pick again.",
+  locked: "Workspace locked. Unlock it, then edit this to pick again.",
+  unreachable: "Workspace unavailable. Edit this to pick again once it's back.",
 } as const;
 
 /** About how many tokens, in a few characters: 840, 12k. */

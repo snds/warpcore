@@ -157,7 +157,7 @@ test.describe("laptop", () => {
 test.describe("phone", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test("a full-height sheet, with Triage and Open task in each row's menu", async ({ page }) => {
+  test("a full-height sheet, with Triage and Open work in each row's menu", async ({ page }) => {
     const fake = await open(page, "/tasks");
     await page.getByRole("region", { name: "Board" }).getByRole("button", { name: /^Monitor/ }).click();
     const layer = review(page);
@@ -172,22 +172,22 @@ test.describe("phone", () => {
 
     const pausedRow = layer.getByRole("list", { name: "Paused" }).getByRole("listitem").first();
     await pausedRow.getByRole("button", { name: /^More actions/ }).click();
-    await expect(page.getByRole("menuitem", { name: "Open task" })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "Open work" })).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(page.getByRole("menuitem", { name: "Open task" })).toHaveCount(0);
+    await expect(page.getByRole("menuitem", { name: "Open work" })).toHaveCount(0);
     await pausedRow.getByRole("button", { name: /^More actions/ }).click();
     await page.getByRole("menuitem", { name: "Triage BND-001" }).click();
     await expect.poll(() => fake.opened).toEqual(["MON-0007"]);
   });
 
-  test("Open task, from a paused row's menu", async ({ page }) => {
+  test("Open work, from a paused row's menu", async ({ page }) => {
     await open(page, "/tasks");
     await page.getByRole("region", { name: "Board" }).getByRole("button", { name: /^Monitor/ }).click();
     const row = review(page).getByRole("list", { name: "Paused" }).getByRole("listitem").first();
     // A mouse shows the row's menu button on hover; a finger always sees it.
     await row.hover();
     await row.getByRole("button", { name: /^More actions/ }).click();
-    await page.getByRole("menuitem", { name: "Open task" }).click();
+    await page.getByRole("menuitem", { name: "Open work" }).click();
     await expect(page).toHaveURL(`/tasks/${HELD}`);
   });
 });

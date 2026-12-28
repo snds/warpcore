@@ -134,7 +134,7 @@ describe("openhands adapter", () => {
     const failed = await drain(createOpenHandsAdapter().start(TASK, new Fake({ stdout: j({ kind: "ConversationErrorEvent", code: "LLMError", detail: "bad gateway sk-abc" }) + end("error") })));
     expect(failed.at(-1)).toMatchObject({ type: "failed", retryable: true, message: expect.stringContaining("bad gateway [key]") });
     const capped = await drain(createOpenHandsAdapter().start(TASK, new Fake({ stdout: j({ kind: "ConversationErrorEvent", code: "LLMError", detail: "Budget has been exceeded" }) + end("error") })));
-    expect(capped.at(-1)).toMatchObject({ type: "failed", retryable: false, message: "The task reached its spend cap." });
+    expect(capped.at(-1)).toMatchObject({ type: "failed", retryable: false, message: "It reached its spend cap." });
   });
 
   it("fails when the runner dies before it ends", async () => {

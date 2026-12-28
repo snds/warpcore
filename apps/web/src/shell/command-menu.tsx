@@ -28,7 +28,7 @@ const PER_KIND = 4;
 const HIT_ICON: Record<HitKind, IconName> = { chat: "chat", task: "task", canvas: "notebook", note: "notebook" };
 const KIND_GROUPS: { title: string; kinds: HitKind[] }[] = [
   { title: "Chats", kinds: ["chat"] },
-  { title: "Tasks", kinds: ["task"] },
+  { title: "Work", kinds: ["task"] },
   { title: "Library", kinds: ["canvas", "note"] },
 ];
 

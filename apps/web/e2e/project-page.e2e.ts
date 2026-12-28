@@ -52,7 +52,7 @@ async function serve(page: Page, { chats = [OWN, PLANS, NOTES, ELSEWHERE], tasks
     const one = /^\/tasks\/([0-9a-f-]{36})$/.exec(path);
     if (one) {
       const found = tasks.find((t) => t.id === one[1]);
-      return found ? json({ task: found, trace: [] }) : r.fulfill({ status: 404, json: { error: { code: "not_found", message: "No such task." } } });
+      return found ? json({ task: found, trace: [] }) : r.fulfill({ status: 404, json: { error: { code: "not_found", message: "That work isn't here." } } });
     }
     const conversation = /^\/sessions\/([0-9a-f-]{36})(\/.*)?$/.exec(path);
     const found = conversation && chats.find((c) => c.id === conversation[1]);

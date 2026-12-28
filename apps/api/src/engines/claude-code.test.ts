@@ -658,7 +658,7 @@ describe("claude code adapter", () => {
 
     it("says when the spend cap is reached, doesn't retry it, and quotes no key", async () => {
       const event = await last({ lines: [result("API Error: 422 Budget has been exceeded! Key=x (sk-...McQQ)", { is_error: true })] });
-      expect(event).toEqual({ type: "failed", step: null, message: "The task reached its spend cap.", retryable: false });
+      expect(event).toEqual({ type: "failed", step: null, message: "It reached its spend cap.", retryable: false });
     });
 
     it("stops where the plan is used up and the person would pay, unless that's allowed", async () => {
@@ -781,7 +781,7 @@ describe("runTask", () => {
 
     it("is reported as the spend cap once the task has spent it, because the gateway doesn't say so", async () => {
       const events = await drain(runTask(TASK, failing(2.01)));
-      expect(events.at(-1)).toMatchObject({ type: "failed", message: "The task reached its spend cap.", retryable: false });
+      expect(events.at(-1)).toMatchObject({ type: "failed", message: "It reached its spend cap.", retryable: false });
     });
 
     it("stays as it was under the cap, or if the spend isn't known", async () => {

@@ -45,7 +45,7 @@ test("TASK-SCR-task.2: answer its question or approve its plan", async ({ page }
   askQuestion(fake);
   await open(page, `/tasks/${TASK}`, fake);
   const w = walk("SCR-task", "TASK-SCR-task.2");
-  const prompt = detail(page).getByRole("group", { name: "Question from the task" });
+  const prompt = detail(page).getByRole("group", { name: "Question" });
   await expect(prompt).toContainText("Can I install vitest?");
   await w.click(prompt.getByRole("button", { name: "Allow once" }));
   await expect.poll(() => fake.sent.at(-1)).toEqual({ path: "answer", body: { how: "once" } });

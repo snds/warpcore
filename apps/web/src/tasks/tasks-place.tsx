@@ -96,7 +96,7 @@ export type TasksRead = { tasks: TaskView[] | null; failed: boolean; load: () =>
  * The Board (Warpcore canvas, Board; U-15): every task, from every project, in one place. The page head
  * with its counts and New task, the project chips, then the groups, what needs the person first, each
  * row naming its project. A row opens the task at its own address. Each row has its menu (Open, Open
- * chat, and Stop or Cancel task), and on a phone its swipes, which run nothing on a full swipe.
+ * chat, and Stop or Cancel work), and on a phone its swipes, which run nothing on a full swipe.
  */
 export function TasksPlace({ read, project, onProject, selectedId }: { read: TasksRead; project: string; onProject: (project: string) => void; selectedId: string | null }) {
   const { sessions } = useConversation();
@@ -147,7 +147,7 @@ export function TasksPlace({ read, project, onProject, selectedId }: { read: Tas
   if (all === null && read.failed)
     return (
       <section aria-label="Board">
-        <EmptyState tone="critical" title="Tasks couldn't be loaded" body="Check your connection and try again." actionLabel="Try again" onAction={retry} />
+        <EmptyState tone="critical" title="Couldn't load the work" body="Check your connection and try again." actionLabel="Try again" onAction={retry} />
       </section>
     );
 
@@ -192,7 +192,7 @@ export function TasksPlace({ read, project, onProject, selectedId }: { read: Tas
       {!phone && task.state === "planned" && (
         <DropdownMenuItem onClick={() => setCancelling(task)}>
           <Icon name="close" />
-          Cancel task
+          Cancel work
         </DropdownMenuItem>
       )}
       {!phone && isTaskEnded(task.state) && (
@@ -209,12 +209,12 @@ export function TasksPlace({ read, project, onProject, selectedId }: { read: Tas
     const selected = split && task.id === selectedId;
     const row = <TaskRow key={task.id} quiet={phone} task={task} project={nameOf(task.projectId)} selected={selected} href={taskPath(task.id)} menu={menuFor(task, phone ? (lead?.label ?? null) : null)} />;
     if (!phone) return row;
-    // A left swipe: Stop, Cancel task on a plan, or Delete on an ended task, each of which asks or can't be undone, so
+    // A left swipe: Stop, Cancel work on a plan, or Delete on an ended task, each of which asks or can't be undone, so
     // none runs on a full swipe.
     const trailing: SwipeRowAction[] = stoppable(task)
       ? [{ label: "Stop", icon: "stop--filled", tone: "neutral", disabled: task.stopping, onAction: () => stop(task) }]
       : task.state === "planned"
-        ? [{ label: "Cancel task", icon: "close", tone: "neutral", onAction: () => setCancelling(task) }]
+        ? [{ label: "Cancel work", icon: "close", tone: "neutral", onAction: () => setCancelling(task) }]
         : isTaskEnded(task.state)
           ? [{ label: "Delete", icon: "trash-can", tone: "neutral", onAction: () => setDeleting(task) }]
           : [];
@@ -229,7 +229,7 @@ export function TasksPlace({ read, project, onProject, selectedId }: { read: Tas
   };
 
   // A project with nothing in it, of the ones its chip picks.
-  const empty = <EmptyState icon="task" title="Nothing here yet" body="Tasks you start in this project show here." />;
+  const empty = <EmptyState icon="task" title="Nothing here yet" />;
 
   return (
     <section aria-label="Board" aria-busy={loading || undefined} className="flex flex-col pb-6">
@@ -243,7 +243,7 @@ export function TasksPlace({ read, project, onProject, selectedId }: { read: Tas
               <Banner
                 tone="critical"
                 size="compact"
-                title="Tasks couldn't be loaded."
+                title="Couldn't load the work."
                 action={
                   <Button variant="secondary" size="sm" onClick={retry}>
                     Try again
@@ -294,7 +294,7 @@ export function TasksPlace({ read, project, onProject, selectedId }: { read: Tas
           })}
         </div>
       ) : rows.length > 0 ? (
-        <div role="list" aria-label="Tasks" className={phone ? "mx-4 row-group" : "row-group"}>
+        <div role="list" aria-label="Work" className={phone ? "mx-4 row-group" : "row-group"}>
           {rows.map(rowFor)}
         </div>
       ) : (

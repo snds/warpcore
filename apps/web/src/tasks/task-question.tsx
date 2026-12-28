@@ -124,7 +124,7 @@ export function TaskQuestion({
       data-prompt
       role="group"
       aria-labelledby={undefined}
-      aria-label="Question from the task"
+      aria-label="Question"
       kind={permission ? "permission" : "reply"}
       options={permission ? permissionOptions(scope) : choices.length ? offeredOptions(choices) : OPEN}
       overline={

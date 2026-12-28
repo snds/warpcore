@@ -24,7 +24,7 @@ describe("Home when tasks can't load (SCR-home error state)", () => {
     read.tasks = null;
     read.failed = true;
     render(<Home composer={null} />);
-    expect(screen.getByText("Tasks couldn't be loaded")).toBeTruthy();
+    expect(screen.getByText("Couldn't load the work")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(read.load).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId("board")).toBeNull();
@@ -34,7 +34,7 @@ describe("Home when tasks can't load (SCR-home error state)", () => {
     read.tasks = [];
     read.failed = true;
     render(<Home composer={null} />);
-    expect(screen.queryByText("Tasks couldn't be loaded")).toBeNull();
+    expect(screen.queryByText("Couldn't load the work")).toBeNull();
     expect(screen.getByTestId("board")).toBeTruthy();
   });
 });

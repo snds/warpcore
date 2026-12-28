@@ -535,16 +535,16 @@ describe("tasks", () => {
     const sessionId = await newSession(call);
     const id = (await call("alice", "POST", `/sessions/${sessionId}/tasks`, { instructions: "Break", repo: REPO })).body.task.id;
     engine.scripts.push(async function* () {
-      yield { type: "failed", step: null, message: "The task reached its spend cap.", retryable: false };
+      yield { type: "failed", step: null, message: "It reached its spend cap.", retryable: false };
     });
     await call("alice", "POST", `/tasks/${id}/start`);
     await runner.settled();
-    expect((await call("alice", "GET", `/tasks/${id}`)).body.task).toMatchObject({ state: "failed", outcome: "The task reached its spend cap." });
+    expect((await call("alice", "GET", `/tasks/${id}`)).body.task).toMatchObject({ state: "failed", outcome: "It reached its spend cap." });
 
     const left = (await call("alice", "POST", `/sessions/${sessionId}/tasks`, { instructions: "Interrupted", repo: REPO })).body.task.id;
     await store.set(left, { state: "running", startedAt: new Date(clock) });
     await runner.recover();
-    expect((await call("alice", "GET", `/tasks/${left}`)).body.task).toMatchObject({ state: "failed", outcome: "The server restarted while this task ran." });
+    expect((await call("alice", "GET", `/tasks/${left}`)).body.task).toMatchObject({ state: "failed", outcome: "The server restarted while this ran." });
   });
 
   it("keeps tasks to their owner, and plans without a sandbox", async () => {
@@ -558,7 +558,7 @@ describe("tasks", () => {
     expect((await call("alice", "GET", "/tasks")).body).toMatchObject({ available: false });
     const refused = await call("alice", "POST", `/tasks/${id}/start`);
     expect(refused.status).toBe(409);
-    expect(JSON.stringify(refused.body)).toContain("aren't set up");
+    expect(JSON.stringify(refused.body)).toContain("isn't set up");
   });
 
   it("refuses a repo it couldn't safely fetch", async () => {

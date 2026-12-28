@@ -412,7 +412,7 @@ describe("keys for Search and the two layers", () => {
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Search" })).toBeNull());
     go("/search");
-    const field = await screen.findByRole("searchbox", { name: "Search tasks, docs, chats" });
+    const field = await screen.findByRole("searchbox", { name: "Search work, docs, chats" });
     act(() => screen.getByRole("radio", { name: "Chats" }).focus());
     fireEvent.keyDown(document.activeElement!, { key: "/" });
     expect(field).toHaveFocus();
@@ -459,7 +459,7 @@ describe("Search", () => {
     fireEvent.click(within(places()).getByRole("link", { name: "Search" }));
     const layer = await screen.findByRole("dialog", { name: "Search" });
     expect(window.location.pathname).toBe("/tasks");
-    expect(within(layer).getByRole("group", { name: "Searching in" })).toHaveTextContent("In Tasks");
+    expect(within(layer).getByRole("group", { name: "Searching in" })).toHaveTextContent("In Work");
   });
 
   it("the Search page still opens by its address, with its field", async () => {
@@ -468,7 +468,7 @@ describe("Search", () => {
     await screen.findByRole("textbox", { name: "Message" });
     go("/search");
     expect(current()).toEqual(["Search"]);
-    expect(await screen.findByRole("searchbox", { name: "Search tasks, docs, chats" })).toHaveFocus();
+    expect(await screen.findByRole("searchbox", { name: "Search work, docs, chats" })).toHaveFocus();
     // On Search the create button makes a chat.
     expect(createButton()).toHaveAccessibleName("New chat");
   });

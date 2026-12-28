@@ -73,7 +73,7 @@ connections from the network, not only from its own computer.
 **Add endpoint**, under the list: any OpenAI-compatible server — a name, its base URL (ending in `/v1`
 usually), an optional key, and a model ID for each alias. Public `https` addresses only, unless you turn
 on **Allow local network** (for a server on your LAN or Tailscale). **May learn from what you send** starts on, so
-tasks won't use it until you turn it off.
+work in your repos won't use it until you turn it off.
 
 Only owners (`WARPCORE_OWNERS`) can change providers. Everyone else can open each one to read it, and
 Models says "Only owners can change providers."

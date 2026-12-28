@@ -7,7 +7,7 @@ import { makesDocs } from "./support/makes-docs";
  * The keys that work from anywhere, and the two layers they open: `/` and Cmd or Ctrl + K open the
  * Search layer (decision 10), and `?` opens the list of keys. Runs in CI, never on Windows.
  */
-const field = (page: Page) => page.getByRole("searchbox", { name: "Search tasks, docs, chats" });
+const field = (page: Page) => page.getByRole("searchbox", { name: "Search work, docs, chats" });
 const menu = (page: Page) => page.getByRole("dialog", { name: "Search" });
 const typing = (page: Page) => menu(page).getByRole("combobox");
 const options = (page: Page) => menu(page).getByRole("option").allInnerTexts();
@@ -32,7 +32,7 @@ test("/ opens the Search layer from anywhere outside a field, in the place it wa
   // The key went to the app, not into the field, and the page stays where it was.
   await expect(typing(page)).toHaveValue("");
   await expect(page).toHaveURL("/tasks");
-  await expect(menu(page).getByRole("group", { name: "Searching in" })).toHaveText("In Tasks");
+  await expect(menu(page).getByRole("group", { name: "Searching in" })).toHaveText("In Work");
   await page.keyboard.press("Escape");
   await expect(menu(page)).toHaveCount(0);
 
@@ -152,7 +152,7 @@ test("? opens the keys list, and so does the command menu", async ({ page }) => 
   await page.keyboard.press("?");
   await expect(keys(page)).toBeVisible();
   await expect(keys(page)).toContainText("Keys");
-  await expect(keys(page).getByRole("heading", { level: 3 })).toHaveText(["Everywhere", "Chat", "Tasks", "Library"]);
+  await expect(keys(page).getByRole("heading", { level: 3 })).toHaveText(["Everywhere", "Chat", "Work", "Library"]);
   // A key in its cap, and what it does, as one named row.
   const row = keys(page).getByRole("group", { name: /K$/ });
   await expect(row.locator("kbd[data-slot=kbd]")).toHaveText(["Ctrl", "K"]);

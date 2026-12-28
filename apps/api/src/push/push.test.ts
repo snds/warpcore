@@ -124,9 +124,9 @@ describe("notifications", () => {
   it("keeps a work task's words to itself, and says a finish only where that's asked for", () => {
     const base = { id: "1", title: "Secret plan", work: true, done: false };
     const asks = wordsFor({ ...base, state: "needs_you", waiting: { kind: "question", question: "Which client?" } });
-    expect(asks).toEqual({ title: "Warpcore has a question", body: "A work task", path: "/tasks/1", tag: "task:1" });
+    expect(asks).toEqual({ title: "Warpcore has a question", body: "From a work project", path: "/tasks/1", tag: "task:1" });
     expect(wordsFor({ ...base, state: "done", waiting: null })).toBeNull();
-    expect(wordsFor({ ...base, state: "done", waiting: null, done: true })?.title).toBe("Task done");
+    expect(wordsFor({ ...base, state: "done", waiting: null, done: true })?.title).toBe("Work done");
     expect(wordsFor({ ...base, work: false, state: "needs_you", waiting: { kind: "proposal", summary: "x" } })).toMatchObject({ title: "Changes to review", body: "Secret plan", path: "/tasks/1/review" });
   });
 });

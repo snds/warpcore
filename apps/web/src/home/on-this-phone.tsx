@@ -92,7 +92,7 @@ function NotifySheet({ state, onState, onClose }: { state: NotifyState; onState:
       open
       onOpenChange={(next) => !next && !busy && onClose()}
       title="Know when something needs you"
-      description={blocked ? "Notifications are blocked for Warpcore. Allow them in your phone's settings, then come back." : "Only for questions, failed tasks and work to review. Each project's settings can make it quieter."}
+      description={blocked ? "Notifications are blocked for Warpcore. Allow them in your phone's settings, then come back." : "Only for questions, failed work, and changes to review. Each project's settings can make it quieter."}
       footer={
         blocked ? (
           <Button onClick={onClose}>Got it</Button>

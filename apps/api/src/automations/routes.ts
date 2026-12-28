@@ -21,7 +21,7 @@ export function automationRoutes(store: AutomationStore, runtime: AutomationRunt
   const notFound = () => ({ error: { code: "not_found", message: "No such automation." } }) satisfies ApiError;
   const invalid = (message: string) => ({ error: { code: "invalid_request", message } }) satisfies ApiError;
   const noProject = invalid("That project isn't one of yours.");
-  const notYet = (kind: string) => invalid(`${kind[0]!.toUpperCase()}${kind.slice(1)} automations aren't available yet. Reminders, check-ins and scheduled tasks are.`);
+  const notYet = (kind: string) => invalid(`${kind[0]!.toUpperCase()}${kind.slice(1)} automations aren't available yet. Reminders, check-ins and scheduled work are.`);
 
   app.get("/", async (c) => {
     const rows = await store.list(c.get("identity").sub);

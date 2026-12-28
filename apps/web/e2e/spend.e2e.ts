@@ -39,7 +39,7 @@ for (const viewport of [
     const phone = viewport.name === "phone";
     // A phone's caps are rows in a rounded group (page review, Spending on a phone); wider, the field rows.
     const cap = (page: Page, which: "daily" | "task") =>
-      phone ? spendPage(page).locator(`[data-cap="${which}"]`) : spendPage(page).getByRole("group", { name: which === "daily" ? "Daily cap" : "Per task" });
+      phone ? spendPage(page).locator(`[data-cap="${which}"]`) : spendPage(page).getByRole("group", { name: which === "daily" ? "Daily cap" : "Each piece of work" });
 
     test("Spend shows today against the cap, each alias against its own, and both caps", async ({ page }) => {
       await open(page, 3.4);
@@ -95,18 +95,18 @@ for (const viewport of [
       await cap(page, "daily").getByRole("button", { name: /^Change/ }).click();
       const layer = page.getByRole("dialog", { name: "Caps" });
       const daily = layer.getByRole("textbox", { name: "Daily cap" });
-      const task = layer.getByRole("textbox", { name: "Per task" });
+      const task = layer.getByRole("textbox", { name: "Each piece of work" });
       await expect(daily).toBeFocused();
       await expect(daily).toHaveValue("10.00");
       await expect(task).toHaveValue("2.00");
       await expectNoBlockingViolations(page);
 
       await daily.fill("60");
-      await expect(layer.getByRole("alert")).toHaveText("Daily $0–50, per task $0–10.");
+      await expect(layer.getByRole("alert")).toHaveText("Daily $0–50, each piece of work $0–10.");
       const save = layer.getByRole("button", { name: "Save" });
       // Off, but still in the tab order, with the range as its reason.
       await expect(save).toHaveAttribute("aria-disabled", "true");
-      await expect(save).toHaveAccessibleDescription("Daily $0–50, per task $0–10.");
+      await expect(save).toHaveAccessibleDescription("Daily $0–50, each piece of work $0–10.");
       await save.focus();
       await expect(save).toBeFocused();
       await page.keyboard.press("Enter");
@@ -133,7 +133,7 @@ for (const viewport of [
       const change = cap(page, "task").getByRole("button", { name: /^Change/ });
       await change.click();
       const layer = page.getByRole("dialog", { name: "Caps" });
-      const task = layer.getByRole("textbox", { name: "Per task" });
+      const task = layer.getByRole("textbox", { name: "Each piece of work" });
       await expect(task).toBeFocused();
       await task.fill("3");
       await page.keyboard.press("Escape");

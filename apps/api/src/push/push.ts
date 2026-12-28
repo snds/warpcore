@@ -26,9 +26,9 @@ type Waiting = { kind: string; question?: string; summary?: string } | null;
 /** What a task's state says to someone who isn't looking. Null: nothing worth a notification. A work task keeps its words to itself. */
 export function wordsFor(task: { id: string; title: string; state: string; waiting: Waiting; work: boolean; done: boolean }): PushWords | null {
   const title =
-    task.state === "failed" ? "Task failed" : task.state === "done" ? (task.done ? "Task done" : null) : task.state !== "needs_you" ? null : task.waiting?.kind === "question" ? "Warpcore has a question" : task.waiting?.kind === "proposal" ? "Changes to review" : "Task finished, take a look";
+    task.state === "failed" ? "Work failed" : task.state === "done" ? (task.done ? "Work done" : null) : task.state !== "needs_you" ? null : task.waiting?.kind === "question" ? "Warpcore has a question" : task.waiting?.kind === "proposal" ? "Changes to review" : "Work finished, take a look";
   if (!title) return null;
-  const words = task.work ? "A work task" : task.waiting?.kind === "question" && task.waiting.question ? `${task.title}: ${task.waiting.question}` : task.title;
+  const words = task.work ? "From a work project" : task.waiting?.kind === "question" && task.waiting.question ? `${task.title}: ${task.waiting.question}` : task.title;
   return { title, body: short(words), path: `/tasks/${task.id}${task.waiting?.kind === "proposal" ? "/review" : ""}`, tag: `task:${task.id}` };
 }
 

@@ -100,7 +100,7 @@ export function TaskNeedsYouBlock({ task, more: given }: { task: TaskView; more?
           // Stop in place of the drawn "Pause task": the server has no pause (Warpcore U-15).
           secondaryAction={
             <Button variant="secondary" loading={busy === "stop" || task.stopping} onClick={() => !task.stopping && act("stop", () => api.taskAction(task.id, "stop"))}>
-              Stop task
+              Stop work
             </Button>
           }
         />

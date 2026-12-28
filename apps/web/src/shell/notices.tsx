@@ -92,10 +92,10 @@ function useRunningStrip(running: Running | null, route: Route): Strip | null {
   const open = () => navigate(taskPath(task.id));
   return {
     tone: "live",
-    meta: minimized ? meta("Tasks", `${count(tasks.length)} running`) : meta("Running", clock, more > 0 && `${more} more`),
+    meta: minimized ? meta("Work", `${count(tasks.length)} running`) : meta("Running", clock, more > 0 && `${more} more`),
     title: task.title,
     ...opens("Open", open),
-    openLabel: "Open the task",
+    openLabel: "Open work",
     announce: more > 0 ? `${task.title} and ${more} more are running.` : `${task.title} is running.`,
   };
 }
@@ -136,7 +136,7 @@ function useFinishedStrip(running: Running | null, route: Route): Strip | null {
     tone: "live",
     meta: meta(`${word} ${at}`, ended.spentUsd !== null && usd(ended.spentUsd)),
     title: ended.title,
-    ...opens("Open task", open),
+    ...opens("Open work", open),
     onDismiss: () => setEnded(null),
     announce: `${ended.title}: ${word.toLowerCase()}.`,
   };

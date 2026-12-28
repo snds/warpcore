@@ -7,7 +7,7 @@ import { chat, doc, id, serve, task, WORLD } from "./support/found";
  * list's search and the Docs search, and their tests moved here (the first five). Against a small
  * stand-in for the API. Runs in CI, never on Windows.
  */
-const field = (page: Page) => page.getByRole("searchbox", { name: "Search tasks, docs, chats" });
+const field = (page: Page) => page.getByRole("searchbox", { name: "Search work, docs, chats" });
 const search = (page: Page) => page.getByRole("region", { name: "Search", exact: true });
 const section = (page: Page, name: string) => search(page).getByRole("region", { name });
 const rows = (page: Page, name: string) => section(page, name).getByRole("listitem");
@@ -48,7 +48,7 @@ test("says when nothing matches", async ({ page }) => {
   await expect(search(page).getByText("Nothing matches")).toBeVisible();
   await expect(search(page).getByText("Try fewer or different words.")).toBeVisible();
   await expect(said(page)).toHaveText("No results");
-  for (const name of ["All", "Tasks", "Library", "Chats"]) await expect(chip(page, new RegExp(`^${name}`))).toHaveText(name);
+  for (const name of ["All", "Work", "Library", "Chats"]) await expect(chip(page, new RegExp(`^${name}`))).toHaveText(name);
   // Nothing to press: the only way on is other words.
   await expect(search(page).getByRole("button", { name: "Try again" })).toHaveCount(0);
 });
@@ -98,23 +98,23 @@ test("the Docs chip shows canvases and notes only, and notes are a section of th
 test("finds tasks by title and instructions, on this device, and says how many of everything", async ({ page }) => {
   const state = await serve(page);
   await page.goto("/search?q=tides");
-  await expect.poll(() => titles(page, "Tasks")).toEqual(["Chart the harbour"]);
-  await expect(rows(page, "Tasks")).toContainText("Ocean notes · Coding");
-  await expect(search(page).getByRole("heading", { level: 2 })).toHaveText([/^Best match$/, /^Tasks$/, /^Canvases$/, /^Chats$/, /^Ask$/]);
+  await expect.poll(() => titles(page, "Work")).toEqual(["Chart the harbour"]);
+  await expect(rows(page, "Work")).toContainText("Ocean notes · Coding");
+  await expect(search(page).getByRole("heading", { level: 2 })).toHaveText([/^Best match$/, /^Work$/, /^Canvases$/, /^Chats$/, /^Ask$/]);
   await expect(chip(page, /^All/)).toHaveText(/^All$/);
   await expect(chip(page, /^Chats/)).toHaveText(/^Chats$/);
   await expect(said(page)).toHaveText("5 results");
 
   // The list of tasks is read once and searched here: other words ask the server for chats and docs only.
   await field(page).fill("recipes");
-  await expect.poll(() => titles(page, "Tasks")).toEqual(["Sort the recipes"]);
+  await expect.poll(() => titles(page, "Work")).toEqual(["Sort the recipes"]);
   expect(state.asked.filter((ask) => ask === "tasks")).toHaveLength(1);
 
-  await chip(page, /^Tasks/).click();
+  await chip(page, /^Work/).click();
   await expect(page).toHaveURL("/search?q=recipes&in=tasks");
   await expect(section(page, "Chats")).toHaveCount(0);
   await expect(said(page)).toHaveText("1 result");
-  await rows(page, "Tasks").getByRole("link", { name: "Sort the recipes" }).click();
+  await rows(page, "Work").getByRole("link", { name: "Sort the recipes" }).click();
   await expect(page).toHaveURL(`/tasks/${WORLD.tasks[1]!.id}`);
 });
 
@@ -148,11 +148,11 @@ test("one failed search leaves the other sections, and can be tried again", asyn
   state.failing.add("chats");
   await page.goto("/search?q=tides");
   await expect(section(page, "Chats").getByRole("alert")).toContainText("Chats couldn't be searched.");
-  await expect.poll(() => titles(page, "Tasks")).toEqual(["Chart the harbour"]);
+  await expect.poll(() => titles(page, "Work")).toEqual(["Chart the harbour"]);
   await expect.poll(() => titles(page, "Canvases")).toEqual(["The plan"]);
   await expect.poll(() => titles(page, "Best match")).toEqual(["Tides, a reminder"]);
   // What isn't known isn't counted, and isn't called nothing.
-  await expect(chip(page, /^Tasks/)).toHaveText(/^Tasks$/);
+  await expect(chip(page, /^Work/)).toHaveText(/^Work$/);
   await expect(chip(page, /^Chats/)).toHaveText("Chats");
   await expect(chip(page, /^All/)).toHaveText("All");
   await expect(search(page).getByText("Nothing matches")).toHaveCount(0);
@@ -165,11 +165,11 @@ test("one failed search leaves the other sections, and can be tried again", asyn
   // A failed read of the tasks is asked for again by Try again, too.
   state.failing.add("tasks");
   await page.reload();
-  await expect(section(page, "Tasks").getByRole("alert")).toContainText("Tasks couldn't be searched.");
+  await expect(section(page, "Work").getByRole("alert")).toContainText("Work couldn't be searched.");
   await expect.poll(() => titles(page, "Chats")).toEqual(["Ocean notes", "Tides, last year"]);
   state.failing.delete("tasks");
-  await section(page, "Tasks").getByRole("button", { name: "Try again" }).click();
-  await expect.poll(() => titles(page, "Tasks")).toEqual(["Chart the harbour"]);
+  await section(page, "Work").getByRole("button", { name: "Try again" }).click();
+  await expect.poll(() => titles(page, "Work")).toEqual(["Chart the harbour"]);
 });
 
 test("a section at its limit says so, and the tasks say how far back they go", async ({ page }) => {
@@ -182,12 +182,12 @@ test("a section at its limit says so, and the tasks say how far back they go", a
   await serve(page, many);
   await page.goto("/search?q=harbour");
   // The server sends 30 chats at most, so a full section may have more. 31 canvases is one more than fits.
-  await expect(search(page).getByRole("heading", { level: 2 })).toHaveText([/^Best match$/, /^Tasks$/, /^Canvases$/, /^Chats$/, /^Ask$/]);
+  await expect(search(page).getByRole("heading", { level: 2 })).toHaveText([/^Best match$/, /^Work$/, /^Canvases$/, /^Chats$/, /^Ask$/]);
   await expect(rows(page, "Canvases")).toHaveCount(30);
   await expect(section(page, "Canvases")).toContainText("Showing the first 30. Add words to narrow it.");
   await expect(section(page, "Chats")).toContainText("Showing the first 30. Add words to narrow it.");
-  await expect(section(page, "Tasks")).not.toContainText("Showing the first 30.");
-  await expect(section(page, "Tasks")).toContainText("Searches the newest 200 tasks.");
+  await expect(section(page, "Work")).not.toContainText("Showing the first 30.");
+  await expect(section(page, "Work")).toContainText("Searches the newest 200.");
   await expect(chip(page, /^All/)).toHaveText(/^All$/);
   await expect(chip(page, /^Library/)).toHaveText(/^Library$/);
   await expect(said(page)).toHaveText("63+ results");
@@ -198,7 +198,7 @@ test("starts with the field, the chips and nothing else; the words and the chip 
   await page.goto("/search");
   await expect(field(page)).toBeFocused();
   await expect(chip(page, "All")).toBeChecked();
-  for (const name of ["All", "Tasks", "Library", "Chats"]) await expect(chip(page, name)).toHaveText(name);
+  for (const name of ["All", "Work", "Library", "Chats"]) await expect(chip(page, name)).toHaveText(name);
   // Before any words: Recent chats and Do, as the canvas draws it, and nothing asked of the server.
   await expect(search(page).getByRole("heading", { level: 2 })).toHaveText([/^Recent$/, /^Do$/]);
   expect(state.asked).toEqual([]);
@@ -211,7 +211,7 @@ test("starts with the field, the chips and nothing else; the words and the chip 
   await expect(field(page)).toHaveValue("tides");
   await expect(chip(page, /^Chats/)).toBeChecked();
   await expect.poll(() => titles(page, "Chats")).toEqual(["Ocean notes", "Tides, last year"]);
-  await expect(section(page, "Tasks")).toHaveCount(0);
+  await expect(section(page, "Work")).toHaveCount(0);
 });
 
 test("Arrow Down moves from the field into the results, and Enter opens one", async ({ page }) => {
@@ -223,7 +223,7 @@ test("Arrow Down moves from the field into the results, and Enter opens one", as
   // Best match first, then each section in order.
   await expect(rows(page, "Best match").getByRole("link", { name: /Tides, a reminder/ })).toBeFocused();
   await page.keyboard.press("ArrowDown");
-  await expect(rows(page, "Tasks").getByRole("link", { name: "Chart the harbour" })).toBeFocused();
+  await expect(rows(page, "Work").getByRole("link", { name: "Chart the harbour" })).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect(rows(page, "Canvases").getByRole("link", { name: "The plan" })).toBeFocused();
   await page.keyboard.press("ArrowUp");
@@ -323,7 +323,7 @@ test.describe("on a phone", () => {
     expect(tops[0]!).toBeLessThan(box.y);
     expect(box.y).toBeGreaterThan(844 / 2);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    await rows(page, "Tasks").getByRole("link", { name: "Chart the harbour" }).click();
+    await rows(page, "Work").getByRole("link", { name: "Chart the harbour" }).click();
     await expect(page).toHaveURL(`/tasks/${id(2, 1)}`);
   });
 });

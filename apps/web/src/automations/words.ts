@@ -1,6 +1,6 @@
 import type { Automation, AutomationKind, Schedule } from "@warpcore/contracts";
 
-export const KIND_WORDS: Record<AutomationKind, string> = { reminder: "Reminder", checkin: "Check-in", task: "Scheduled task", watch: "Watch" };
+export const KIND_WORDS: Record<AutomationKind, string> = { reminder: "Reminder", checkin: "Check-in", task: "Scheduled work", watch: "Watch" };
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 

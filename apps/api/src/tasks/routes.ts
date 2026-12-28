@@ -14,7 +14,7 @@ import { toTaskView, type TaskStore } from "./store";
 const Id = z.string().uuid();
 /** Work that last changed longer ago than this isn't followed any more. */
 const PULLS_FOR_MS = 30 * 24 * 60 * 60_000;
-const notFound = (c: Context) => c.json<ApiError>({ error: { code: "not_found", message: "No such task." } }, 404);
+const notFound = (c: Context) => c.json<ApiError>({ error: { code: "not_found", message: "That work isn't here." } }, 404);
 const invalid = (c: Context, message: string) => c.json<ApiError>({ error: { code: "invalid_request", message } }, 400);
 const conflict = (c: Context, message: string) => c.json<ApiError>({ error: { code: "conflict", message } }, 409);
 const readBody = (c: Context): Promise<unknown> => c.req.json().catch(() => undefined);
@@ -61,7 +61,7 @@ export function taskRoutes(
     if (!sessionId.success) return c.json<ApiError>({ error: { code: "not_found", message: "No such session." } }, 404);
     const raw = await readBody(c);
     const body = CreateTaskRequest.safeParse(raw);
-    if (!body.success) return invalid(c, "Check the task: what to do, and an https repo with a branch.");
+    if (!body.success) return invalid(c, "Check what to do, and an https repo with a branch.");
     const cap = taskCap ? await taskCap() : null;
     if (cap !== null) {
       const asked = (raw as { spendCapUsd?: unknown }).spendCapUsd === undefined ? cap : body.data.spendCapUsd;

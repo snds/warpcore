@@ -117,7 +117,7 @@ export function Home({ composer }: { composer: ReactNode }) {
             <EmptyState
               size="sm"
               tone="critical"
-              title="Tasks couldn't be loaded"
+              title="Couldn't load the work"
               body="Check your connection and try again."
               actionLabel="Try again"
               onAction={() => void load()}

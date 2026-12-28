@@ -28,14 +28,14 @@ describe("DetailChrome", () => {
       phone(
         <DetailChrome
           title="Review"
-          back={{ onBack: back, label: "Back to the task" }}
+          back={{ onBack: back, label: "Back to the work" }}
           actions={<FloatButton size="l" label="More" icon="overflow-menu--horizontal" />}
           start={<FloatButton size="l" label="Reject" icon="close" extended />}
           end={<FloatButton size="l" kind="primary" label="Approve" icon="checkmark" extended />}
         />,
       ),
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Back to the task" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Back to the work" }));
     expect(back).toHaveBeenCalledTimes(1);
     expect(screen.getByText("Review")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "More" }).closest('[data-slot="app-frame-top-row"]')).not.toBeNull();

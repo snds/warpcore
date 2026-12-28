@@ -75,7 +75,7 @@ export function WaitingTasksProvider({ children }: { children: ReactNode }) {
 export const TASKS_CHANGED = "warpcore:tasks-changed";
 export const tasksChanged = (sessionId: string) => window.dispatchEvent(new CustomEvent(TASKS_CHANGED, { detail: { sessionId } }));
 
-export const CANT_RUN = "Tasks can't run on this server yet.";
+export const CANT_RUN = "Work can't run on this server yet.";
 /** Why tasks can't run here, in the server's words when the person can fix it. Null when they can. */
 export const cantRun = (r: TasksResponse) => (r.available ? null : (r.unavailable ?? CANT_RUN));
 

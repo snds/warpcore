@@ -9,7 +9,7 @@ describe("living reply steps (TH.9)", () => {
 
   it("opens a step at a call, ends it at its result, and words end any still open", () => {
     let steps = stepStarted([], { id: "a", name: "start_task" }, 1_000);
-    expect(steps).toEqual([{ id: "a", label: "Starting a task", startedAt: 1_000, endedAt: null }]);
+    expect(steps).toEqual([{ id: "a", label: "Starting work", startedAt: 1_000, endedAt: null }]);
     steps = stepEnded(steps, "a", 4_000);
     expect(steps[0]!.endedAt).toBe(4_000);
     steps = stepStarted(steps, { id: "b", name: "web_search" }, 5_000);

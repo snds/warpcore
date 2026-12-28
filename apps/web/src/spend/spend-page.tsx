@@ -132,7 +132,7 @@ function Caps({ caps, failed, phone, onChange }: { caps: SpendCaps | null; faile
           <FieldRow size={size} inset={phone} label="Daily cap" action={<FieldRowAction onClick={() => onChange("daily")}>Change</FieldRowAction>}>
             {usd(caps.dailyUsd)}
           </FieldRow>
-          <FieldRow size={size} inset={phone} label="Per task" rule="both" action={<FieldRowAction onClick={() => onChange("task")}>Change</FieldRowAction>}>
+          <FieldRow size={size} inset={phone} label="Each piece of work" rule="both" action={<FieldRowAction onClick={() => onChange("task")}>Change</FieldRowAction>}>
             {usd(caps.taskUsd)}
           </FieldRow>
           <AppFrameInset>
@@ -215,7 +215,7 @@ function PhoneSpend({ spend, caps, capsFailed, onChange }: { spend: Spend | null
         <div className="flex flex-col gap-2">
           <RowGroup label="Caps" title="Caps">
             <ListRow role="listitem" data-cap="daily" metaStyle="plain" title="Each day" meta={usd(caps.dailyUsd)} action={change("daily", "the daily cap")} />
-            <ListRow role="listitem" data-cap="task" metaStyle="plain" title="Each task" meta={usd(caps.taskUsd)} action={change("task", "the cap per task")} />
+            <ListRow role="listitem" data-cap="task" metaStyle="plain" title="Each piece of work" meta={usd(caps.taskUsd)} action={change("task", "the cap for each piece of work")} />
           </RowGroup>
           <p className="px-1 type-caption text-text-secondary">{`Warns at 80%. Paid models wait at 100% until ${resetClock()}.`}</p>
         </div>

@@ -76,7 +76,7 @@ test.describe("New chat, on a laptop", () => {
 /* ── Search, /search ── */
 
 const search = (page: Page) => page.getByRole("region", { name: "Search", exact: true });
-const field = (page: Page) => page.getByRole("searchbox", { name: "Search tasks, docs, chats" });
+const field = (page: Page) => page.getByRole("searchbox", { name: "Search work, docs, chats" });
 const OCEAN = WORLD.chats[0]!;
 
 test.describe("Search, on a laptop", () => {
@@ -111,7 +111,7 @@ test.describe("Search, on a laptop", () => {
     const w = walk("SCR-search", "TASK-SCR-search.3");
     await w.click(page.getByRole("radiogroup", { name: "Show" }).getByRole("radio", { name: /^Chats/ }));
     await expect(page).toHaveURL("/search?q=tides&in=chats");
-    await expect(search(page).getByRole("region", { name: "Tasks" })).toHaveCount(0);
+    await expect(search(page).getByRole("region", { name: "Work" })).toHaveCount(0);
     w.done();
   });
 });

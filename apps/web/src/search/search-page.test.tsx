@@ -36,7 +36,7 @@ const show = (address = "/search") => {
   window.history.replaceState(null, "", address);
   return render(<Page />);
 };
-const field = () => screen.getByRole("searchbox", { name: "Search tasks, docs, chats" });
+const field = () => screen.getByRole("searchbox", { name: "Search work, docs, chats" });
 const section = (name: string) => screen.queryByRole("region", { name });
 const titles = (name: string) => within(section(name)!).getAllByRole("link").map((link) => link.textContent);
 const chipText = (name: RegExp) => screen.getByRole("radio", { name }).textContent;
@@ -53,7 +53,7 @@ describe("Search", () => {
     const asked = serve();
     show();
     expect(field()).toHaveFocus();
-    expect(screen.getAllByRole("radio").map((chip) => chip.textContent)).toEqual(["All", "Tasks", "Library", "Chats"]);
+    expect(screen.getAllByRole("radio").map((chip) => chip.textContent)).toEqual(["All", "Work", "Library", "Chats"]);
     expect(screen.getByRole("radio", { name: "All" })).toBeChecked();
     // Nothing asked yet: only the start's own groups (canvas Search, phone).
     expect(screen.queryAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Do"]);
@@ -66,7 +66,7 @@ describe("Search", () => {
     show("/search?q=tides");
     expect(field()).toHaveValue("tides");
     await waitFor(() => expect(titles("Chats")).toEqual(["Ocean notes"]));
-    expect(titles("Tasks")).toEqual(["Chart the harbour"]);
+    expect(titles("Work")).toEqual(["Chart the harbour"]);
     expect(titles("Canvases")).toEqual(["The plan"]);
     expect(section("Notes")).toBeNull();
     expect(asked.search).toHaveBeenCalledWith("tides");
@@ -117,10 +117,10 @@ describe("Search", () => {
     show("/search?q=tides");
     const failed = await screen.findByRole("alert");
     expect(failed).toHaveTextContent("Chats couldn't be searched. Check your connection and try again.");
-    expect(titles("Tasks")).toEqual(["Chart the harbour"]);
+    expect(titles("Work")).toEqual(["Chart the harbour"]);
     expect(titles("Canvases")).toEqual(["The plan"]);
     // Nothing says "Nothing matches"
-    expect(chipText(/^Tasks/)).toBe("Tasks");
+    expect(chipText(/^Work/)).toBe("Work");
     expect(screen.queryByText("Nothing matches")).toBeNull();
 
     fireEvent.click(within(section("Chats")!).getByRole("button", { name: "Try again" }));
@@ -137,7 +137,7 @@ describe("Search", () => {
     fireEvent.click(screen.getByRole("radio", { name: /^Chats/ }));
     await waitFor(() => expect(titles("Chats")).toHaveLength(2));
     expect(window.location.search).toBe("?q=tide&in=chats");
-    expect(section("Tasks")).toBeNull();
+    expect(section("Work")).toBeNull();
     expect(section("Canvases")).toBeNull();
     const rows = within(section("Chats")!).getAllByRole("listitem");
     expect(rows[0]).not.toHaveTextContent("archived");

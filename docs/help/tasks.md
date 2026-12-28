@@ -43,11 +43,11 @@ failed has **Ask again**, which opens a new chat with the same words and repo.
 
 Work an automation or another chat sets up can wait on its plan, however long. Change a step, **Add step** (30 at most), or remove one (a
 plan needs one). Enter moves to the next step. **Start** (Ctrl or ⌘ + Enter) saves your changes and
-starts it. **Cancel task** ends it before anything runs.
+starts it. **Cancel work** ends it before anything runs.
 
 ## Where it runs
 
-On a server, each task gets its own small virtual machine. With no server, the first in your order
+On a server, each piece of work gets its own small virtual machine. With no server, the first in your order
 (Settings, Providers) of Claude Code, ChatGPT, GitHub Copilot, Grok Build and OpenRouter does it.
 OpenRouter costs money, up to the budget cap, so it never steps in for a plan.
 
@@ -58,11 +58,11 @@ OpenRouter costs money, up to the budget cap, so it never steps in for a plan.
 | It can't | Use your other files, or any site but npm's. The agent's sandbox holds less firmly than a virtual machine. |
 | Commands | On a Mac, and on Linux with `bubblewrap` and `socat`. Windows: only Claude Code works, with none. |
 | Approve | Always opens a pull request, with this computer's GitHub sign-in. |
-| Keep Warpcore open | Quitting ends a running task, and its work is lost. |
+| Keep Warpcore open | Quitting ends whatever is running, and that work is lost. |
 
 ## Questions
 
-When it needs a yes or no, it asks inside the task. **Deny** is the safe answer and takes focus; **Allow
+When it needs a yes or no, it asks inside the work. **Deny** is the safe answer and takes focus; **Allow
 once** says yes this time; **Always for <project>** says yes for the rest of that project. Keys: N, Y, 3.
 An open question takes a written **Reply**. A question nobody answers is denied when its time runs out.
 
@@ -70,16 +70,16 @@ An open question takes a written **Reply**. A question nobody answers is denied 
 
 When it's done, **Review diff** opens its changes: the files, then each file's diff. The main button
 says what approving does: **Push to <branch>**, **Open pull request**, or **Approve**. **Reject** asks
-first; the task ends and your repo stays as it is. **Patch** downloads the changes to apply yourself.
+first; the work ends and your repo stays as it is. **Patch** downloads the changes to apply yourself.
 
 ## Stop
 
-**Stop** ends a running task in one press. It says Stopping until the run has really ended. There is
-no pause: a task held while your desktop plays a game goes on by itself when the game ends.
+**Stop** ends running work in one press. It says Stopping until the run has really ended. There is
+no pause: work held while your desktop plays a game goes on by itself when the game ends.
 
 ## Caps
 
-Each task stops at its budget cap. Your daily cap (Spend) still applies on top. A task that hit its cap
+Each piece of work stops at its budget cap. Your daily cap (Spend) still applies on top. Work that hit its cap
 shows as Failed; **Ask again** opens a new chat with the same words.
 
 ## Spend
@@ -88,10 +88,10 @@ On one computer there's no Spend page: each agent has its own limits, in Setting
 **Spend** shows today's spend against the daily cap, and each alias against its own. Open it from the
 top bar on a computer, or from Settings on a phone. Near the cap it says **Near cap**; at the cap paid
 models wait until 00:00 UTC, and free local models still answer. **Change** opens both caps: the
-daily cap ($0 to $50) and the per-task cap ($0 to $10), in whole cents.
+daily cap ($0 to $50) and the cap for each piece of work ($0 to $10), in whole cents.
 
 ## Monitor
 
-The session monitor can pause a task or flag an issue. Its banner's **Review**, or **Monitor** in the
-Tasks heading, lists both. Press a paused row to open its task. **Triage** opens Claude Desktop with
+The session monitor can pause work or flag an issue. Its banner's **Review**, or **Monitor** in the
+Work heading, lists both. Press a paused row to open it. **Triage** opens Claude Desktop with
 the prompt filled in, not sent; the row then shows a check.

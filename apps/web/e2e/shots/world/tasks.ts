@@ -121,7 +121,7 @@ const TASKS = [
     stepsDone: 1,
     spentUsd: 2,
     elapsedMs: 11 * MINUTE + 40_000,
-    outcome: "The task reached its spend cap.",
+    outcome: "It reached its spend cap.",
     repo: { remote: "https://github.com/snds/warpcore.git", baseRef: "main" },
   }),
   // Most recently updated first, as the server lists them.
@@ -186,7 +186,7 @@ const TRACES: Record<string, TaskTraceEntry[]> = {
     { type: "step_done", step: 0, summary: "31 packages have updates." },
     { type: "step_started", step: 1, title: "Resolve the updates" },
     { type: "command_output", step: 1, stream: "stdout", text: "Resolved 17 of 31" },
-    { type: "failed", step: 1, message: "The task reached its spend cap.", retryable: false },
+    { type: "failed", step: 1, message: "It reached its spend cap.", retryable: false },
   ]),
 };
 
@@ -538,7 +538,7 @@ export const tasks: Area<TasksWorld> = {
     "GET /tasks/:id/behind": () => ({ behind: 0 }),
     "GET /tasks/:id": ({ world, params }) => {
       const match = world.tasks.find((t) => t.id === params.id);
-      if (params.id === TASK.gone) return answer(404, { error: { code: "not_found", message: "No such task." } });
+      if (params.id === TASK.gone) return answer(404, { error: { code: "not_found", message: "That work isn't here." } });
       return match && { task: match, trace: world.traces[params.id!] ?? [] };
     },
     "GET /tasks/:id/diff": ({ world, params }) => (world.diffs[params.id!] === undefined ? undefined : { diff: world.diffs[params.id!] }),

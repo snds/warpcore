@@ -14,7 +14,7 @@ Pinned chats come first. The rest are grouped by date, by project, or not at all
 
 | Mark | Meaning |
 |---|---|
-| Needs you | One of this chat's tasks waits for an answer or a review. |
+| Needs you | Work in this chat waits for an answer or a review. |
 | Running | A reply is being written. |
 | Failed | The last reply didn't finish. Open the chat to try again. |
 | A small square | Something new you haven't seen. |
@@ -85,11 +85,11 @@ On a tablet it opens from the side. On a phone, tap the chat's title and pick a 
 
 ## Beside the chat
 
-A canvas, a note, a task or an HTML page opens in a pane beside the chat, so you can read both.
+A canvas, a note, a piece of work or an HTML page opens in a pane beside the chat, so you can read both.
 **Maximize** gives it the full width; **Close** (or Escape) puts it away and returns you to where you
 opened it. The address keeps the pane, so a reload or a shared link reopens it.
 
-On a phone a page opens as its own screen; canvases, notes and tasks open on their own.
+On a phone a page opens as its own screen; canvases, notes and work open on their own.
 
 An HTML page in a reply shows as a card. It runs only once the reply is written and you open it, in a
 locked frame that can't reach your data. **Code** shows its source.

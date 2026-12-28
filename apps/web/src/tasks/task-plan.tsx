@@ -50,14 +50,14 @@ export function startReason(steps: string[], blocked: string | null): string | n
 /**
  * The plan, checked before anything runs (Warpcore U-12): TaskDetail's planned state, on the page
  * and beside a chat. Each step is a field that grows with its text, its number before it and
- * Remove after it. Add step, then Runs with (open), then Start, Cancel task and Open chat.
+ * Remove after it. Add step, then Runs with (open), then Start, Cancel work and Open chat.
  *
  * Start saves changed steps first (`PATCH /api/tasks/<id>`, empty ones dropped), then starts the
  * task; the screen turns into the running detail. Never yellow: the person made this task a moment
  * ago, and the server leaves planned tasks out of its needs-you count (question 11).
  *
  * `chrome`: a phone's page, whose top row and bottom row hold the way back, Open chat, an extended
- * Cancel task and an extended primary Start. Otherwise the buttons sit under the content.
+ * Cancel work and an extended primary Start. Otherwise the buttons sit under the content.
  */
 export function TaskPlan({
   task,
@@ -177,9 +177,9 @@ export function TaskPlan({
     >
       {chrome && (
         <DetailChrome
-          back={{ onBack, label: "Back to Tasks" }}
+          back={{ onBack, label: "Back to Board" }}
           actions={
-            <AdaptiveMenu title="Task actions" trigger={<FloatButton size="l" icon="overflow-menu--horizontal" label="Task actions" />}>
+            <AdaptiveMenu title="More" trigger={<FloatButton size="l" icon="overflow-menu--horizontal" label="More" />}>
               <AdaptiveMenuItem icon="chat" onSelect={onOpenChat}>
                 Open chat
               </AdaptiveMenuItem>
@@ -196,7 +196,7 @@ export function TaskPlan({
               </AdaptiveMenuItem>
             </AdaptiveMenu>
           }
-          start={<FloatButton size="l" extended icon="stop--filled" label="Cancel task" disabled={busy} onClick={() => setAsking(true)} />}
+          start={<FloatButton size="l" extended icon="stop--filled" label="Cancel work" disabled={busy} onClick={() => setAsking(true)} />}
           end={
             <FloatButton
               size="l"
@@ -300,7 +300,7 @@ export function TaskPlan({
           {startButton}
           <Button variant="secondary" disabled={busy} onClick={() => setAsking(true)}>
             <Icon name="close" data-icon="inline-start" />
-            Cancel task
+            Cancel work
           </Button>
           <Button variant="secondary" onClick={onOpenChat}>
             <Icon name="chat" data-icon="inline-start" />

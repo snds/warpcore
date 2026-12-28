@@ -615,7 +615,7 @@ export const scenes: Scene[] = [
     sean: "after-merge",
     draw: async (page) => {
       await page.goto(`/c/${SESSION.opaque}?beside=task:${TASK.rollback}`);
-      await expect(page.getByRole("complementary", { name: "Write the rollback steps" })).toContainText("Task ·");
+      await expect(page.getByRole("complementary", { name: "Write the rollback steps" })).toContainText("Work ·");
     },
   },
   {

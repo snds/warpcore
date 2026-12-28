@@ -103,7 +103,7 @@ describe("automations (TH.6)", { timeout: 30_000 }, () => {
     const { call } = await setup();
     const res = await call("sean", "POST", "/", { ...reminder, kind: "watch" });
     expect(res.status).toBe(400);
-    expect(res.json.error.message).toMatch(/Reminders, check-ins and scheduled tasks are/);
+    expect(res.json.error.message).toMatch(/Reminders, check-ins and scheduled work are/);
   });
 
   it("keeps each person's automations to themselves", async () => {

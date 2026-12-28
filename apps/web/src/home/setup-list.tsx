@@ -120,7 +120,7 @@ export function SetupList({ workspace }: { workspace?: { count: number; onAdd: (
           id: "project",
           icon: "folder",
           title: "Make a project",
-          how: "Chats, tasks and docs about one thing stay together.",
+          how: "Chats, work, and docs about one thing stay together.",
           done: facts.project,
           onOpen: () => setMaking(true),
           action: (
@@ -134,7 +134,7 @@ export function SetupList({ workspace }: { workspace?: { count: number; onAdd: (
       icon: "git--repo",
       title: "Add a repo",
       // Tasks don't run on the desktop app's own server yet, so it promises none.
-      how: here ? "The code a project is about." : "Tasks work in it and push their changes.",
+      how: here ? "The code a project is about." : "Work happens in it and pushes its changes.",
       done: facts.repo,
       href: settingsOf("repos"),
       action: settingsOf("repos") ? link(settingsOf("repos")!, "Add a repo", "Add") : null,
@@ -143,7 +143,7 @@ export function SetupList({ workspace }: { workspace?: { count: number; onAdd: (
       id: "linear",
       icon: "plug",
       title: "Connect Linear",
-      how: "Issues show as tasks, and tasks update their issues.",
+      how: "Issues show in Warpcore, and work here updates them.",
       done: facts.linear,
       // The sign-in lives in Settings › Connectors; a project only picks it up after that.
       href: settingsPath("connectors"),

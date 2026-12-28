@@ -56,9 +56,9 @@ export function TaskAsk({ task, project }: { task: TaskView; project?: string })
   return (
     <div role="listitem" data-task={task.id} className="flex flex-col">
       {!permission && choices.length > 1 ? (
-        <QuestionCard question={{ question, choices, recommended: choices.find((it) => it.recommended)?.label }} source={source} answer={answer} onChoose={choose} onSay={choose} onUndo={onUndo} openLabel="Open task" onOpen={open} />
+        <QuestionCard question={{ question, choices, recommended: choices.find((it) => it.recommended)?.label }} source={source} answer={answer} onChoose={choose} onSay={choose} onUndo={onUndo} openLabel="Open work" onOpen={open} />
       ) : (
-        <AskRow question={question} source={source} choices={askChoices(permission, choices)} answer={answer} onChoose={choose} onUndo={onUndo} replyLabel="Reply" onReply={open} openLabel="Open task" onOpen={open} />
+        <AskRow question={question} source={source} choices={askChoices(permission, choices)} answer={answer} onChoose={choose} onUndo={onUndo} replyLabel="Reply" onReply={open} openLabel="Open work" onOpen={open} />
       )}
       {problem && (
         <p role="alert" className="px-3 pb-2 ps-8 type-caption text-critical-text">

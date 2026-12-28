@@ -498,7 +498,7 @@ export function createClaudeCodeAdapter(options: AdapterOptions = {}): EngineAda
       }
       if (result.isError || /^API Error/.test(result.text)) {
         const capped = /budget has been exceeded/i.test(result.text);
-        const message = capped ? "The task reached its spend cap." : scrub(result.text) || "The engine reported an error.";
+        const message = capped ? "It reached its spend cap." : scrub(result.text) || "The engine reported an error.";
         yield { type: "failed", step: failedStep, message: clip(message, 10_000), retryable: !capped };
         return;
       }

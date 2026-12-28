@@ -290,7 +290,7 @@ export type Applied = { how: Conduct; branch: string; url: string };
 export type ApplyTask = { id: string; title: string; instructions: string; repoRemote: string | null; repoBaseRef: string | null };
 
 export const NO_TOKEN = "Accept needs a GitHub token on the server. Save the patch to apply it yourself.";
-export const NO_REPO = "This task has no repo, so its files stay with it. Save them, or mark it done.";
+export const NO_REPO = "This work has no repo, so its files stay with it. Save them, or mark it done.";
 export const ALL_LEFT_OUT = "Every file is left out, so nothing would land. Put one back, or reject the changes.";
 export const NOT_GITHUB = "Only GitHub repos can take changes from here yet. Save the patch to apply it yourself.";
 

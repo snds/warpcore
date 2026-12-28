@@ -25,7 +25,7 @@ test("TASK-SCR-home.2: see what is working and open one to check on it", async (
   await serve(page);
   await page.goto("/");
   const w = walk("SCR-home", "TASK-SCR-home.2");
-  const working = page.getByRole("region", { name: "All tasks" }).getByRole("list", { name: "Working" });
+  const working = page.getByRole("region", { name: "All work" }).getByRole("list", { name: "Working" });
   await expect(working).toContainText("Chart the harbour");
   await w.click(working.getByRole("link", { name: "Open" }));
   await expect(page).toHaveURL(`/tasks/${RUNNING.id}`);

@@ -75,7 +75,7 @@ export const scenes: Scene[] = [
   undrawn("caps-out-of-range", async (page) => {
     const layer = await capsLayer(page);
     await layer.getByRole("textbox", { name: "Daily cap" }).fill("60");
-    await expect(layer.getByRole("alert")).toHaveText("Daily $0–50, per task $0–10.");
+    await expect(layer.getByRole("alert")).toHaveText("Daily $0–50, each piece of work $0–10.");
   }),
   undrawn("loading", async (page) => {
     // The spend read never answers, so the page stays on its skeleton.

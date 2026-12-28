@@ -25,7 +25,7 @@ const PAGES: Record<string, string> = { "/spend": "Spend", "/settings/profile": 
 export function actionLabel(action: NonNullable<TrayItem["action"]>, phone: boolean): string {
   switch (action.kind) {
     case "open":
-      if (action.path.startsWith("/tasks/")) return "Open task";
+      if (action.path.startsWith("/tasks/")) return "Open work";
       return action.path in PAGES ? `Open ${PAGES[action.path]}` : "Open";
     case "reconnect":
       return "Reconnect";

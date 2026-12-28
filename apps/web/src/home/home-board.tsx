@@ -77,7 +77,7 @@ function ReminderRow({ run, onDone }: { run: AutomationRun; onDone: (id: string)
   const [busy, setBusy] = useState(false);
   // An approval that didn't reach the server says so on its row and offers it again (IA review FND-0006).
   const [failed, setFailed] = useState(false);
-  const kindWord = run.outcome === "asked" ? "Check-in" : run.outcome === "reminded" ? "Reminder" : "Scheduled task";
+  const kindWord = run.outcome === "asked" ? "Check-in" : run.outcome === "reminded" ? "Reminder" : "Scheduled work";
   const open = run.outcome === "started" && run.taskId ? taskPath(run.taskId) : run.outcome === "asked" && run.sessionId ? sessionPath(run.sessionId) : null;
   const approve = async () => {
     setBusy(true);
@@ -245,7 +245,7 @@ export function HomeBoard({
     );
 
   return (
-    <section aria-label="All tasks" className="flex flex-col gap-6">
+    <section aria-label="All work" className="flex flex-col gap-6">
       {needs.length + reminders.length + asking.length > 0 && (
         <RowGroup label="Needs you" title="Needs you">
           {reminders.map((run) => (
