@@ -12,8 +12,10 @@ export const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"
  * is, and on a slow CI runner axe got there first (warpcore#4: muted text in phone sheets). An animation that
  * repeats forever (the needs-you mark's ping) never ends, so it isn't waited on; nor does one driven by scrolling
  * (Unicron's fade-y and fade-truncate edges), which runs on a scroll timeline, not on time.
+ * A layer that has only just appeared starts its fade a frame later, so two frames pass first.
  */
 export async function settled(page: Page) {
+  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
   await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.timeline instanceof DocumentTimeline && a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
 }
 
