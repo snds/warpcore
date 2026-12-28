@@ -20,11 +20,13 @@ export const GROK = "grok";
 export const GROK_EFFORT: Record<string, string> = { general: "medium", coding: "high", strongest: "high" };
 export const grokModels = Object.keys(GROK_EFFORT).map((alias) => ({ alias, model: `${GROK}/auto` }));
 
-/** Every tool 1.0.116 has. One it gets later would still be refused, since nobody is there to allow it. */
-const TOOLS =
-  "run_terminal_command,read_file,search_replace,write,list_dir,grep,kill_command_or_subagent,get_command_or_subagent_output,todo_write,scheduler_create,scheduler_delete,scheduler_list,monitor,search_tool,use_tool,workflow,enter_plan_mode,exit_plan_mode,ask_user_question,image_gen,image_edit,image_to_video,reference_to_video,web_search,web_fetch,x_search,Agent";
+/** Every tool 1.0.116 has of its own. One it gets later would still be refused, since nobody is there to allow it. */
+export const GROK_TOOLS =
+  "run_terminal_command,read_file,search_replace,write,list_dir,grep,kill_command_or_subagent,get_command_or_subagent_output,todo_write,scheduler_create,scheduler_delete,scheduler_list,monitor,workflow,enter_plan_mode,exit_plan_mode,ask_user_question,image_gen,image_edit,image_to_video,reference_to_video,web_search,web_fetch,x_search,send_feedback,Agent";
+/** How it finds and uses the tools of a server it's told of. */
+export const SERVER_TOOLS = ["search_tool", "use_tool"] as const;
 /** For words alone, with nothing it can run. */
-export const ALONE = ["--disallowed-tools", TOOLS, "--permission-mode", "dontAsk", "--no-memory", "--no-subagents", "--no-plan", "--disable-web-search", "--no-auto-update"];
+export const ALONE = ["--disallowed-tools", [GROK_TOOLS, ...SERVER_TOOLS].join(","), "--permission-mode", "dontAsk", "--no-memory", "--no-subagents", "--no-plan", "--disable-web-search", "--no-auto-update"];
 const SIGN_IN_PAGE = /https:\/\/(?:[a-z]+\.)?(?:x\.ai|grok\.com|cursor\.com)\/[^\s"'\x1b]+/;
 
 const Opening = z.object({ type: z.literal("system"), subtype: z.literal("init"), session_id: z.string(), tools: z.array(z.string()) });

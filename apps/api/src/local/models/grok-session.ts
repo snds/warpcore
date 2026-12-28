@@ -13,6 +13,23 @@ export type GrokHome = { file: string; folder: string };
 export const grokHome = (folder: string) => join(folder, "home");
 
 const OFF = ["agents", "hooks", "mcps", "rules", "skills"].map((it) => `${it} = false`).join("\n");
+/** Where work in a repo gets its tools from Warpcore (tasks/commands.ts), and the pass for it. Only that work gets them. */
+export const COMMANDS = { url: "WARPCORE_COMMANDS_URL", pass: "WARPCORE_COMMANDS_PASS" };
+/** Of all the servers with tools it could be told of, by a repo or by the account, only Warpcore's own. */
+export const ONLY_OURS = `allow_managed_mcp_servers_only = true
+enable_all_project_mcp_servers = false
+[[allowed_mcp_servers]]
+server_url = "\${${COMMANDS.url}}"
+`;
+export const OUR_SERVER = `[managed_mcps]
+enabled = false
+gateway_tools_enabled = false
+[mcp]
+max_output_bytes = 60000
+[mcp_servers.warpcore]
+url = "\${${COMMANDS.url}}"
+bearer_token_env_var = "${COMMANDS.pass}"
+`;
 /** Nothing sent about how it's used, nothing kept or summed up, and nothing read that was set for another agent. */
 const SETTINGS = `[cli]
 auto_update = false
@@ -36,7 +53,7 @@ ${OFF}
 [compat.codex]
 hooks = false
 skills = false
-`;
+${OUR_SERVER}`;
 /** Signed in here only by its own sign-in: a key that's lying around would be charged. */
 const NOT_PASSED = /^(GROK_|XAI_|CURSOR_)/;
 
@@ -56,6 +73,7 @@ export async function prepareGrok(folder: string, sandbox?: string): Promise<voi
     if ((await readFile(file, "utf8").catch(() => null)) !== text) await writeFile(file, text, { mode: 0o600 });
   };
   await put("config.toml", SETTINGS);
+  await put("requirements.toml", ONLY_OURS);
   if (sandbox) await put("sandbox.toml", sandbox);
 }
 
