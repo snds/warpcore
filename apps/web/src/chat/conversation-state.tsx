@@ -2,12 +2,13 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { staysHere, type AliasInfo, type ChecklistItem, type LineNote, type Message, type QueuedMessage, type Partition, type Reply, type ReplyEvent, type Session, type Spend, type TaskRepo, type UpdateSessionRequest, DEFAULT_TASK_ALIAS } from "@warpcore/contracts";
 import type { AnswerQuestionRequest } from "@warpcore/contracts/question";
 import { starterMessage, starterOf, type Starter } from "@warpcore/contracts/starters";
-import { api, ApiFailure, EARLIER_PAGE, Offline, onApiTrouble } from "./api";
+import { api, ApiFailure, EARLIER_PAGE, Offline, onApiTrouble, OPEN_PAGE } from "./api";
 import { isOnline, onConnection, useOnline } from "./connection";
 import { AUTO, autoAlias, currentAlias } from "./auto-alias";
 import { holdReload, useReloadHold } from "../shell/can-reload";
 import { clearDraftIfUnchanged, NEW_DRAFT, readDraft, saveDraft, takeAsk } from "./drafts";
 import { followReply } from "./follow-reply";
+import { chatsArrived } from "../offline/setting";
 import { offline } from "./offline-store";
 import { isUnread, readPositions, savePositions, seen, type ReadPositions } from "./read-position";
 import { outgoing, type Quote } from "./reply-quote";
@@ -318,7 +319,10 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   useEffect(() => holdReload(() => (typed.current && readDraft(openedId.current ?? NEW_DRAFT) !== typed.current ? "a draft isn't saved" : null)), []);
 
   const remember = useCallback((list: Session[], fromServer = true) => {
-    if (fromServer) void offline.keepSessions(list);
+    if (fromServer) {
+      void offline.keepSessions(list);
+      chatsArrived(list);
+    }
     setSessions(list);
     setPositions((current) => seen(list, current));
     seenNewest.current = list[0] ? { id: list[0].id, updatedAt: list[0].updatedAt } : null;
@@ -368,7 +372,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       const kept = err instanceof Offline ? await offline.conversation(sessionId) : undefined;
       if (!kept) throw err;
       fresh = kept.session;
-      list = kept.messages;
+      // As many as a chat opens with. Scrolling up reads the rest, as it does online.
+      list = kept.messages.slice(-OPEN_PAGE);
     }
     if (openedId.current !== sessionId) return;
     setSession(fresh);
@@ -396,7 +401,13 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     }
     setLoadingEarlier(true);
     try {
-      const page = await api.earlierMessages(id, oldest.seq);
+      const page = await api.earlierMessages(id, oldest.seq).catch(async (err: unknown) => {
+        const kept = err instanceof Offline ? await offline.conversation(id) : undefined;
+        const before = kept?.messages.filter((m) => m.seq < oldest.seq) ?? [];
+        // Running out here only means the start when the whole chat is here.
+        if (before.length === 0 && !kept?.whole) throw err;
+        return before.slice(-EARLIER_PAGE);
+      });
       if (openedId.current !== id) return;
       if (page.length < EARLIER_PAGE) setReachedStart(true);
       setMessages((current) => {

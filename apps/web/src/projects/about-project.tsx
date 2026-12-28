@@ -3,9 +3,11 @@ import { Button } from "@unicron/ui";
 import type { BrainNotesResponse, BrainProposal, TaskView } from "@warpcore/contracts";
 import { nextWords } from "../automations/words";
 import { useAutomations } from "../automations/use-automations";
+import { Offline } from "../chat/api";
 import { useConversation } from "../chat/conversation-state";
 import { AUTOMATIONS_PATH, notesPath } from "../chat/route";
 import { notesApi } from "../notes/notes-api";
+import { offlineNotes } from "../notes/offline-notes";
 import { useProjects } from "../shell/projects";
 import { repoPath } from "../tasks/task-words";
 import { useAllTasks } from "../tasks/tasks-state";
@@ -29,7 +31,7 @@ export function projectFacts(tasks: readonly TaskView[], own: readonly string[] 
   return { repos, prs };
 }
 
-/** The project's notes and the changes proposed to them, read when the overview shows. A failed read shows none. */
+/** The project's notes and the changes proposed to them, read when the overview shows. With no connection, the ones kept here. Any other failed read shows none. */
 function useKnowledge(projectId: string) {
   const [read, setRead] = useState<BrainNotesResponse | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -37,7 +39,10 @@ function useKnowledge(projectId: string) {
     let live = true;
     notesApi.notes(projectId).then(
       (r) => live && setRead(r),
-      () => live && setRead(null),
+      async (err) => {
+        const kept = err instanceof Offline ? await offlineNotes.notes(projectId) : undefined;
+        if (live) setRead(kept?.read ?? null);
+      },
     );
     return () => {
       live = false;

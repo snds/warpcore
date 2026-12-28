@@ -10,6 +10,7 @@ export const SETTING_ROWS: { label: string; section: SettingsSection; also?: str
   { label: "Send with", section: "general", also: "return enter key message" },
   { label: "Download sources", section: "tasks", also: "registry npm" },
   { label: "Version", section: "about", also: "reload" },
+  { label: "Keep offline", section: "general", also: "no connection download save storage" },
   { label: "Update automatically", section: "general", also: "app reload" },
   { label: "Check for updates automatically", section: "about", also: "server" },
   { label: "Install updates", section: "about", also: "server upgrade" },
