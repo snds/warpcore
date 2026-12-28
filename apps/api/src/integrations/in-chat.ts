@@ -1,7 +1,9 @@
-import type { ChatIntegration, Identity, Session } from "@warpcore/contracts";
+import type { ChatIntegration, Identity, Message, Session } from "@warpcore/contracts";
+import type { NearMiss, NearMissAnswer } from "@warpcore/contracts/near-miss";
 import type { IntegrationFit } from "@warpcore/contracts/integration-fit";
 import { QUOTED_SOURCES, quoteData } from "../prompt/quote";
-import type { ChatTool, FitForChat } from "../sessions/replies";
+import type { ChatTool, FitForChat, Fits } from "../sessions/replies";
+import type { SessionStore } from "../sessions/store";
 import type { IntegrationsPort } from "./integrations";
 
 /** Room for one long skill, or a few short ones. What's cut can still be opened as a file. */
@@ -21,19 +23,65 @@ const SKILL_RULE = [
   "Name the integration once if it shaped the answer.",
 ].join(" ");
 
-/** What fits a chat's newest request. Null when nothing does, it isn't the owner's chat, or the engine can't say. */
-export function integrationsInChat(port: IntegrationsPort, isOwner: (identity: Identity) => boolean) {
-  return async (identity: Identity, session: Session, request: string): Promise<FitForChat | null> => {
+/** What a chat remembers about choosing integrations, for its next request. */
+export type IntegrationTalk = {
+  /** The message integrations were last chosen for, and the pairs of integration and phrase that led. */
+  last: { messageId: string; led: [string, string][] } | null;
+  /** Pairs the person's words turned down. */
+  setAside: [string, string][];
+  /** One question per chat. */
+  asked: boolean;
+};
+const QUIET: IntegrationTalk = { last: null, setAside: [], asked: false };
+
+/** What fits a chat's newest request, and a question when a term nearly does. Null when it isn't the owner's chat, or the engine can't say. */
+export function integrationsInChat(port: IntegrationsPort, isOwner: (identity: Identity) => boolean, store: Pick<SessionStore, "integrationTalk" | "setIntegrationTalk">): Fits {
+  return async (identity, session, newest, earlier) => {
+    const request = newest.content;
     if (!isOwner(identity) || !request.trim()) return null;
     const known = await port.recent();
     if (known.length === 0) return null;
     const left = new Set(session.integrations?.filter((it) => it.out).map((it) => it.id));
-    const setAside = known.filter((i) => left.has(i.id)).flatMap((i) => i.phrases.map((p): [string, string] => [i.id, p.text]));
+    const talk = (await store.integrationTalk(session.id)) ?? QUIET;
+    const leftOut = known.filter((i) => left.has(i.id)).flatMap((i) => i.phrases.map((p): [string, string] => [i.id, p.text]));
     // Nothing here can tell whose a repo is, so a chat about one counts as an employer's: nothing is learned from it.
     const employer = session.partition === "work" || session.repo !== null;
     const late = new Promise<null>((done) => setTimeout(done, WAIT_MS, null).unref());
-    const fit = await Promise.race([port.fit({ request, project: session.projectId ?? "outside", chat: session.id, employer, set_aside: setAside }), late]);
-    return fit && forChat(fit, port, known);
+    // Only words right after a choice can correct it, and a reply asked for again corrects nothing.
+    const before = earlier && talk.last?.messageId === earlier.id ? { request: earlier.content, led: talk.last.led } : null;
+    const got = await Promise.race([port.fit({ request, project: session.projectId ?? "outside", chat: session.id, employer, can_ask: talk.asked ? "none" : "card", set_aside: [...leftOut, ...talk.setAside], before }), late]);
+    if (!got) return null;
+    const { fit } = got;
+    const now: IntegrationTalk = {
+      last: { messageId: newest.id, led: (fit?.leads ?? []).filter((it) => known.some((i) => i.id === it.lead)).map((it) => [it.lead, it.phrase]) },
+      setAside: got.set_aside.filter(([id, phrase]) => !leftOut.some(([i, p]) => i === id && p === phrase)),
+      asked: talk.asked,
+    };
+    await store.setIntegrationTalk(session.id, now);
+    const means = fit?.ask?.how === "card" && !talk.asked ? known.find((i) => i.id === fit.ask!.integrations[0]) : undefined;
+    const near: NearMiss | null = means ? { term: fit!.ask!.term, phrase: fit!.ask!.phrase, integration: means.id, name: means.name } : null;
+    return {
+      fit: fit && forChat(fit, port, known),
+      // Counted as asked only once the question is on a saved reply, so one that failed doesn't lose it.
+      ask: near && {
+        near,
+        shown: async () => {
+          await store.setIntegrationTalk(session.id, { ...now, asked: true });
+          await port.answer(near, session.id, "none");
+        },
+      },
+    };
+  };
+}
+
+/** Keeps the answer on this device first: a card that says "Answered" was heard. */
+export function nearMissAnswers(port: IntegrationsPort, isOwner: (identity: Identity) => boolean, store: Pick<SessionStore, "nearMissOf" | "answerNearMiss">) {
+  return async (identity: Identity, sessionId: string, callId: string, answer: NearMissAnswer): Promise<Message | null | "gone"> => {
+    const asked = isOwner(identity) ? await store.nearMissOf(identity.sub, sessionId, callId) : null;
+    if (!asked) return null;
+    if (asked.near.answer) return "gone";
+    await port.answer(asked.near, sessionId, answer);
+    return store.answerNearMiss(sessionId, asked.messageId, callId, answer);
   };
 }
 

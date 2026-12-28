@@ -145,6 +145,7 @@ export const ROUTES: Record<string, RouteRule> = {
   "GET /api/sessions/:id/messages": viewer,
   "POST /api/sessions/:id/messages": viewer,
   "POST /api/sessions/:id/answers": viewer,
+  "POST /api/sessions/:id/near-miss": viewer,
   "GET /api/sessions/:id/asks": viewer,
   "POST /api/project-asks/:id/allow": viewer,
   "POST /api/project-asks/:id/decline": viewer,

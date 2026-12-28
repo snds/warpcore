@@ -37,6 +37,10 @@ instructions always win over a skill's. Chats only read: they don't run an integ
 
 The chat's integrations show by the message box. **Leave out** keeps one out of this chat until you name it.
 
+When your words are close to one of an integration's but don't match, the reply asks if you meant it. **Yes, always**
+makes those words count from now on, on this device. **Just this time** counts them in this chat. It asks once for each
+word, and never holds up the reply. Say you didn't want an integration, and it steps back for the rest of the chat.
+
 ## Accounts
 
 Some integrations connect to a service that needs an account. Press **Connect** on the integration's page and sign

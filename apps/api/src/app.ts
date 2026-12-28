@@ -45,7 +45,7 @@ import type { Continue } from "./projects/continue";
 import { continueRoutes } from "./projects/continue-routes";
 import { sourceRoutes } from "./sources/routes";
 import { connectionRules } from "./integrations/connections";
-import { integrationsInChat } from "./integrations/in-chat";
+import { integrationsInChat, nearMissAnswers } from "./integrations/in-chat";
 import { IntegrationsPort } from "./integrations/integrations";
 import { integrationRoutes } from "./integrations/routes";
 import type { SourcesEngine } from "./skill-sources/engine";
@@ -194,7 +194,7 @@ export function createApp(
   // An integration's own switches hold for the connections it brings.
   const connections = integrations && (async (session: Session) => connectionRules(await integrations.recent(), session.projectId));
   // They live in the server owner's workspace, so only the owner's chats use them.
-  const fits = integrations && integrationsInChat(integrations, isOwner);
+  const fits = integrations && integrationsInChat(integrations, isOwner, store);
   const replies = createReplies(store, gateway, brains, chatTools, connectedApps && ((ownerSub, session, attended) => appTools(connectedApps, ownerSub, session, attended, connections)), budgets, work, threads, fits);
   // Listening first: work goes on by itself after a restart, and may stop at once.
   void replies.catchUp().catch((error: unknown) => console.error(`telling chats about their threads failed: ${error instanceof Error ? error.name : "unknown"}`));
@@ -209,7 +209,7 @@ export function createApp(
         .finally(() => (looking = false));
     }, 60_000).unref();
   }
-  app.route("/sessions", sessionRoutes(store, replies));
+  app.route("/sessions", sessionRoutes(store, replies, integrations && nearMissAnswers(integrations, isOwner, store)));
   if (threads) app.route("/", projectAskRoutes(threads.between));
   if (chatCopies) {
     chatCopies.busy = (sub, id) => replies.active(sub, id) !== null;

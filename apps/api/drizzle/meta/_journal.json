@@ -393,6 +393,13 @@
       "when": 1798442519575,
       "tag": "0055_chat_integrations",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1798443824225,
+      "tag": "0056_integration_talk",
+      "breakpoints": true
     }
   ]
 }

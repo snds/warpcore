@@ -835,9 +835,9 @@ describe("tools", () => {
     const fake = fakeGateway();
     const read: ChatTool = { name: "read_integration_file", description: "Opens a file.", parameters: {}, run: async () => "its text" };
     const asked: string[] = [];
-    const replies = createReplies(store, fake.gateway, null, [], null, null, null, null, async (_who, _session, request) => {
-      asked.push(request);
-      return { rule: "How to use a skill.", skills: "The skill.", tools: [read], used: [{ id: "ui", name: "UI", kinds: ["skill"], out: false }] };
+    const replies = createReplies(store, fake.gateway, null, [], null, null, null, null, async (_who, _session, newest) => {
+      asked.push(newest.content);
+      return { ask: null, fit: { rule: "How to use a skill.", skills: "The skill.", tools: [read], used: [{ id: "ui", name: "UI", kinds: ["skill"], out: false }] } };
     });
     const session = await store.create(ALICE, { title: "x", partition: "personal" });
     await store.append(ALICE, session.id, { role: "user", content: "Build a dashboard" });
@@ -853,6 +853,28 @@ describe("tools", () => {
     expect(await store.usedIntegrations(ALICE, session.id, [{ id: "ui", name: "UI", kinds: ["skill", "docs"], out: false }])).toEqual([{ id: "ui", name: "UI", kinds: ["skill", "docs"], out: false }]);
     await replies.start(ALICE, session.id, "draft");
     expect(asked).toHaveLength(1);
+  });
+
+  it("brings a question about an integration along on the reply, answered once", async () => {
+    const fake = fakeGateway();
+    const near = { term: "generating UIs", phrase: "generative UI", integration: "openui", name: "OpenUI" };
+    const shown = vi.fn(async () => {});
+    const replies = createReplies(store, fake.gateway, null, [], null, null, null, null, async () => ({ fit: null, ask: { near, shown } }));
+    const session = await store.create(ALICE, { title: "x", partition: "personal" });
+    await store.append(ALICE, session.id, { role: "user", content: "Try generating UIs" });
+    await replies.start(ALICE, session.id, "draft", { sub: ALICE, email: "alice@example.com" });
+    fake.feed({ text: "Here's one." }, "end");
+    const [message] = await answered(session.id);
+    expect(shown).toHaveBeenCalledOnce();
+    const [call] = message!.toolCalls!;
+    expect(JSON.parse(call!.arguments)).toEqual(near);
+    // It isn't the chat waiting on the person.
+    expect((await store.list(ALICE, { archived: false })).find((it) => it.id === session.id)?.asking).toBeFalsy();
+    expect(await store.nearMissOf(BOB, session.id, call!.id)).toBeNull();
+    expect(await store.nearMissOf(ALICE, session.id, call!.id)).toEqual({ messageId: message!.id, near });
+    const kept = await store.answerNearMiss(session.id, message!.id, call!.id, "always");
+    expect(kept !== "gone" && JSON.parse(kept!.toolCalls![0]!.arguments)).toEqual({ ...near, answer: "always" });
+    expect(await store.answerNearMiss(session.id, message!.id, call!.id, "no")).toBe("gone");
   });
 
   it("reads a steered message between tool steps, and puts it in the chat (pi-desktop's steer)", async () => {
