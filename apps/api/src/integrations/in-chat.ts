@@ -92,11 +92,12 @@ export function nearMissAnswers(port: IntegrationsPort, isOwner: (identity: Iden
 
 export function forChat(fit: IntegrationFit, port: Pick<IntegrationsPort, "part">, known: readonly { id: string; name: string }[]): FitForChat | null {
   const blocks: string[] = [];
-  let room = SKILL_CHARS;
-  for (const { id, kind, text } of fit.parts) {
-    if (kind !== "skill" || !text || room === 0) continue;
-    const shown = text.slice(0, room);
-    room -= shown.length;
+  // Several that don't all fit get an even share: enough to say what each is for, and the one that's needed can be opened.
+  const skills = fit.parts.flatMap(({ id, kind, text }) => (kind === "skill" && text ? [{ id, text }] : []));
+  const all = skills.reduce((sum, it) => sum + it.text.length, 0);
+  const share = all > SKILL_CHARS ? Math.floor(SKILL_CHARS / skills.length) : SKILL_CHARS;
+  for (const { id, text } of skills) {
+    const shown = text.slice(0, share);
     blocks.push(quoteData(`${QUOTED_SOURCES.integration} skill ${id}`, shown.length < text.length ? `${shown}\n[The rest is cut. Open the file to read it.]` : shown));
   }
   if (blocks.length === 0) return null;

@@ -25,10 +25,11 @@ describe("an integration in a chat", () => {
     expect(got.rule).toContain('"integration skill"');
   });
 
-  it("cuts a long skill, and says nothing when no skill has text", () => {
+  it("gives several skills a share of the room, and says nothing when no skill has text", () => {
     const got = forChat(fit(skill("x".repeat(30_000)), skill("second", "b:c")), { part }, [])!;
     expect(got.skills).toContain("The rest is cut");
-    expect(got.skills).not.toContain("second");
+    expect(got.skills).toContain("second");
+    expect(got.skills.length).toBeLessThan(25_000);
     expect(forChat(fit(skill(null), { id: "a:b", name: "b", kind: "tool", text: null }), { part }, [])).toBeNull();
   });
 
