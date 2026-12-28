@@ -263,5 +263,15 @@
     "text": "Warpcore signs out and forgets the account.",
     "job": "consequence",
     "without": "People expect to add it again without signing in."
+  },
+  {
+    "text": "Your server keeps its copy, and stops updating it.",
+    "job": "consequence",
+    "without": "People could think disconnecting deletes the files or the integrations on the server."
+  },
+  {
+    "text": "Leave write access off. Your server only reads.",
+    "job": "limit",
+    "without": "GitHub's page has a write access box, and ticking it gives the server more than it needs."
   }
 ]

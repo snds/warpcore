@@ -15,6 +15,7 @@ import { onThisComputer } from "../shell/projects";
 import { RowChevron, RowGroup } from "../shell/row-group";
 import { useViewer } from "../shell/status";
 import { useGlance } from "../workspace/glance";
+import { useWorkspaceRepo } from "./workspace-repo";
 
 const Ok = z.object({ ok: z.literal(true) });
 
@@ -214,13 +215,13 @@ function LinearByHand({ onClose, onDone }: { onClose: () => void; onDone: () => 
   );
 }
 
-type Row = {
+export type ConnectorRow = {
   id: string;
   name: string;
   icon: IconName;
   line: ReactNode;
   installed: boolean;
-  act?: { label: string; urgent: boolean; onClick: () => void };
+  act?: { label: string; urgent: boolean; busy?: boolean; onClick: () => void };
   /** On or off, for an app that can be paused. */
   power?: { on: boolean; onChange: (on: boolean) => void };
   /** Its own dialog. */
@@ -240,6 +241,7 @@ export function ConnectorSettings() {
   const here = onThisComputer(useViewer());
   const { phone } = useAppFrame();
   const glance = useGlance();
+  const workspaceRepo = useWorkspaceRepo(here);
   const [data, setData] = useState<z.infer<typeof ConnectorsResponse> | null>(null);
   const [gitHub, setGitHub] = useState<GitHubHere | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -300,7 +302,7 @@ export function ConnectorSettings() {
     );
   }
 
-  const rows: Row[] = [];
+  const rows: ConnectorRow[] = [];
   const linear = data.connectors.find((c) => c.id === "linear");
   if (linear) {
     // Once signed in, even if that has ended: it stays where the person looks for it.
@@ -345,6 +347,7 @@ export function ConnectorSettings() {
   } else if (data.github) {
     rows.push({ id: "github", name: "GitHub", icon: "branch", line: "Repos and pull requests · the server's own sign-in", installed: true });
   }
+  if (workspaceRepo.row) rows.push(workspaceRepo.row);
   const synapse = data.apps.find((a) => a.id === "synapse");
   if (synapse) rows.push({ id: "synapse", name: "Synapse", icon: "chart--relationship", line: synapse.where ? meta("Your workspace", synapse.where === "this-computer" ? "on this computer" : "on another computer") : "Your workspace, shared with other agents. Warpcore works without it.", installed: synapse.where !== null, act: glance ? { label: "Open", urgent: false, onClick: () => navigate(WORKSPACE_PATH) } : undefined });
 
@@ -428,14 +431,14 @@ export function ConnectorSettings() {
             leading={<IconTile icon={icon} size="m" />}
             title={name}
             meta={line}
-            onClick={onOpen ?? (phone ? act?.onClick : undefined)}
+            onClick={onOpen ?? (phone && !act?.busy ? act?.onClick : undefined)}
             action={
               phone ? (
                 (act || onOpen) && <RowChevron />
               ) : power ? (
                 <Switch aria-label={name} checked={power.on} onCheckedChange={power.onChange} />
               ) : act && (
-                <Button variant={act.urgent ? "default" : "secondary"} size="sm" aria-label={`${act.label}${act.label === "Sign in" ? " to" : ""} ${name}`} onClick={act.onClick}>
+                <Button variant={act.urgent ? "default" : "secondary"} size="sm" loading={act.busy} aria-label={`${act.label}${act.label === "Sign in" ? " to" : ""} ${name}`} onClick={act.onClick}>
                   {act.label}
                 </Button>
               )
@@ -488,6 +491,7 @@ export function ConnectorSettings() {
       )}
       {doing?.at === "manage" && managed && <ManageApp app={managed} onClose={() => setDoing(null)} onChanged={swap} onReconnect={() => void reconnect(managed)} onRemove={() => setDoing({ at: "remove", id: managed.id })} />}
       {doing?.at === "remove" && managed && <RemoveApp app={managed} onClose={() => setDoing(null)} onRemoved={added} />}
+      {workspaceRepo.dialogs}
       {connecting && (
         <ConnectLinear
           manual={connecting === "manual"}

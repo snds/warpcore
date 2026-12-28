@@ -17,6 +17,21 @@ Press **Connect** beside Linear, approve on Linear's page, and pick the team tha
 workspace admin has to approve it. To use an app you made in Linear instead, open **…** and pick
 **Use your own Linear app**.
 
+## Keep your server's workspace up to date
+
+If your workspace is a repo on GitHub, your server can keep its own copy. It looks for changes every five minutes.
+It only reads: what you change on the server stays there.
+
+- **In the Mac or Windows app:** press **Connect** beside **Workspace repo**. The app has to be signed in to your
+  server and to GitHub.
+- **On your server's page or your phone:** press **Connect**, type the repo as `owner/name`, then add the key it
+  shows on GitHub's page. Leave write access off. The window closes once GitHub has the key.
+
+**This computer's integrations aren't on GitHub yet** means its list was never saved to the repo. Save it there,
+then press **Try again**.
+
+**Disconnect** stops the updates. Your server keeps the copy it has.
+
 ## What chats may do
 
 | Rule | Meaning |

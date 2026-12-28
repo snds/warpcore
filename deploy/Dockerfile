@@ -34,8 +34,9 @@ ENV NODE_ENV=production HOST=0.0.0.0 PORT=8787
 COPY --from=build /src/apps/api/package.json ./package.json
 COPY --from=build /src/apps/api/dist ./dist
 COPY --from=build /src/apps/api/drizzle ./drizzle
-# Skill sources (apps/api/src/skill-sources): sy-sources on the PATH, and git for the sources it reads.
-RUN apk add --no-cache git
+# Skill sources (apps/api/src/skill-sources): sy-sources on the PATH, and git for the sources it reads. SSH is for the
+# server's own key to the person's workspace repo (apps/api/src/workspace-repo).
+RUN apk add --no-cache git openssh-client-default openssh-keygen
 COPY --from=sy-sources /sy-sources /usr/local/bin/sy-sources
 # Contracts are bundled in, so drop the workspace link before installing.
 RUN sed -i '/@warpcore\//d' package.json && npm install --omit=dev --no-package-lock
