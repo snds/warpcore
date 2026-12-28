@@ -1,4 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { existsSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
 import { addSkill, findEngine, findSySources, listSkills, removeSkill, settle, standaloneEngine, synapseEngine, type SourcesEngine } from "./engine";
 import { skillSourceRoutes } from "./routes";
@@ -37,12 +41,36 @@ describe("finding the engine", () => {
 });
 
 describe("the two engines", () => {
+  /** These run nothing, so there's no folder to make. */
+  const made = async () => undefined;
+
+  it("makes the workspace folder on a new server, before sy-sources needs it", async () => {
+    const root = await mkdtemp(join(tmpdir(), "warpcore-engine-"));
+    const workspace = join(root, "brain", "workspace");
+    const engine = standaloneEngine("/bin/sy-sources", workspace, async () => JSON.stringify({ there: existsSync(workspace) }));
+    expect(await engine.call("integrations_list")).toEqual({ there: true });
+    expect(await engine.call("integrations_list")).toEqual({ there: true });
+    await rm(root, { recursive: true });
+  });
+
+  it("logs a raw error, and tells the person in plain words", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const failing = (message: string) => standaloneEngine("/bin/sy-sources", "/brain/workspace", () => Promise.reject(new Error(message)), null, made);
+    for (const raw of ["/var/lib/warpcore-brain/workspace: No such file or directory (os error 2)", "spawn /usr/local/bin/sy-sources ENOENT", "C:\\Users\\a\\brain: Access is denied."]) {
+      await expect(failing(raw).call("integrations_list")).rejects.toThrow("Warpcore couldn't open its files.");
+      expect(log).toHaveBeenLastCalledWith(`sources engine: integrations_list: ${raw}`);
+    }
+    const own = "couldn't fetch https://github.com/acme/home/skills.git at HEAD";
+    await expect(failing(own).call("sources_look")).rejects.toThrow(own);
+    log.mockRestore();
+  });
+
   it("runs sy-sources with the method as Synapse names it, and reads its JSON", async () => {
     const runs: string[][] = [];
     const engine = standaloneEngine("/bin/sy-sources", "/brain/workspace", async (_bin, args) => {
       runs.push(args);
       return JSON.stringify({ sources: [], entries: [] });
-    });
+    }, null, made);
     await engine.call("sources_lock");
     expect(runs[0]).toEqual(["call", "/brain/workspace", "sources_lock", "{}", "--json"]);
   });
@@ -52,7 +80,7 @@ describe("the two engines", () => {
     const engine = standaloneEngine("/bin/sy-sources", "/brain/workspace", async (_bin, _args, env) => {
       seen = env;
       return "{}";
-    }, "/brain/.sy-sources");
+    }, "/brain/.sy-sources", made);
     await engine.call("sources_lock");
     expect(seen?.XDG_DATA_HOME).toBe("/brain/.sy-sources/data");
     expect(seen?.XDG_CACHE_HOME).toBe("/brain/.sy-sources/cache");

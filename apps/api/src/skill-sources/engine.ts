@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
+import { mkdir } from "node:fs/promises";
 import { delimiter, join } from "node:path";
 import { SkillProposal, type SkillChangeResponse, type SkillItem, type SkillSourcesResponse, type SkillState } from "@warpcore/contracts";
 import { syCall } from "../workspace/sy-service";
@@ -21,8 +22,22 @@ export type SourcesEngine = {
   call: (method: string, params?: Record<string, unknown>) => Promise<unknown>;
 };
 
+/** The system's own error, or a path on this machine: for the log, not for the person. */
+const RAW = /\(os error \d+\)|(^|[\s'"(])(\/(app|home|private|root|tmp|Users|usr|var)\/|[A-Za-z]:\\)/;
+
+/** Runs a call. The engine's own sentences pass through; a raw one is logged, and the person gets a plain one. */
+async function inWords<T>(method: string, work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    if (!(error instanceof Error) || !RAW.test(error.message)) throw error;
+    console.error(`sources engine: ${method}: ${error.message}`);
+    throw new Error("Warpcore couldn't open its files.");
+  }
+}
+
 export function synapseEngine(socketPath: string, call = syCall): SourcesEngine {
-  return { kind: "synapse", call: (method, params = {}) => call(socketPath, method, params) };
+  return { kind: "synapse", call: (method, params = {}) => inWords(method, () => call(socketPath, method, params)) };
 }
 
 type Run = (bin: string, args: string[], env?: Record<string, string | undefined>, timeout?: number) => Promise<string>;
@@ -43,12 +58,18 @@ const runFile: Run = (bin, args, env, timeout = TIMEOUT) =>
 /**
  * `dataDir`, on Linux: where sy-sources keeps its proposals and its cache, instead of the user's own data folder. The
  * server passes a folder on its notes volume, so proposals outlive a new container.
+ *
+ * The workspace folder is made on first use: nothing else on a new server makes it, and sy-sources needs it there.
  */
-export function standaloneEngine(bin: string, workspace: string, run: Run = runFile, dataDir: string | null = null): SourcesEngine {
+export function standaloneEngine(bin: string, workspace: string, run: Run = runFile, dataDir: string | null = null, make: (dir: string) => Promise<unknown> = (dir) => mkdir(dir, { recursive: true })): SourcesEngine {
   const env = dataDir ? { ...process.env, XDG_DATA_HOME: join(dataDir, "data"), XDG_CACHE_HOME: join(dataDir, "cache") } : undefined;
   return {
     kind: "standalone",
-    call: async (method, params = {}) => JSON.parse(await run(bin, ["call", workspace, method, JSON.stringify(params), "--json"], env, SLOW[method])) as unknown,
+    call: (method, params = {}) =>
+      inWords(method, async () => {
+        await make(workspace);
+        return JSON.parse(await run(bin, ["call", workspace, method, JSON.stringify(params), "--json"], env, SLOW[method])) as unknown;
+      }),
   };
 }
 

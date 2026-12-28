@@ -5,7 +5,7 @@ Warpcore lists the skills a workspace adopted from its sources, and adds or remo
 | Where Warpcore runs | Engine | Workspace |
 |---|---|---|
 | Beside Synapse, as the same user | Synapse's service (`SY_SERVICE_SOCKET`, found on its own) | Synapse's |
-| Anywhere else (Unraid, Docker, a computer without Synapse) | the bundled `sy-sources` | Warpcore's own: `WARPCORE_BRAIN_DIR/workspace` |
+| Anywhere else (Unraid, Docker, a computer without Synapse) | the bundled `sy-sources` | Warpcore's own: `WARPCORE_BRAIN_DIR/workspace`, made on first use |
 
 - **The server image** builds `sy-sources` from snds/synapse at a pinned commit (`SYNAPSE_REV` in `deploy/Dockerfile`, a public clone with no token) and puts it on the API's PATH, with git.
 - **Its data** (proposals, cache) goes in `WARPCORE_BRAIN_DIR/.sy-sources` on Linux, so proposals outlive a new container.
