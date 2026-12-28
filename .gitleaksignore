@@ -7,3 +7,6 @@
 # Unit tests: a made-up Cloudflare token typed into the provider form (audit 2026-11-30).
 67582344921c05627679a7d928f44258037ebbde:apps/web/src/settings/provider-settings.test.tsx:generic-api-key:77
 a732e2d1f5539ee4a7c5b0954f98c92f079362d8:apps/web/src/settings/models/provider-settings.test.tsx:generic-api-key:131
+
+# Warpcore's public client ID at Linear, not a secret: it ships in the desktop app, and the sign-in is held by PKCE (2026-12-27).
+3e3b2110e9ff84881c7ccda59ee723edd5cad380:apps/api/src/config.ts:linear-client-secret:194
