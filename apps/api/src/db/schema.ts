@@ -2,7 +2,7 @@ import type { StoredContext } from "../workspace/context";
 import { sql, type SQL } from "drizzle-orm";
 import { bigint, boolean, customType, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Budgets } from "@warpcore/contracts/budgets";
-import type { Citation, LineNote, Schedule, TaskAutonomy, TaskPolicy, ToolCall } from "@warpcore/contracts";
+import type { Citation, LineNote, Session, ThreadLink, Schedule, TaskAutonomy, TaskPolicy, ToolCall } from "@warpcore/contracts";
 import type { AbilityRules, AppAbility } from "@warpcore/contracts/connected-apps";
 import type { NotificationAction, NotificationKind, NotificationTone } from "@warpcore/contracts/notifications";
 
@@ -276,6 +276,8 @@ export const queuedMessages = pgTable(
     steer: boolean("steer").notNull().default(false),
     replyToId: uuid("reply_to_id"),
     replyExcerpt: text("reply_excerpt"),
+    /** Sent by a project's own chat, not typed by the person. */
+    threads: jsonb("threads").$type<ThreadLink[]>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("queued_messages_session").on(t.sessionId, t.createdAt)],
@@ -330,6 +332,8 @@ export const messages = pgTable(
     replyExcerpt: text("reply_excerpt"),
     /** The line of a change it's about. */
     about: jsonb("about").$type<LineNote>(),
+    /** The threads it started, or the chat it came from. */
+    threads: jsonb("threads").$type<ThreadLink[]>(),
     /** Up to three short next messages the person might send, after a reply. */
     suggestions: jsonb("suggestions").$type<string[]>(),
     /** An imported message's source app: importing again counts these to bring only what's new. */
@@ -337,6 +341,31 @@ export const messages = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique("messages_session_seq").on(t.sessionId, t.seq), index("messages_search").using("gin", searchVector(t.content))],
+);
+
+/** How an ask stands. `needs_you` isn't its end: it goes on once the person has answered. */
+export type AskState = NonNullable<Session["ask"]>;
+
+/**
+ * Something one chat asked of another: a project's own chat, of a thread in that project. Kept apart from the messages
+ * so what came of it is told once, even when the asking chat was busy or Warpcore restarted in between.
+ */
+export const asks = pgTable(
+  "asks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerSub: text("owner_sub").notNull(),
+    fromSessionId: uuid("from_session_id").notNull().references(() => sessions.id, { onDelete: "cascade" }),
+    toSessionId: uuid("to_session_id").notNull().references(() => sessions.id, { onDelete: "cascade" }),
+    state: text("state").$type<AskState>().notNull().default("working"),
+    /** What the thread said as it stopped, in its own words. */
+    words: text("words"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    /** When the asking chat was told how it stands now. Null: not yet. */
+    toldAt: timestamp("told_at", { withTimezone: true }),
+  },
+  (t) => [index("asks_from").on(t.fromSessionId, t.createdAt), index("asks_to").on(t.toSessionId)],
 );
 
 /**

@@ -8,6 +8,7 @@ import { jobsFor, lookForApps, type ModelApp } from "./apps";
 import { CLOUD, JOBS, wireModel, type CloudProvider } from "./catalog";
 import { CHATGPT, chatGptModels, type ChatGpt } from "./chatgpt";
 import { CLAUDE_CODE, claudeModels, type ClaudeCode } from "./claude-code";
+import { withWrittenTools } from "./written-tools";
 import { COPILOT, copilotModels, type CopilotPlan } from "./copilot";
 import { GROK, grokModels, type GrokPlan } from "./grok";
 import { fromOpenRouter, type Reading } from "../../usage/limits";
@@ -252,7 +253,7 @@ export function createLocalModels({
       }
       for (const [at, route] of routes.entries()) {
         try {
-          const opened = route.http ? await askHttp(route.http, route, messages, signal, options) : await (planBy(route.provider) ?? claudeCode).stream(alias, messages, signal, { quick: options?.thinking === false, mayPay: options?.pastPlan?.includes(route.provider) ?? false });
+          const opened = route.http ? await askHttp(route.http, route, messages, signal, options) : await withWrittenTools(messages, options?.written, (words) => (planBy(route.provider) ?? claudeCode).stream(alias, words, signal, { quick: options?.thinking === false, mayPay: options?.pastPlan?.includes(route.provider) ?? false }));
           return at === 0 ? opened : { ...opened, routing: "fallback" };
         } catch (err) {
           if (signal.aborted || !(err instanceof GatewayError)) throw err;

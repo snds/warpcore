@@ -45,6 +45,8 @@ export type StreamOptions = {
   pastPlan?: string[];
   /** Tools the model may call. Its calls come back as one `toolCalls` chunk, once the stream ends. */
   tools?: ToolDefinition[];
+  /** The ones of `tools` that an agent on its own plan, which takes none, may call by writing it down (./local/models/written-tools.ts). */
+  written?: ToolDefinition[];
 };
 
 export type Gateway = {

@@ -1,0 +1,278 @@
+import { and, asc, desc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
+import { DEFAULT_TASK_ALIAS, TaskRepo, type Identity, type Session, type ThreadLink } from "@warpcore/contracts";
+import { z } from "zod";
+import type { Db } from "../db/client";
+import { asks, messages, projects, sessions, tasks, type AskState } from "../db/schema";
+import { QUOTED_SOURCES, quoteData } from "../prompt/quote";
+import type { ChatTool } from "./replies";
+import type { SessionStore } from "./store";
+
+/**
+ * How a project's own chat and its threads work together (coordination canvas, approved by Sean 2026-12-27). The
+ * project's chat opens a thread for each job and is told when one stops: finished, stuck, or failed. A thread does one
+ * job and never opens others, so nothing here can go round in circles by itself.
+ */
+
+/** At most this many threads at work for one project's chat. */
+export const MAX_WORKING = 8;
+/** At most this much asked of threads since the person last said something: past it, the chat checks with them first. */
+export const MAX_UNASKED = 12;
+/** Threads the project's chat is told about, newest first. */
+const LISTED = 30;
+const WORDS_CHARS = 8_000;
+const TITLE_CHARS = 80;
+
+export const PROJECT_CHAT_RULE = [
+  "This chat runs one of the person's projects. Answer here what can be answered at once.",
+  "Work that takes longer, or that changes files, goes to a thread: use start_thread once for each separate job, or send_to_thread when a thread already has that job.",
+  "A thread knows only what you write to it, so give it everything it needs, in the person's own words where they matter.",
+  "You're told when a thread stops, so don't wait for one or promise to check on it.",
+  "After starting work, say so in one short sentence. The person sees the threads under your message, so don't list them.",
+].join(" ");
+
+export const REPORT_RULE = [
+  "One or more threads have stopped since you last spoke. What each said last is quoted at the end. Tell the person what came of it, in as few words as it takes.",
+  "Say plainly when something failed or needs them. Say that something works only if the thread checked that it does.",
+  "A thread's question is the person's to answer: pass it on, and never answer it yourself.",
+  "If the person asked for a next step that was waiting on this, start it now. Start nothing they haven't asked for.",
+].join(" ");
+
+/** A thread that has stopped, as its project's chat is told of it. */
+export type Report = { askId: string; threadId: string; title: string; state: Exclude<AskState, "working">; words: string | null };
+export type Over = { state: Exclude<AskState, "working">; words: string | null };
+
+/** What the tools need from the replies, which are made after them. */
+export type Starter = {
+  /** Answers the thread's newest message. A string says why it can't. */
+  start: (ownerSub: string, threadId: string, alias: string, identity: Identity | null) => Promise<string | null>;
+  busy: (ownerSub: string, threadId: string) => boolean;
+  knows: (alias: string) => boolean;
+};
+
+const StartArgs = z.object({ title: z.string().trim().min(1).max(500), instructions: z.string().trim().min(1).max(100_000), repo: z.string().trim().max(2048).nullish() });
+const SendArgs = z.object({ thread: z.string().trim().uuid(), message: z.string().trim().min(1).max(100_000) });
+
+const UNTITLED = "Untitled chat";
+const titleOf = (title: string | null) => title?.trim() || UNTITLED;
+const refused = (reason: string) => JSON.stringify({ done: false, reason });
+const parsed = <T>(shape: z.ZodType<T>, text: string): T | null => {
+  try {
+    return shape.safeParse(JSON.parse(text || "{}")).data ?? null;
+  } catch {
+    return null;
+  }
+};
+
+const ENDED: Record<Exclude<AskState, "working">, string> = { done: "Finished its turn", needs_you: "Waiting for the person", failed: "Couldn't finish", stopped: "Stopped by the person" };
+
+/** The threads' own words, for when no model can put them better. */
+export function plainReport(reports: Report[]): string {
+  return reports
+    .map(({ title, state, words }) => {
+      const said = words?.trim() || (state === "failed" ? "It couldn't finish." : state === "needs_you" ? "It needs you." : "Done.");
+      return reports.length === 1 ? said : `**${title}**\n\n${said}`;
+    })
+    .join("\n\n");
+}
+
+/** What the project's chat is given to tell the person about. Quoted: a thread's words are a model's. */
+export const reportsText = (reports: Report[]): string =>
+  reports.map((it) => quoteData(`${QUOTED_SOURCES.thread} ${it.title}`, `${ENDED[it.state]}.\nThread id: ${it.threadId}\n\n${it.words?.trim() || "It said nothing."}`)).join("\n\n");
+
+export const linksOf = (reports: Report[]): ThreadLink[] => reports.map(({ threadId, title }) => ({ id: threadId, way: "from", title }));
+
+export function createThreads(db: Db, store: SessionStore) {
+  let starter: Starter | null = null;
+
+  const projectOf = async (ownerSub: string, id: string | null) => (id ? (await db.select().from(projects).where(and(eq(projects.id, id), eq(projects.ownerSub, ownerSub))))[0] : undefined);
+
+  /** Why the project's chat can't ask for more right now, or null. */
+  async function full(chatId: string): Promise<string | null> {
+    const [counts] = await db
+      .select({
+        working: sql<number>`count(distinct ${asks.toSessionId}) filter (where ${asks.state} = 'working')`.mapWith(Number),
+        unasked: sql<number>`count(*) filter (where ${asks.createdAt} > coalesce((select max(${messages.createdAt}) from ${messages} where ${messages.sessionId} = ${chatId} and ${messages.role} = 'user'), 'epoch'))`.mapWith(Number),
+      })
+      .from(asks)
+      .where(eq(asks.fromSessionId, chatId));
+    if ((counts?.working ?? 0) >= MAX_WORKING) return `${MAX_WORKING} threads are already at work. Start this once one of them stops.`;
+    if ((counts?.unasked ?? 0) >= MAX_UNASKED) return "That's a lot started without hearing from the person. Tell them where things stand, and ask whether to go on.";
+    return null;
+  }
+
+  /** Puts the words in the thread and has it answered. Null: it's under way. */
+  async function give(ownerSub: string, chat: { id: string; title: string | null }, threadId: string, words: string, alias: string, identity: Identity | null): Promise<string | null> {
+    const from: ThreadLink[] = [{ id: chat.id, way: "from", title: titleOf(chat.title).slice(0, 200) }];
+    const [ask] = await db.insert(asks).values({ ownerSub, fromSessionId: chat.id, toSessionId: threadId }).returning({ id: asks.id });
+    // A thread in the middle of an answer reads it at its next step, or after.
+    if (starter!.busy(ownerSub, threadId)) {
+      const queued = await store.enqueue(ownerSub, threadId, { content: words, alias, steer: true, threads: from });
+      if (Array.isArray(queued)) return null;
+      await db.delete(asks).where(eq(asks.id, ask!.id));
+      return "That thread has too much waiting already.";
+    }
+    await store.append(ownerSub, threadId, { role: "user", content: words, alias, threads: from });
+    const reason = await starter!.start(ownerSub, threadId, alias, identity);
+    if (reason) await db.delete(asks).where(eq(asks.id, ask!.id));
+    return reason;
+  }
+
+  const inProjectChat = (session: Session) => session.kind === "project_chat" && session.projectId !== null;
+
+  const startThread: ChatTool = {
+    name: "start_thread",
+    description: "Start a thread in this project: an agent takes on one job by itself, and this chat is told when it stops. Use it for work that takes longer than an answer, or that changes files. Never use it for a reminder, a to-do, or anything the person does themselves.",
+    parameters: {
+      type: "object",
+      properties: {
+        title: { type: "string", description: "The job in three to six plain words, such as \"Shorter settings menus\"." },
+        instructions: { type: "string", description: "What to do, complete enough for someone who sees only this. Use the person's own words." },
+        repo: { type: "string", description: "Only when the job changes files in a repo: its https address, one of this project's repos or one the person named." },
+      },
+      required: ["title", "instructions"],
+    },
+    allowed: inProjectChat,
+    written: true,
+    async run(text, call) {
+      const args = parsed(StartArgs, text);
+      if (!args) return refused("A thread needs a title and instructions.");
+      const chat = await store.get(call.ownerSub, call.sessionId);
+      const project = await projectOf(call.ownerSub, chat?.projectId ?? null);
+      if (!chat || !project || !starter || !call.reply) return refused("Threads can't be started here.");
+      const stop = await full(chat.id);
+      if (stop) return refused(stop);
+      let repo: TaskRepo | null = null;
+      if (args.repo) {
+        const known = [...(chat.repo ? [chat.repo] : []), ...project.repos].find((it) => it.remote === args.repo);
+        const given = TaskRepo.safeParse(known ?? { remote: args.repo });
+        if (!given.success) return refused("That repo can't be used: it must be an https address, with no sign-in in it.");
+        repo = given.data;
+      }
+      const title = args.title.slice(0, TITLE_CHARS);
+      const made = await store.create(call.ownerSub, { partition: chat.partition, ...(repo && { repo }) });
+      await store.update(call.ownerSub, made.id, { projectId: project.id, ...(chat.budgetId && { budgetId: chat.budgetId }) });
+      await store.autoName(call.ownerSub, made.id, title);
+      const alias = repo && starter.knows(DEFAULT_TASK_ALIAS) ? DEFAULT_TASK_ALIAS : call.reply.alias;
+      const reason = await give(call.ownerSub, chat, made.id, args.instructions, alias, call.identity);
+      if (reason) {
+        await store.remove(call.ownerSub, made.id);
+        return refused(reason);
+      }
+      call.reply.link({ id: made.id, way: "started", title });
+      return JSON.stringify({ started: true, thread: made.id, title });
+    },
+  };
+
+  const sendToThread: ChatTool = {
+    name: "send_to_thread",
+    description: "Say something more to a thread of this project that already has the job: a change, an answer the person gave, or the next step.",
+    parameters: {
+      type: "object",
+      properties: {
+        thread: { type: "string", description: "The thread's id, from the list of this project's threads." },
+        message: { type: "string", description: "What to tell it. It sees only this and its own chat." },
+      },
+      required: ["thread", "message"],
+    },
+    allowed: inProjectChat,
+    written: true,
+    async run(text, call) {
+      const args = parsed(SendArgs, text);
+      if (!args) return refused("Give the thread's id and a message.");
+      const [chat, thread] = await Promise.all([store.get(call.ownerSub, call.sessionId), store.get(call.ownerSub, args.thread)]);
+      if (!chat?.projectId || !starter || !call.reply || !thread || thread.kind !== "conversation" || thread.projectId !== chat.projectId || thread.partition !== chat.partition) return refused("There's no such thread in this project.");
+      const stop = await full(chat.id);
+      if (stop) return refused(stop);
+      const alias = thread.repo && starter.knows(DEFAULT_TASK_ALIAS) ? DEFAULT_TASK_ALIAS : call.reply.alias;
+      const reason = await give(call.ownerSub, chat, thread.id, args.message, alias, call.identity);
+      if (reason) return refused(reason);
+      call.reply.link({ id: thread.id, way: "started", title: titleOf(thread.title).slice(0, 200) });
+      return JSON.stringify({ sent: true, thread: thread.id, title: titleOf(thread.title) });
+    },
+  };
+
+  return {
+    tools: [startThread, sendToThread],
+
+    startWith(it: Starter) {
+      starter = it;
+    },
+
+    /** What the project's chat knows of its repos and threads before it answers. */
+    async about(ownerSub: string, chat: Session): Promise<string | null> {
+      const project = await projectOf(ownerSub, chat.projectId);
+      if (!project) return null;
+      const rows = await db
+        .select({
+          id: sessions.id,
+          title: sessions.title,
+          ask: sql<AskState | null>`(select ${asks.state} from ${asks} where ${asks.toSessionId} = ${sessions.id} order by ${asks.createdAt} desc limit 1)`,
+          task: sql<string | null>`(select ${tasks.state}::text from ${tasks} where ${tasks.sessionId} = ${sessions.id} order by ${tasks.createdAt} desc limit 1)`,
+        })
+        .from(sessions)
+        .where(and(eq(sessions.ownerSub, ownerSub), eq(sessions.projectId, project.id), ne(sessions.kind, "project_chat"), isNull(sessions.archivedAt)))
+        .orderBy(desc(sessions.updatedAt))
+        .limit(LISTED);
+      const standing = ({ ask, task }: (typeof rows)[number]) => {
+        // The work itself knows better than what was last told of it: the person may have dealt with it since.
+        const state = task ?? ask;
+        if (state === "needs_you") return "waiting for the person";
+        if (state === "failed") return "couldn't finish";
+        if (state === "working" || state === "queued" || state === "running" || state === "paused") return "at work";
+        return "nothing going on";
+      };
+      const repos = [...new Map([...(chat.repo ? [chat.repo] : []), ...project.repos].map((it) => [it.remote, it])).values()];
+      const parts = [
+        repos.length ? `Repos:\n${repos.map((it) => `- ${it.remote}${it.remote === (chat.repo?.remote ?? project.defaultRepo) ? " (the one to use unless they say otherwise)" : ""}`).join("\n")}` : "",
+        rows.length ? `Threads:\n${rows.map((it) => `- ${titleOf(it.title)} (id ${it.id}): ${standing(it)}`).join("\n")}` : "",
+      ].filter(Boolean);
+      return parts.length ? parts.join("\n\n") : null;
+    },
+
+    /** A thread's turn is over. Returns the chats to tell. The person's own Stop is no news to them. */
+    async over(ownerSub: string, threadId: string, { state, words }: Over): Promise<string[]> {
+      const rows = await db
+        .update(asks)
+        .set({ state, words: words?.slice(0, WORDS_CHARS) ?? null, updatedAt: sql`now()`, toldAt: state === "stopped" ? sql`now()` : null })
+        .where(and(eq(asks.ownerSub, ownerSub), eq(asks.toSessionId, threadId), inArray(asks.state, ["working", "needs_you"])))
+        .returning({ chat: asks.fromSessionId });
+      return state === "stopped" ? [] : [...new Set(rows.map((it) => it.chat))];
+    },
+
+    /** What a chat hasn't been told yet, oldest first, a thread once however much was asked of it. */
+    async untold(chatId: string): Promise<{ reports: Report[]; askIds: string[] }> {
+      const rows = await db
+        .select({ askId: asks.id, threadId: asks.toSessionId, title: sessions.title, state: asks.state, words: asks.words })
+        .from(asks)
+        .innerJoin(sessions, eq(sessions.id, asks.toSessionId))
+        .where(and(eq(asks.fromSessionId, chatId), isNull(asks.toldAt), ne(asks.state, "working")))
+        .orderBy(asc(asks.updatedAt), asc(asks.createdAt));
+      const reports = new Map(rows.map((it) => [it.threadId, { ...it, state: it.state as Report["state"], title: titleOf(it.title).slice(0, 200) }]));
+      return { reports: [...reports.values()], askIds: rows.map((it) => it.askId) };
+    },
+
+    /** Told, unless the thread has moved on since what was said. */
+    async told(reports: Report[], askIds: string[]): Promise<void> {
+      for (const { threadId, state, words } of reports) {
+        await db.update(asks).set({ toldAt: sql`now()` }).where(and(inArray(asks.id, askIds), eq(asks.toSessionId, threadId), eq(asks.state, state), sql`${asks.words} is not distinct from ${words}`));
+      }
+    },
+
+    /** The alias a chat last used: what tells it of its threads. */
+    async lastAlias(chatId: string): Promise<string | null> {
+      const [row] = await db.select({ alias: messages.alias }).from(messages).where(and(eq(messages.sessionId, chatId), gt(messages.seq, 0), sql`${messages.alias} is not null`)).orderBy(desc(messages.seq)).limit(1);
+      return row?.alias ?? null;
+    },
+
+    /** At start-up: a plain answer that a restart cut off has failed. Work in a repo goes on by itself. Returns who to tell. */
+    async recover(): Promise<{ ownerSub: string; chatId: string }[]> {
+      await db
+        .update(asks)
+        .set({ state: "failed", words: "Warpcore restarted before it finished.", updatedAt: sql`now()` })
+        .where(and(eq(asks.state, "working"), sql`not exists (select 1 from ${tasks} where ${tasks.sessionId} = ${asks.toSessionId} and ${tasks.state} in ('queued', 'running', 'paused'))`));
+      return db.selectDistinct({ ownerSub: asks.ownerSub, chatId: asks.fromSessionId }).from(asks).where(and(isNull(asks.toldAt), ne(asks.state, "working")));
+    },
+  };
+}
+
+export type Threads = ReturnType<typeof createThreads>;
