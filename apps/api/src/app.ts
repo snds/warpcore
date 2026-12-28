@@ -62,6 +62,8 @@ import { createChatWork } from "./tasks/chat-work";
 import type { PullReader } from "./tasks/pulls";
 import type { RepoReader } from "./tasks/repo-reader";
 import { taskRoutes } from "./tasks/routes";
+import type { WorkspaceRepoSync } from "./workspace-repo/repo";
+import { workspaceRepoRoutes } from "./workspace-repo/routes";
 import type { TaskRunner } from "./tasks/runner";
 import type { TaskStore } from "./tasks/store";
 import type { WorkspaceContext } from "./workspace/context";
@@ -145,6 +147,8 @@ export function createApp(
   budgets: BudgetService | null = null,
   /** A project's chat works through threads. Null: it answers and works in its own chat. */
   threads: Threads | null = null,
+  /** The server's own copy of the person's workspace repo. */
+  workspaceRepo: WorkspaceRepoSync | null = null,
 ) {
   const app = new Hono<{ Variables: AccessVariables }>().basePath("/api");
 
@@ -246,6 +250,7 @@ export function createApp(
   if (sources) app.route("/sources", sourceRoutes(sources));
   app.route("/skill-sources", skillSourceRoutes(skillSources, isOwner));
   app.route("/integrations", integrationRoutes(integrations, isOwner));
+  app.route("/workspace-repo", workspaceRepoRoutes(workspaceRepo, isOwner));
   if (updates) app.route("/updates", updateRoutes(updates.service, updates.isOwner));
   if (monitor) app.route("/monitor", monitorRoutes(monitor.service, monitor.ledger, monitor.pauser ?? null, monitor.appUrl ?? "", { workLedger: monitor.workLedger ?? null, weekly: monitor.weekly ?? null }));
 

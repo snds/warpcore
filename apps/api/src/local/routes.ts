@@ -9,6 +9,8 @@ import type { Shell } from "./shell";
 import type { LocalModels } from "./models/models";
 import type { WorkspaceProjects } from "./workspace-projects";
 import type { YourServerLink } from "./your-server";
+import type { WorkspaceForServer } from "../workspace-repo/from-computer";
+import { workspaceRepoRoutes } from "../workspace-repo/routes";
 
 const NO_NEW_REPO: Record<NewRepoTrouble, [409 | 403 | 503, ApiError["error"]]> = {
   "signed-out": [403, { code: "forbidden", message: "Sign in to that GitHub account again, in Settings, Connectors." }],
@@ -17,13 +19,13 @@ const NO_NEW_REPO: Record<NewRepoTrouble, [409 | 403 | 503, ApiError["error"]]> 
   unknown: [503, { code: "provider_unreachable", message: "GitHub didn't answer, so check there before trying again." }],
 };
 
-export type ThisComputerParts = { models: LocalModels["thisComputer"]; tools: Tools; projects: WorkspaceProjects; server: YourServerLink; pastWork: PastWorkHere | null; shell: Shell };
+export type ThisComputerParts = { models: LocalModels["thisComputer"]; tools: Tools; projects: WorkspaceProjects; server: YourServerLink; pastWork: PastWorkHere | null; shell: Shell; workspaceRepo?: WorkspaceForServer };
 
 /**
  * What can answer chats from this computer, and the tools on it, for setup and Settings. Only the desktop app's own server has these, behind
  * its door, so whoever asks is the person at this computer.
  */
-export function thisComputerRoutes({ models, tools, projects, server, pastWork, shell }: ThisComputerParts, isOwner: (identity: Identity) => boolean) {
+export function thisComputerRoutes({ models, tools, projects, server, pastWork, shell, workspaceRepo }: ThisComputerParts, isOwner: (identity: Identity) => boolean) {
   const invalid = (message: string) => ({ error: { code: "invalid_request", message } }) satisfies ApiError;
   const gone = (message: string) => ({ error: { code: "not_found", message } }) satisfies ApiError;
   const past = new Hono<{ Variables: AccessVariables }>()
@@ -84,6 +86,7 @@ export function thisComputerRoutes({ models, tools, projects, server, pastWork, 
       return c.json<WorkspaceProjectsResponse>({ projects: await projects.add(c.get("identity").sub, body.data.folders) });
     })
     .route("/past-work", past)
+    .route("/workspace-repo", workspaceRepoRoutes(workspaceRepo ?? null, isOwner))
     .get("/open-at-login", async (c) => {
       const on = await shell.openAtLogin();
       return on === null ? c.json(gone("This app can't say."), 404) : c.json<OpenAtLogin>({ on });

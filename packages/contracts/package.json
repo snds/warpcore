@@ -25,7 +25,8 @@
     "./project-asks": "./src/project-asks.ts",
     "./starters": "./src/starters.ts",
     "./sync": "./src/sync.ts",
-    "./this-computer": "./src/this-computer.ts"
+    "./this-computer": "./src/this-computer.ts",
+    "./workspace-repo": "./src/workspace-repo.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

@@ -63,7 +63,8 @@ backup_once() {
   # A dump that can't be listed can't be restored.
   pg_restore --list "$work/warpcore.dump" >/dev/null
   if [ -d "$BRAIN_DIR" ]; then
-    tar -czf "$work/brain.tar.gz" -C "$BRAIN_DIR" .
+    # The workspace repo's history and spare copies are left out: GitHub has them.
+    tar -czf "$work/brain.tar.gz" -C "$BRAIN_DIR" --exclude=./workspace/.git --exclude=./workspace.next --exclude=./workspace.before .
     tar -tzf "$work/brain.tar.gz" >/dev/null
   fi
   (cd "$work" && sha256sum warpcore.dump docs.csv.gz $(test -f brain.tar.gz && echo brain.tar.gz) | sed 's/^\([0-9a-f]*\)  \(.*\)$/sha256.\2=\1/') >>"$work/manifest.txt"

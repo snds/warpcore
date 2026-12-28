@@ -238,6 +238,16 @@ export function createYourServer({ db, profiles, projects, chats, sealer, port, 
       clearTimeout(soon);
     },
     sync,
+    /** One question of the server, as the person. Null when there's none, it's out of reach, or it doesn't know that one. */
+    ask: async (path: string, body?: unknown, method?: string): Promise<unknown> => {
+      if (!kept || !token) return null;
+      try {
+        return await call(kept.url, token, path, body, method);
+      } catch (err) {
+        if (err instanceof SignedOut) expired = true;
+        return null;
+      }
+    },
     /** Something here changed: the server hears of it in a moment. */
     changed: () => {
       if (!kept) return;

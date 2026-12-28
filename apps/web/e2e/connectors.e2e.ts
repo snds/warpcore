@@ -6,7 +6,7 @@ const linear = (more: object = {}) => ({ id: "linear", name: "Linear", usedBy: "
 const NEW = { state: "needs_signin", expiresAt: null, daysLeft: null, source: null };
 const gitHub = (more: object = {}) => ({ state: "ready", accounts: [{ login: "ana", kind: null, repos: 4, folder: "~/Projects" }], unmatched: [], code: null, canSignIn: true, failed: false, ...more });
 
-type World = { here: boolean; linear: object; synapse: string | null; gitHub: object; serverGitHub: boolean; asked: string[]; signIn: object };
+type World = { here: boolean; linear: object; synapse: string | null; gitHub: object; serverGitHub: boolean; asked: string[]; signIn: object; repo?: object; onRepo?: (method: string, path: string) => object | undefined };
 async function open(page: Page, more: Partial<World> = {}) {
   const world: World = { here: true, linear: linear(), synapse: "this-computer", gitHub: gitHub(), serverGitHub: false, asked: [], signIn: { state: "none" }, ...more };
   await page.route("https://linear.app/**", (r) => r.fulfill({ contentType: "text/html", body: "<title>Linear</title>Allow Warpcore?" }));
@@ -36,12 +36,20 @@ async function open(page: Page, more: Partial<World> = {}) {
     }
     if (path === "/this-computer/tools/github/sign-in") world.gitHub = gitHub({ state: "waiting", accounts: [], code: "AB12-CD34" });
     if (path.startsWith("/this-computer/tools")) return json({ github: world.gitHub, synapse: "on" });
+    const repoPath = /^(?:\/this-computer)?\/workspace-repo(\/sync)?$/.exec(path);
+    if (repoPath && world.repo) {
+      world.repo = world.onRepo?.(method, repoPath[1] ?? "") ?? world.repo;
+      return json(world.repo);
+    }
     return json({ error: { code: "not_found", message: "No such route." } }, 404);
   });
   await page.goto("/settings/connectors");
   await expect(row(page, "synapse")).toBeVisible();
   return world;
 }
+const repo = (more: object = {}) => ({ state: "off", busy: false, repo: null, offer: null, publicKey: null, key: null, syncedAt: null, trouble: null, ...more });
+const KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExample warpcore";
+const copied = (more: object = {}) => repo({ state: "on", repo: "ana/notes", publicKey: KEY, syncedAt: "2026-12-01T12:00:00Z", ...more });
 const row = (page: Page, id: string) => page.locator(`[data-connector="${id}"]`);
 const group = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
 
@@ -103,6 +111,63 @@ test.describe("desktop", () => {
     const dialog = page.getByRole("dialog", { name: "Connect Linear" });
     await expect(dialog.getByRole("link", { name: "Make an app in Linear" })).toHaveAttribute("href", /^https:\/\/linear\.app\/settings\/api\/applications\/new\?/);
     await clean(page);
+  });
+
+  test("the desktop app copies the workspace repo to the server in one press, and stops when asked", async ({ page }) => {
+    const world = await open(page, { repo: repo({ offer: "ana/notes" }) });
+    await expect(group(page, "Not installed").locator('[data-connector="workspace-repo"]')).toContainText("ana/notes · copied to your server");
+    world.onRepo = (method) => (method === "POST" ? repo({ state: "waiting", busy: true, repo: "ana/notes", publicKey: KEY, key: KEY }) : undefined);
+    await page.getByRole("button", { name: "Connect Workspace repo" }).click();
+    await expect(row(page, "workspace-repo")).toContainText("Copying ana/notes");
+    await clean(page);
+    world.repo = copied();
+    await expect(row(page, "workspace-repo")).toContainText("ana/notes · updated Dec 1");
+    await expect(row(page, "workspace-repo").getByRole("button", { name: "Connect Workspace repo" })).toHaveCount(0);
+
+    world.onRepo = (method) => (method === "DELETE" ? repo({ offer: "ana/notes" }) : undefined);
+    await row(page, "workspace-repo").hover();
+    await row(page, "workspace-repo").getByRole("button", { name: /More/ }).click();
+    await page.getByRole("menuitem", { name: "Disconnect" }).click();
+    await page.getByRole("alertdialog", { name: "Disconnect your workspace repo?" }).or(page.getByRole("dialog", { name: "Disconnect your workspace repo?" })).getByRole("button", { name: "Disconnect" }).click();
+    await expect(group(page, "Not installed").locator('[data-connector="workspace-repo"]')).toBeVisible();
+    expect(world.asked).toEqual(["POST /this-computer/workspace-repo", "DELETE /this-computer/workspace-repo"]);
+  });
+
+  test("on a server's own page the person adds the key on GitHub, and it closes once GitHub has it", async ({ page }) => {
+    const waiting = repo({ state: "waiting", repo: "ana/notes", publicKey: KEY, key: KEY, trouble: "no-access" });
+    const world = await open(page, { here: false, repo: repo(), onRepo: (method, path) => (method === "POST" && !path ? waiting : undefined) });
+    await page.getByRole("button", { name: "Connect Workspace repo" }).click();
+    const pick = page.getByRole("dialog", { name: "Connect your workspace repo" });
+    await pick.getByLabel("Repo on GitHub").fill("notes");
+    await pick.getByRole("button", { name: "Continue" }).click();
+    await expect(pick).toContainText("Use owner/name, like ana/notes.");
+    await clean(page);
+    await pick.getByLabel("Repo on GitHub").fill("https://github.com/ana/notes");
+    await pick.getByRole("button", { name: "Continue" }).click();
+    const add = page.getByRole("dialog", { name: "Add this key on GitHub" });
+    await expect(add).toContainText(KEY);
+    await expect(add.getByRole("link", { name: "Open GitHub" }).or(add.getByRole("button", { name: "Open GitHub" }))).toHaveAttribute("href", "https://github.com/ana/notes/settings/keys/new");
+    await clean(page);
+    await add.getByRole("button", { name: "Close", exact: true }).first().click();
+    await expect(row(page, "workspace-repo")).toContainText("ana/notes · GitHub needs the key");
+    await page.getByRole("button", { name: "Add key Workspace repo" }).click();
+    world.repo = copied();
+    await expect(add).toBeHidden({ timeout: 10_000 });
+    await expect(group(page, "Installed").locator('[data-connector="workspace-repo"]')).toBeVisible();
+  });
+
+  test("a workspace repo that needs something says what, with one way to fix it", async ({ page }) => {
+    const world = await open(page, { repo: repo({ offer: "ana/notes" }), onRepo: (method) => (method === "POST" ? repo({ offer: "ana/notes", trouble: "not-saved" }) : undefined) });
+    await page.getByRole("button", { name: "Connect Workspace repo" }).click();
+    await expect(row(page, "workspace-repo")).toContainText("This computer's integrations aren't on GitHub yet");
+    await expect(page.getByRole("button", { name: "Try again Workspace repo" })).toBeVisible();
+    for (const [trouble, words, button] of [["no-access", "GitHub no longer has the key", "Reconnect"], ["unreachable", "can't reach GitHub", null], ["failed", "couldn't update", "Try again"]] as const) {
+      world.onRepo = undefined;
+      world.repo = copied({ trouble, ...(trouble === "no-access" ? { key: KEY } : {}) });
+      await page.reload();
+      await expect(row(page, "workspace-repo")).toContainText(words);
+      await expect(page.getByRole("button", { name: /Workspace repo$/ }).filter({ hasText: /Reconnect|Try again/ })).toHaveCount(button ? 1 : 0);
+    }
   });
 
   test("a sign-in that's ending asks for one thing, and GitHub's sign-in shows its code until it's done", async ({ page }) => {

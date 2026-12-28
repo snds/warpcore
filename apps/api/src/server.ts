@@ -66,6 +66,8 @@ import { createPauser } from "./monitor/pause";
 import { createMonitor } from "./monitor/service";
 import { createWeekly } from "./monitor/weekly";
 import { ownersFrom } from "./updates/routes";
+import { createWorkspaceForServer } from "./workspace-repo/from-computer";
+import { createWorkspaceRepo, dbRepoMemory } from "./workspace-repo/repo";
 import { createHelperClient } from "./updates/helper";
 import { backupsIn, createUpdates, dbMemory } from "./updates/service";
 import { createServiceAppClient, createServiceAppUpdates, internalUpdateRoutes } from "./updates/service-app";
@@ -307,6 +309,12 @@ const connectedApps = createConnectedApps({
 });
 /** Linear's comes back to the same place as the other apps'. */
 const finishSignIn = async (back: URLSearchParams, sub: string) => (await linearPort.signIn?.finish(back, sub)) || (await connectedApps.finish(back, sub));
+// Skill sources: Synapse's service when it's here, else sy-sources on Warpcore's own workspace (D15).
+const ownWorkspace = config.brainDir ? join(config.brainDir, "workspace") : null;
+const sourcesEngine = findEngine({ syServiceSocket: config.syServiceSocket, sySources: config.sySources, workspace: ownWorkspace, dataDir: config.brainDir && process.platform === "linux" ? join(config.brainDir, ".sy-sources") : null });
+// A server's own workspace can be a copy of the person's repo. A computer has the repo itself, which its own tools keep.
+const workspaceRepo = !local && ownWorkspace && config.sourcesKey && sourcesEngine?.kind === "standalone" ? createWorkspaceRepo({ dir: ownWorkspace, memory: dbRepoMemory(db), sealer: createSealer(config.sourcesKey) }) : null;
+await workspaceRepo?.start().catch((error: unknown) => console.error(`workspace repo: ${error instanceof Error ? error.message : "unknown"}`));
 const app = createApp(
   auth,
   sessionStore,
@@ -331,9 +339,8 @@ const app = createApp(
   importer,
   profiles,
   glance,
-  // Skill sources: Synapse's service when it's here, else sy-sources on Warpcore's own workspace (D15).
-  findEngine({ syServiceSocket: config.syServiceSocket, sySources: config.sySources, workspace: config.brainDir ? join(config.brainDir, "workspace") : null, dataDir: config.brainDir && process.platform === "linux" ? join(config.brainDir, ".sy-sources") : null }),
-  localModels && tools && yourServer ? { models: localModels.thisComputer, tools, projects: createWorkspaceProjects({ store: projectStore, contexts: contextFolders, workspaceDir: config.workspaceDir, repos: tools.repos }), server: yourServer, pastWork, shell: createShell({ input: process.stdin, output: process.stdout }) } : null,
+  sourcesEngine && (workspaceRepo?.around(sourcesEngine) ?? sourcesEngine),
+  localModels && tools && yourServer ? { models: localModels.thisComputer, tools, projects: createWorkspaceProjects({ store: projectStore, contexts: contextFolders, workspaceDir: config.workspaceDir, repos: tools.repos }), server: yourServer, pastWork, shell: createShell({ input: process.stdin, output: process.stdout }), workspaceRepo: createWorkspaceForServer({ dir: config.workspaceDir, tools, server: yourServer }) } : null,
   push,
   tray,
   chatCopies,
@@ -345,6 +352,7 @@ const app = createApp(
     const project = await projectStore.get(ownerSub, projectId);
     return project && createContinue(db).projectChat(ownerSub, project);
   }),
+  workspaceRepo,
 );
 // After createApp, which fills in what runs check-ins.
 const stopAutomations = createScheduler({ store: automationStore, runtime: automationRuntime }).start();
@@ -378,6 +386,7 @@ const stop = () => {
   door?.stop();
   localModels?.stop();
   yourServer?.stop();
+  workspaceRepo?.stop();
   tools?.stop();
   pastWork?.stop();
   internal?.close();
