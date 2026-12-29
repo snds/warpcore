@@ -159,7 +159,7 @@ Phase is where the threat first appears. "All" means every phase that adds a rou
   designed; Warpcore's own `GITHUB_TOKEN` for accepting task changes stays in the API until that moves.
 - **A server's GitHub accounts** (`connectors/github-server.ts`) sign in with a code, so no client secret exists. Each
   sign-in reaches only the repos the person picked for Warpcore on GitHub, is sealed with `SOURCES_KEY`, belongs to one
-  owner, and never enters a VM or an answer from the API. It's off until Warpcore is registered at GitHub.
+  owner, and never enters a VM or an answer from the API.
 - **Phone passkeys and desktop signing** need real-device checks; tests use seams until then.
 - **One person, many hats.** Owner checks assume `WARPCORE_OWNERS` is right; a wrong entry gives full
   control. Nothing here guards against a mistaken owner list.

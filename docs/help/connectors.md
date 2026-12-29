@@ -40,7 +40,7 @@ With several GitHub accounts, a chat's repo button shows whose account it works 
 pick another for that chat, or leave it to the agent. If the account can't change the repo, **Share it with** invites
 that account to the repo and accepts for it. Nothing is shared until you press it.
 
-On a server that offers **Sign in** beside GitHub, press it, press **Open GitHub**, and type the code. Then press **Pick
+On a server, press **Sign in** beside GitHub, press **Open GitHub**, and type the code. Then press **Pick
 repos on GitHub** on the account's page. Warpcore reaches only those repos. If an account can't change a repo,
 **Give it access on GitHub** opens the right page there.
 

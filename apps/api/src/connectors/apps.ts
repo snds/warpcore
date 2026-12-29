@@ -18,7 +18,7 @@ const SIGN_IN_MS = 15 * 60_000;
 const MAX_WAITING = 50;
 const MAX_APPS = 30;
 
-export type AppRefusal = "not_found" | "no_answer" | "too_many" | "unavailable" | "no_browser" | "not_shared";
+export type AppRefusal = "not_found" | "no_answer" | "too_many" | "unavailable" | "no_browser" | "not_shared" | "no_code";
 export class AppError extends Error {
   constructor(readonly code: AppRefusal) {
     super(code);

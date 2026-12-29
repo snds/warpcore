@@ -11,6 +11,7 @@ const SAID: Record<AppRefusal, { status: 404 | 409 | 422; message: string }> = {
   no_answer: { status: 422, message: "No app Warpcore can use answers there." },
   too_many: { status: 409, message: "That's as many as fit. Remove one first." },
   no_browser: { status: 409, message: "Nothing here can sign in to GitHub. Install GitHub's gh program first." },
+  no_code: { status: 409, message: "GitHub didn't give a code to sign in with. Try again in a moment." },
   not_shared: { status: 409, message: "GitHub didn't share it. Share it on GitHub instead." },
   unavailable: { status: 409, message: "This server can't keep a sign-in. Set SOURCES_KEY first." },
 };

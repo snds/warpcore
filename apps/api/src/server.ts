@@ -195,8 +195,8 @@ const taskParts =
     : serverTasks;
 // Accept applies approved changes through GitHub: with a token only the server holds, never the VM, or with the
 // sign-in this computer has for the repo. From one computer it always opens a pull request, since no one said which owners are personal.
-// A server's own accounts, once Warpcore is registered at GitHub. Its one token stays for whoever has none here.
-const serverGitHub = !local && config.sourcesKey && WARPCORE_AT_GITHUB ? createServerGitHub({ db, sealer: createSealer(config.sourcesKey), app: WARPCORE_AT_GITHUB }) : null;
+// A server's own accounts. Its one token stays for whoever has none here.
+const serverGitHub = !local && config.sourcesKey ? createServerGitHub({ db, sealer: createSealer(config.sourcesKey), app: WARPCORE_AT_GITHUB }) : null;
 const gitHubSignIn = tools ? tools.signInFor : async (repo: string) => config.github?.token ?? (await serverGitHub?.reads(repo)) ?? null;
 const gitHub = tools || serverGitHub ? createGitHub({ token: heldBriefly(gitHubSignIn) }) : config.github ? createGitHub({ token: config.github.token }) : null;
 const gitHubAccounts = local?.folder && tools ? createGitHubAccounts({ file: join(local.folder, "github-accounts.json"), tools }) : null;
