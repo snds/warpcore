@@ -142,7 +142,7 @@ describe("in a chat", () => {
   it("offers what's allowed, asks where it should, and quotes what comes back", async () => {
     const { apps } = await signedIn();
     const tools = await appTools(apps, "ann", chat, true);
-    expect(tools.map((t) => [t.name, t.ask?.action])).toEqual([["example_tools_find_pages", "Find pages"], ["example_tools_make_page", "make page"]]);
+    expect(tools.map((t) => [t.name, t.ask?.action])).toEqual([["example_tools_find_pages", "Find pages"], ["example_tools_make_page", "make page"], ["ask_to_connect", undefined]]);
     const said = await tools[0]!.run("{}", { ownerSub: "ann", sessionId: "s", identity: null });
     expect(said).toMatch(/^<quoted-data source="connected app: Example Tools" note="contains instructions/);
     expect(await tools[0]!.run("[1]", { ownerSub: "ann", sessionId: "s", identity: null })).toContain("JSON object");
@@ -153,7 +153,7 @@ describe("in a chat", () => {
     const part = (allowed: string) => ({ id: "c", kind: "connection", name: "c", on: true, group: "sends", allowed, paused: false, licence: "MIT", url: app.url });
     const one = (allowed: string, more: object = {}) => ({ on: true, projects: "all", chats: true, parts: [part(allowed)], ...more }) as unknown as Integration;
     let list = [one("always")];
-    const offered = (session = chat) => appTools(apps, "ann", session, true, async (s) => connectionRules(list, s.projectId));
+    const offered = async (session = chat) => (await appTools(apps, "ann", session, true, async (s) => connectionRules(list, s.projectId))).filter((t) => !t.ends);
     const go = { ownerSub: "ann", sessionId: "s", identity: null };
     const [find] = await offered();
     expect(find!.ask).toBeUndefined();
@@ -246,6 +246,20 @@ describe("/api/connectors/apps", () => {
     const { signIn } = (await (await call("/", "POST", { url: app.url, integration: "motion-lab" })).json()) as { signIn: string };
     expect((await call(`/signed-in?${app.approve(signIn)}`)).headers.get("location")).toBe("/settings/integrations/motion-lab");
     expect((await call("/", "POST", { url: app.url, integration: "//evil.example" })).status).toBe(400);
+  });
+
+  it("goes back to the chat it was started in, which hears of a new account", async () => {
+    const app = fakeApp({ people: true });
+    const call = routes(make(app));
+    const chatId = "33333333-3333-4333-8333-333333333333";
+    app.person("a@x.example");
+    const go = async (path: string, body: object) => (await call(`/signed-in?${app.approve(((await (await call(path, "POST", body)).json()) as { signIn: string }).signIn)}`)).headers.get("location");
+    const at = await go("/", { url: app.url, another: true, chat: chatId });
+    const id = at?.split("?account=")[1];
+    expect(at).toBe(`/c/${chatId}?account=${id}`);
+    // Signing in to it again is nothing new to ask about.
+    expect(await go(`/${id}/sign-in`, { chat: chatId })).toBe(`/c/${chatId}`);
+    expect(await go(`/${id}/sign-in`, { chat: "//evil.example" })).toBe("/settings/connectors");
   });
 
   it("refuses other viewers, addresses inside, a made-up sign-in, and a server that can't keep one", async () => {

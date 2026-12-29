@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { Question, QuestionChoice, words } from "./question-shape";
+import { ConnectAsk, Question, QuestionChoice, words } from "./question-shape";
 
-export { Question, QuestionChoice } from "./question-shape";
+export { ConnectAsk, ConnectNeed, Question, QuestionChoice } from "./question-shape";
 
 /**
  * One question for the person, with choices to press (coordination canvas, "Answers"). The model asks it with a tool,
@@ -19,6 +19,19 @@ export const SIGNED_IN = "Signed in";
 export const NOT_NOW = "Not now";
 const signInQuestion = ({ integration, name, why }: SignInAsk): Question => ({ question: `Sign in to ${name}?`, choices: [{ label: SIGNED_IN }, { label: NOT_NOW }], signIn: { integration, why } });
 
+/** The app's own question, when work needs accounts that aren't there. Everything missing is asked for at once. */
+export const CONNECT_TOOL = "ask_to_connect";
+export const CONNECTED = "Connected";
+export const GO_ON = "Start with what it can reach";
+const COUNT = ["", "One", "Two", "Three", "Four"];
+export const connectVerb = ({ account, had }: Pick<ConnectAsk["needs"][number], "account" | "had">) => (account ? "Reconnect" : had.length ? "Add account" : "Connect");
+function connectQuestion(ask: ConnectAsk): Question {
+  const [first] = ask.needs;
+  const one = ask.needs.length === 1;
+  const question = !one ? `${COUNT[ask.needs.length]} connections are missing for this` : first!.account ? `Reconnect ${first!.name}?` : first!.had.length ? `Add another ${first!.name} account?` : `Connect ${first!.name}?`;
+  return { question, choices: [{ label: CONNECTED }, ...(one ? [] : [{ label: GO_ON }]), { label: NOT_NOW }], connect: ask };
+}
+
 const ELSE = /^(something else|other|none of (these|the above)|somewhere else)\.?$/i;
 
 /** A question as a model wrote it. Null when it has no two choices to press. */
@@ -33,20 +46,24 @@ export function readQuestion(raw: unknown): Question | null {
     .slice(0, 5);
   const read = Question.safeParse({ ...raw, choices: kept });
   if (!read.success) return null;
-  // A model can't ask for a sign-in by writing one here.
-  const { recommended, signIn: _, ...rest } = read.data;
+  // A model can't ask for a sign-in or a connection by writing one here.
+  const { recommended, signIn: _, connect: _c, ...rest } = read.data;
   return recommended && rest.choices.some((it) => it.label === recommended) ? { ...rest, recommended } : rest;
 }
 
 /** The question a message asks, by the calls kept on it. */
 export function questionIn(toolCalls: readonly { id: string; name: string; arguments: string }[] | null | undefined): (Question & { callId: string }) | null {
-  const call = toolCalls?.find((it) => it.name === ASK_PERSON_TOOL || it.name === SIGN_IN_TOOL);
+  const call = toolCalls?.find((it) => it.name === ASK_PERSON_TOOL || it.name === SIGN_IN_TOOL || it.name === CONNECT_TOOL);
   if (!call) return null;
   try {
     const args: unknown = JSON.parse(call.arguments);
     if (call.name === SIGN_IN_TOOL) {
       const ask = SignInAsk.safeParse(args).data;
       return ask ? { ...signInQuestion(ask), callId: call.id } : null;
+    }
+    if (call.name === CONNECT_TOOL) {
+      const ask = ConnectAsk.safeParse(args).data;
+      return ask ? { ...connectQuestion(ask), callId: call.id } : null;
     }
     const question = readQuestion(args);
     return question && { ...question, callId: call.id };

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { AdaptiveDialog, Avatar, AvatarFallback, Badge, Banner, Button, ConfirmDialog, ConfirmDialogConsequence, ConfirmDialogConsequences, Icon, ListRow, RadioGroup, RadioRow, SectionHeader, SegmentedToggle, SegmentedToggleItem, TextField } from "@unicron/ui";
-import { AccountKind, AccountUse, AddAppResponse, nameOfAccount, type AccountChoice, type ConnectedAppView } from "@warpcore/contracts/connected-apps";
+import { AdaptiveDialog, Avatar, AvatarFallback, Badge, Banner, Button, ConfirmDialog, ConfirmDialogConsequence, ConfirmDialogConsequences, Icon, ListRow, RadioGroup, RadioRow, SectionHeader, SegmentedToggle, SegmentedToggleItem, Skeleton, TextField } from "@unicron/ui";
+import { AccountKind, AccountUse, AddAppResponse, GITHUB_URL, nameOfAccount, ReachResponse, type AccountChoice, type ConnectedAppView } from "@warpcore/contracts/connected-apps";
 import { apiRequest } from "../../chat/api";
 import { initialsOf } from "../../shell/profile";
 import { onThisComputer, useProjectNames } from "../../shell/projects";
@@ -12,9 +12,9 @@ import { wordsFor } from "../models/words";
 import { changeAccount, choose, pickedIn, readApps, removeAccounts, usedIn, type App } from "./store";
 
 /** Whose account it is, as a picture: a person's initials, or an agent. */
-export const Face = ({ account, name, size }: { account: Pick<ConnectedAppView, "usedBy">; name: string; size?: "default" | "lg" }) => (
+export const Face = ({ account, name, size }: { account: Pick<ConnectedAppView, "usedBy">; name: string; size?: "default" | "sm" | "lg" }) => (
   <Avatar size={size}>
-    <AvatarFallback>{account.usedBy === "agents" ? <Icon name="bot" /> : initialsOf(name)}</AvatarFallback>
+    <AvatarFallback>{account.usedBy === "agents" ? <Icon name="bot" size={size === "sm" ? "sm" : undefined} /> : initialsOf(name)}</AvatarFallback>
   </Avatar>
 );
 export const WhoUses = ({ usedBy }: { usedBy: AccountUse }) => <Badge tone={usedBy === "agents" ? "live" : "neutral"}>{usedBy === "agents" ? "Agents" : "You"}</Badge>;
@@ -34,19 +34,19 @@ export const KindToggle = ({ value, onChange }: { value: AccountKind | null; onC
  * Signs in to one more account, and gives back the one that came, or to one of them again. In the desktop app the page
  * opens in the person's browser and this waits; on a server the page goes there and comes back with `?account=`.
  */
-export function useAccountSignIn(onAdded: (account: ConnectedAppView) => void, project?: string) {
+export function useAccountSignIn(onAdded: (account: ConnectedAppView) => void, { project, chat }: { project?: string; chat?: string } = {}) {
   const here = onThisComputer(useViewer());
-  const [wait, setWait] = useState<{ app: App; at: string; again: boolean; before: Map<string, string> } | null>(null);
+  const [wait, setWait] = useState<{ app: App; at: string; code?: string; again: boolean; before: Map<string, string> } | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const start = async (app: App, again?: ConnectedAppView) => {
     setBusy(true);
     setProblem(null);
     try {
-      const answer = again ? await apiRequest(AddAppResponse, `/connectors/apps/${again.id}/sign-in`, {}) : await apiRequest(AddAppResponse, "/connectors/apps", { url: app.url, another: true, project });
+      const answer = again ? await apiRequest(AddAppResponse, `/connectors/apps/${again.id}/sign-in`, { project, chat }) : await apiRequest(AddAppResponse, "/connectors/apps", { url: app.url, another: true, project: app.accounts.length ? project : undefined, chat });
       if ("signIn" in answer) {
-        if (here) setWait({ app, at: answer.signIn, again: again !== undefined, before: new Map(app.accounts.map((it) => [it.id, it.changedAt])) });
-        window.location.assign(answer.signIn);
+        if (here) setWait({ app, at: answer.signIn, code: answer.code, again: again !== undefined, before: new Map(app.accounts.map((it) => [it.id, it.changedAt])) });
+        if (!answer.opened) window.location.assign(answer.signIn);
       } else {
         await readApps();
         if (!again) onAdded(answer.app);
@@ -61,6 +61,7 @@ export function useAccountSignIn(onAdded: (account: ConnectedAppView) => void, p
   const waiting = wait && (
     <WaitForSignIn
       name={wait.app.name}
+      code={wait.code}
       done={async () => {
         const now = (await readApps()).find((it) => it.url === wait.app.url);
         came.current = now?.accounts.find((it) => it.state === "connected" && wait.before.get(it.id) !== it.changedAt);
@@ -91,10 +92,10 @@ export function useReturned() {
 
 type InProject = { id: string; name: string };
 /** What a sign-in came back with: a new account to say more about, or one that's here already. */
-export function CameBack({ app, id, project, onClose, onAgain }: { app: App; id: string; project?: InProject; onClose: () => void; onAgain: () => void }) {
+export function CameBack({ app, id, project, chat, onClose, onAgain }: { app: App; id: string; project?: InProject; /** Asked for in this chat, which uses it from then on. */ chat?: string; onClose: () => void; onAgain: () => void }) {
   const account = app.accounts.find((it) => it.id === id);
   if (!account) return null;
-  if (app.accounts.length > 1 && account.addedAt === account.changedAt) return <NewAccount app={app} account={account} project={project} onClose={onClose} />;
+  if (account.addedAt === account.changedAt) return app.accounts.length > 1 ? <NewAccount app={app} account={account} project={project} chat={chat} onClose={onClose} /> : null;
   return account.state === "connected" ? (
     <SameAccount
       app={app}
@@ -109,7 +110,7 @@ export function CameBack({ app, id, project, onClose, onAgain }: { app: App; id:
 }
 
 /** Who uses it, before anything does; from a project, whether it's for that one alone. Leaving signs out of it again. */
-function NewAccount({ app, account, project, onClose }: { app: App; account: ConnectedAppView; project?: InProject; onClose: () => void }) {
+function NewAccount({ app, account, project, chat, onClose }: { app: App; account: ConnectedAppView; project?: InProject; chat?: string; onClose: () => void }) {
   const [everywhere, setEverywhere] = useState(false);
   const [usedBy, setUsedBy] = useState<AccountUse>("agents");
   const [kind, setKind] = useState<AccountKind>("personal");
@@ -136,7 +137,8 @@ function NewAccount({ app, account, project, onClose }: { app: App; account: Con
     const named = account.account ? {} : { account: name.trim() };
     void run(async () => {
       await changeAccount(account.id, project ? { usedBy: "agents", onlyProject: everywhere ? null : project.id, ...named } : { usedBy, kind, ...named });
-      if (project) await choose(app.url, { in: "project", id: project.id }, account.id);
+      if (chat) await choose(app.url, { in: "chat", id: chat }, account.id);
+      else if (project) await choose(app.url, { in: "project", id: project.id }, account.id);
     });
   };
   return (
@@ -213,6 +215,31 @@ function SameAccount({ app, account, onClose, onAgain }: { app: App; account: Co
 }
 
 const namesOf = (app: App) => Object.fromEntries(app.accounts.map((it) => [it.id, nameOfAccount(it, app.accounts)]));
+
+const SHOWN = 5;
+/** The repos a GitHub account can open, and which it may change. */
+export function Reach({ account }: { account: ConnectedAppView }) {
+  const [reach, setReach] = useState<ReachResponse | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [all, setAll] = useState(false);
+  useEffect(() => {
+    let live = true;
+    apiRequest(ReachResponse, `/connectors/apps/${account.id}/repos`).then((it) => live && setReach(it), (err: unknown) => live && setProblem(wordsFor(err)));
+    return () => void (live = false);
+  }, [account.id]);
+  if (problem) return <Banner tone="warning" size="compact" title="Its repos couldn't be read" body={problem} />;
+  if (!reach) return <Skeleton variant="row" />;
+  const rest = reach.repos.length - SHOWN;
+  return (
+    <RowGroup label="Can reach" title="Can reach">
+      {reach.repos.length === 0 && <ListRow role="listitem" size="compact" metaStyle="plain" leading={<Icon name="git--repo" tone="muted" />} title="No repos" />}
+      {(all ? reach.repos : reach.repos.slice(0, SHOWN)).map((it) => (
+        <ListRow key={it.repo} role="listitem" size="compact" metaStyle="plain" leading={<Icon name="git--repo" tone="muted" />} title={it.repo} action={<span className="type-meta text-text-secondary">{it.change ? "Can change" : "Can read"}</span>} />
+      ))}
+      {!all && rest > 0 && <ListRow role="listitem" size="compact" metaStyle="plain" leading={<Icon name="chevron--down" tone="muted" />} title={`Show ${rest}${reach.more ? " or more" : ""} more`} onClick={() => setAll(true)} />}
+    </RowGroup>
+  );
+}
 
 /** Which account each project uses. A pick applies as it's made. */
 export function ProjectPicks({ app, choices, onClose }: { app: App; choices: readonly AccountChoice[]; onClose: () => void }) {
@@ -306,8 +333,14 @@ export function RemoveAccount({ app, account, choices, onClose, onRemoved }: { a
           </RowGroup>
         )}
         <ConfirmDialogConsequences>
-          <ConfirmDialogConsequence icon="logout">Warpcore signs out and forgets the account.</ConfirmDialogConsequence>
-          <ConfirmDialogConsequence icon="checkmark">{`What's in ${app.name} stays.`}</ConfirmDialogConsequence>
+          {app.url === GITHUB_URL ? (
+            <ConfirmDialogConsequence icon="checkmark">Git on this computer stays signed in.</ConfirmDialogConsequence>
+          ) : (
+            <>
+              <ConfirmDialogConsequence icon="logout">Warpcore signs out and forgets the account.</ConfirmDialogConsequence>
+              <ConfirmDialogConsequence icon="checkmark">{`What's in ${app.name} stays.`}</ConfirmDialogConsequence>
+            </>
+          )}
         </ConfirmDialogConsequences>
       </div>
     </ConfirmDialog>

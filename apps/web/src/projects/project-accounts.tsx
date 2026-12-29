@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Banner, Button, DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger, Icon, IconButton, StatusLabel } from "@unicron/ui";
 import type { Project } from "@warpcore/contracts";
-import { nameOfAccount, type AccountChoice, type ConnectedAppView } from "@warpcore/contracts/connected-apps";
+import { GITHUB_URL, nameOfAccount, type AccountChoice, type ConnectedAppView } from "@warpcore/contracts/connected-apps";
 import { settingsPath } from "../chat/route";
 import { CameBack, useAccountSignIn, useReturned, WhoUses } from "../settings/connectors/parts";
 import { appPath, choose, pickedIn, useApps, usedIn, type App } from "../settings/connectors/store";
@@ -18,7 +18,7 @@ export function ProjectAccounts({ project }: { project: Pick<Project, "id" | "na
   const state = useApps();
   const [came, setCame] = useReturned();
   const [tried, setTried] = useState<string | null>(null);
-  const signIn = useAccountSignIn((account) => setCame(account.id), project.id);
+  const signIn = useAccountSignIn((account) => setCame(account.id), { project: project.id });
   // Work projects never use these. Someone who isn't an owner, or a server that can't keep a sign-in, has none.
   if (project.partition === "work" || !state || "failed" in state || !state.available) return null;
   const { apps, choices } = state;
@@ -100,7 +100,7 @@ function Used({ app, choices, project, onSignIn }: { app: App; choices: readonly
   const offered = app.accounts.filter((it) => it.onlyProject === null || it.onlyProject === project.id);
   const out = using?.state === "needs_signin";
   const several = app.accounts.length > 1;
-  const name = using ? (several || using.account ? nameOfAccount(using, app.accounts) : "Connected") : "Pick one";
+  const name = using ? (several || using.account ? nameOfAccount(using, app.accounts) : "Connected") : app.url === GITHUB_URL ? "Each repo's own" : "Pick one";
   const stop = () => {
     const before = pickedIn(choices, app.url, project.id);
     void pick("none").then(() => undoToast({ what: `${app.name} isn't used in ${project.name} now`, undo: () => void pick(before) }));

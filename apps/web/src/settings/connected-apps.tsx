@@ -179,7 +179,7 @@ export function AddApp({ found, onClose, onAdded, onSignIn }: { found: FoundApp;
 const WAIT_MS = 2_000;
 
 /** The desktop app's sign-ins happen in the person's browser: this waits here for them, and closes itself. */
-export function WaitForSignIn({ name, done, onClose, onDone, onAgain }: { name: string; done: () => Promise<boolean>; onClose: () => void; onDone: () => void; onAgain: () => void }) {
+export function WaitForSignIn({ name, code, done, onClose, onDone, onAgain }: { name: string; /** To type on the page. */ code?: string; done: () => Promise<boolean>; onClose: () => void; onDone: () => void; onAgain: () => void }) {
   const latest = useRef({ done, onDone });
   latest.current = { done, onDone };
   useEffect(() => {
@@ -204,7 +204,7 @@ export function WaitForSignIn({ name, done, onClose, onDone, onAgain }: { name: 
       open
       size="question"
       title={`Sign in to ${name}`}
-      description="Finish in your browser. This closes when you're done."
+      description={code ? `Type ${code} on the page in your browser.` : "Finish in your browser. This closes when you're done."}
       onOpenChange={(open) => !open && onClose()}
       footer={
         <>

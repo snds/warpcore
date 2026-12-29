@@ -4,7 +4,8 @@ import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Session } from "@warpcore/contracts";
-import { ChooseAccountRequest } from "@warpcore/contracts/connected-apps";
+import { appKey, ChooseAccountRequest } from "@warpcore/contracts/connected-apps";
+import { CONNECT_TOOL, questionIn } from "@warpcore/contracts/question";
 import type { Db } from "../db/client";
 import { accountChoices, connectedApps } from "../db/schema";
 import { createSealer } from "../sources/seal";
@@ -125,7 +126,8 @@ describe("which account a chat uses", () => {
     await apps.choose("ann", { place: { in: "chat", id: CHAT! }, app: app.url, account: a.id });
     await apps.choose("ann", { place: { in: "project", id: P1! }, app: app.url, account: null });
     expect(await using(apps, P1)).toMatchObject({ off: true, account: null });
-    expect((await appTools(apps, "ann", chat(P1), true)).map((t) => t.name)).toEqual([]);
+    // Its abilities are gone. All a chat can do is ask to use it here.
+    expect((await appTools(apps, "ann", chat(P1), true)).map((t) => t.name)).toEqual([CONNECT_TOOL]);
     expect(await using(apps, P2)).toMatchObject({ off: false });
   });
 
@@ -210,7 +212,34 @@ describe("the agent picks", () => {
     const mine = await signIn("me@x.example");
     await apps.change("ann", mine.id, { usedBy: "you" });
     expect(await using(apps)).toMatchObject({ account: null, free: [], ask: [{ id: mine.id }] });
-    expect((await tools(apps)).all.map((t) => t.name)).toEqual([SEE_ACCOUNTS_TOOL, USE_ACCOUNT_TOOL]);
+    expect((await tools(apps)).all.map((t) => t.name)).toEqual([SEE_ACCOUNTS_TOOL, USE_ACCOUNT_TOOL, CONNECT_TOOL]);
+  });
+
+  it("asks for everything missing at once, by what's on the person's own list", async () => {
+    const { app, apps, signIn } = setup();
+    const a = await signIn("a@x.example");
+    const ask = (await tools(apps)).all.find((t) => t.name === CONNECT_TOOL)!;
+    const key = appKey(app.url);
+    const args = JSON.stringify({ needs: [{ app: key, account: a.id, why: "It's signed out" }, { app: "notion", why: "The plan is there" }, { app: "evil", why: "x" }, { app: "notion", why: "Again" }, { app: "sentry" }] });
+    expect(ask.keepCall!(args)).toBe(true);
+    const question = questionIn([{ id: "1", name: CONNECT_TOOL, arguments: ask.keepAs!(args) }])!;
+    expect(question.question).toBe("Two connections are missing for this");
+    expect(question.connect!.needs).toMatchObject([{ app: app.url, account: { id: a.id, name: "a@x.example" } }, { name: "Notion", had: [] }]);
+    expect(ask.keepCall!(JSON.stringify({ needs: [{ app: "evil", why: "x" }] }))).toBe(false);
+    expect(await ask.run("{", go)).toContain('"shown":false');
+    // One the person turned off isn't asked for.
+    await apps.change("ann", a.id, { enabled: false });
+    expect((await tools(apps)).all.find((t) => t.name === CONNECT_TOOL)!.keepCall!(JSON.stringify({ needs: [{ app: key, why: "x" }] }))).toBe(false);
+    // With nobody there, there's nobody to ask.
+    expect((await tools(apps, false)).all.some((t) => t.name === CONNECT_TOOL)).toBe(false);
+  });
+
+  it("asks only to use an app here when the project leaves it out", async () => {
+    const { app, apps, signIn } = setup();
+    await signIn("a@x.example");
+    await apps.choose("ann", { place: { in: "project", id: P1! }, app: app.url, account: null });
+    const ask = (await tools(apps, true, P1)).all.find((t) => t.name === CONNECT_TOOL)!;
+    expect(JSON.parse(ask.keepAs!(JSON.stringify({ needs: [{ app: appKey(app.url), why: "The plan is there" }] })))).toMatchObject({ project: P1, needs: [{ had: [] }] });
   });
 
   it("can't turn to an account kept for another project", async () => {
@@ -218,6 +247,29 @@ describe("the agent picks", () => {
     const [, , other] = [await signIn("a@x.example"), await signIn("b@x.example"), await signIn("c@x.example", { another: true, project: P1! })];
     expect(await (await tools(apps, true, P2)).use!.run(JSON.stringify({ account: other.id }), go)).toContain("no such account");
   });
+});
+
+it("lists this computer's GitHub accounts with the rest, and never signs out of them", async () => {
+  const id = "77777777-7777-4777-8777-777777777777";
+  const hub = { id, name: "GitHub", url: "https://github.com", account: "ann", usedBy: "agents", kind: null, onlyProject: null, listed: true, enabled: true, state: "connected", rules: { read: "ask", change: "ask", delete: "never" }, abilities: [], addedAt: new Date(0).toISOString(), changedAt: new Date(0).toISOString() };
+  const said: unknown[] = [];
+  const gitHub = {
+    list: async () => [hub], choices: async () => [], has: async (it: string) => it === id,
+    choose: async (...it: unknown[]) => (said.push(it), true), change: async (it: string) => (it === id ? hub : null), remove: async (it: string) => it === id,
+    signIn: async () => ({ signIn: "https://github.com/login/device", code: "AB12-34CD", opened: true }), reach: async () => null,
+  } as unknown as Parameters<typeof createConnectedApps>[0]["gitHub"];
+  const app = fakeApp({ people: true });
+  const apps = createConnectedApps({ db, sealer: createSealer(Buffer.alloc(32, 7).toString("base64")), redirectUrl: "https://warpcore.example.com/back", fetchFn: outsideFetch(app.fetchFn), gitHub: gitHub! });
+  expect((await apps.here("ann", chat())).map((it) => [it.app, it.account?.account])).toEqual([["GitHub", "ann"]]);
+  expect(await apps.add("ann", hub.url)).toMatchObject({ code: "AB12-34CD" });
+  expect(await apps.signInAgain("ann", id)).toMatchObject({ opened: true });
+  await apps.choose("ann", { place: { in: "default" }, app: hub.url, account: id });
+  expect(said).toEqual([[{ in: "default" }, id]]);
+  // It gives chats nothing to do. They can only ask for it.
+  expect((await appTools(apps, "ann", chat(), true)).map((t) => t.name)).toEqual([CONNECT_TOOL]);
+  await expect(apps.reach(id)).rejects.toMatchObject({ code: "no_answer" });
+  await expect(apps.change("ann", CHAT!, {})).rejects.toMatchObject({ code: "not_found" });
+  await apps.remove("ann", id);
 });
 
 it("knows whose account it is only from an ability made for that, and one clear answer", () => {
