@@ -134,6 +134,7 @@ export function createThreads(db: Db, store: SessionStore, chatOf: (ownerSub: st
 
   const startThread: ChatTool = {
     name: "start_thread",
+    does: { action: "Start a thread" },
     description: "Start a thread in this project: an agent takes on one job by itself, and this chat is told when it stops. Use it for work that takes longer than an answer, or that changes files. Never use it for a reminder, a to-do, or anything the person does themselves.",
     parameters: {
       type: "object",
@@ -178,6 +179,7 @@ export function createThreads(db: Db, store: SessionStore, chatOf: (ownerSub: st
 
   const sendToThread: ChatTool = {
     name: "send_to_thread",
+    does: { action: "Send a message to a thread" },
     description: "Say something more to a thread of this project that already has the job: a change, an answer the person gave, or the next step.",
     parameters: {
       type: "object",

@@ -56,7 +56,7 @@ export type LiveReply = {
   ask: ReplyAsk | null;
 };
 
-export type ReplyAsk = { toolCallId: string; app: string; action: string; sends: string };
+export type ReplyAsk = { toolCallId: string; app: string; action: string; sends: string; limited: boolean };
 
 export type ReplyWait = Extract<ReplyEvent, { type: "phase" }>["phase"];
 
@@ -488,8 +488,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
               setSession((current) => (current?.id === reply.sessionId ? { ...current, integrations: event.items } : current));
               break;
             case "ask": {
-              const { toolCallId, app, action } = event;
-              setLive((current) => (current?.reply.id === reply.id ? { ...current, ask: { toolCallId, app, action, sends: calls.get(toolCallId) ?? "" } } : current));
+              const { toolCallId, app, action, limited = false } = event;
+              setLive((current) => (current?.reply.id === reply.id ? { ...current, ask: { toolCallId, app, action, limited, sends: calls.get(toolCallId) ?? "" } } : current));
               break;
             }
             case "ask_answered":

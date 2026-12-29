@@ -11,6 +11,7 @@ import { Account, accountOf, hosted, severalOf, signOutOf, useAccounts } from ".
 import { CheckRow, goingOn } from "./checks";
 import { Issues } from "./issues";
 import { Choice, INTEGRATIONS, notReady, OpenLink, Page, Tile } from "./shared";
+import { LockedRow } from "./locked";
 import { changeIntegration, checkNow, loadIntegrations, removeIntegration, restorePart, undoChange, updateIntegration, useIntegrations } from "./store";
 import { DecideUpdates } from "./updates";
 import { GROUP_RULE_WORDS, GROUPS, groupRule, hasUpdate, keptParts, licensed, PART_KINDS, partsOf, pausedParts, REVIEW_WORDS, RULE_WORDS, shortLocation, toDecide, whereWords } from "./words";
@@ -72,6 +73,7 @@ function PartRow({ i, part, onChange }: { i: Integration; part: IntegrationPart;
   const account = accountOf(part, useAccounts(false));
   const toast = useToast();
   const [busy, setBusy] = useState(false);
+  if (part.lock === "locked") return <LockedRow i={i} part={part} />;
   if (part.held) {
     const back = async () => {
       setBusy(true);
@@ -108,7 +110,7 @@ function PartRow({ i, part, onChange }: { i: Integration; part: IntegrationPart;
       size="compact" metaStyle="plain"
       leading={<Checkbox aria-label={`Use ${part.name}`} checked={part.on} onCheckedChange={(on) => onChange({ parts: { [part.id]: { on } } })} />}
       title={part.name}
-      meta={meta(PART_KINDS[part.kind].one, part.kept ? "your fork" : null)}
+      meta={meta(PART_KINDS[part.kind].one, part.lock === "unlocked" ? "unlocked by you" : part.kept ? "your fork" : null)}
       action={
         !part.on ? undefined : part.paused ? (
           <StatusLabel state="paused">Paused</StatusLabel>

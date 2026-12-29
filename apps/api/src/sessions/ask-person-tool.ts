@@ -16,6 +16,7 @@ const parse = (text: string): unknown => {
 export function askPersonTool(): ChatTool {
   return {
     name: ASK_PERSON_TOOL,
+    here: true,
     description: [
       "Ask the person one question they can answer by pressing a choice. Use it when you can't go on without a decision that's theirs to make, and you can name 2 to 5 good answers.",
       "Don't use it for what you can find out or decide yourself, or for a question with no clear choices: ask that in words.",

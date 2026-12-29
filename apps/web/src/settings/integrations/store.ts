@@ -97,6 +97,12 @@ export const updateIntegration = (i: Integration, choices: Record<string, PartCh
   save(() => apiRequest(IntegrationChanged, `${at(i.id)}/update`, { commit: i.update?.commit ?? undefined, choices, consent }));
 /** Brings a part back into use, from the copy that was kept. */
 export const restorePart = (id: string, part: string) => save(() => apiRequest(IntegrationChanged, `${at(id)}/hold`, { parts: { [part]: null } }));
+/** A locked part follows its own rule from then on, on every device. */
+export const unlockPart = (id: string, part: string) => save(() => apiRequest(IntegrationChanged, `${at(id)}/unlock`, { part }));
+/** Swaps a changed copy for the version that was added. */
+export const cleanCopy = (id: string, part: string) => save(() => apiRequest(IntegrationsResponse, `${at(id)}/clean`, { part }));
+/** Takes a part out for good, on every device. */
+export const removePart = (id: string, part: string) => save(() => apiRequest(IntegrationChanged, `${at(id)}/hold`, { parts: { [part]: "removed" } }));
 export const removeIntegration = (id: string) => save(() => apiRequest(IntegrationChanged, at(id), undefined, "DELETE"));
 export const undoChange = (proposal: string) => save(() => apiRequest(IntegrationChanged, `/integrations/undo/${encodeURIComponent(proposal)}`, {}));
 export const addIntegration = (ask: AddIntegrationRequest) => save(() => apiRequest(IntegrationChanged, "/integrations", ask));

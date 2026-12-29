@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, gt, lte, ne, sql } from "drizzle-orm";
+import { withUsed } from "@warpcore/contracts";
 import type { ChatHead, ChatMessage, PutChatRequest } from "@warpcore/contracts/sync";
 import type { Db } from "../db/client";
 import { docs, messages, messageSummaries, projects, sessions, tasks } from "../db/schema";
@@ -20,6 +21,7 @@ const headOf = (row: typeof sessions.$inferSelect): ChatHead => ({
   pinned: row.pinnedAt !== null,
   archived: row.archivedAt !== null,
   imported: row.importSource ? { source: row.importSource, sourceId: row.importSourceId, url: row.importUrl, brief: row.importBrief } : null,
+  integrations: row.integrations,
 });
 const messageOf = ({ sessionId: _, createdAt, ...row }: typeof messages.$inferSelect): ChatMessage => ({ ...row, createdAt: createdAt.toISOString() });
 
@@ -70,6 +72,8 @@ export function createChatCopies(db: Db) {
             projectTag: project && !project.unsorted ? project.name : null,
             pinnedAt: chat.pinned ? (now?.pinnedAt ?? at) : null,
             archivedAt: chat.archived ? (now?.archivedAt ?? at) : null,
+            // Joined, never replaced: a side that hasn't heard of a limit can't lift it.
+            ...(chat.integrations && { integrations: withUsed(now?.integrations ?? [], chat.integrations) }),
             // Before the last piece it keeps its old time, so a copy cut off half way is seen as behind and sent again.
             ...(more ? {} : { lastSeq: chat.lastSeq, updatedAt: new Date(chat.updatedAt) }),
           };

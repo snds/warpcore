@@ -150,6 +150,15 @@ describe("integrations", () => {
     expect(beside.asked).toEqual([]);
   });
 
+  it("unlocks a locked part as one change, and swaps a changed copy for a clean one", async () => {
+    const engine = fake({ integrations_unlock: { proposal: { id: "u" } }, apply: {}, integrations_copies: {}, integrations_list: { integrations: [kit] } });
+    const port = new IntegrationsPort(engine);
+    expect((await port.unlock("kit", "skill-sync")).undo).toBe("u");
+    expect(engine.asked).toContainEqual(["integrations_unlock", { id: "kit", part: "skill-sync" }]);
+    expect((await port.clean("kit", "skill-sync")).integrations).toHaveLength(1);
+    expect(engine.asked).toContainEqual(["integrations_copies", { id: "kit", part: "skill-sync" }]);
+  });
+
   it("checks once a day only when there's something to check", async () => {
     const none = fake({ integrations_list: { integrations: [] } });
     await new IntegrationsPort(none).daily();

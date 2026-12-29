@@ -90,6 +90,7 @@ function ConversationHeader({ fresh, thread }: { fresh: boolean; thread: boolean
 const RepoAccountAsk = lazy(() => import("./repo-account").then((m) => ({ default: m.RepoAccountAsk })));
 const PausedCard = lazy(() => import("./paused-card").then((m) => ({ default: m.PausedCard })));
 const AppAsk = lazy(() => import("./app-ask").then((m) => ({ default: m.AppAsk })));
+const ChatLimits = lazy(() => import("./chat-limits").then((m) => ({ default: m.ChatLimits })));
 const ChatSheet = lazy(() => import("./chat-sheet").then((m) => ({ default: m.ChatSheet })));
 const ChatDetailsSheet = lazy(() => import("./chat-sheet").then((m) => ({ default: m.ChatDetailsSheet })));
 
@@ -1112,6 +1113,11 @@ export function Conversation() {
           {/* The composer and its room below: where the chat's foot stands on a phone's bottom row. */}
           <div data-chat-composer="" className="flex w-full flex-col gap-2 px-3 pt-3 pb-3 short:px-2 short:pt-0 short:pb-2">
             {!fresh && <ContinueChip />}
+            {session?.integrations?.some((it) => it.limits) && (
+              <Suspense fallback={null}>
+                <ChatLimits />
+              </Suspense>
+            )}
             {/* In a phone thread the tab bar stays under the composer (Sean, 2026-11-27), so no apps button. */}
             <MessageBox stopping={stopping} onStop={onStop} strip={strip} facts={Boolean(session) && !phone} chips={fresh && modelCount > 0 ? <NewChatChoices /> : undefined} />
           </div>

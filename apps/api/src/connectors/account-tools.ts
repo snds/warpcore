@@ -43,6 +43,7 @@ export async function accountTools(apps: ConnectedApps, ownerSub: string, sessio
 
   const see: ChatTool = {
     name: SEE_ACCOUNTS_TOOL,
+    here: true,
     description: "Lists the person's accounts for each connected app: which one this chat uses, which others it can turn to, and what's signed out. Look here before work that uses an app with several accounts, and name everything that's missing at once.",
     parameters: { type: "object", properties: {} },
     async run() {
@@ -66,6 +67,7 @@ export async function accountTools(apps: ConnectedApps, ownerSub: string, sessio
     see,
     {
       name: USE_ACCOUNT_TOOL,
+      does: { action: "Change which account this chat uses" },
       description: "Changes which account this chat uses for an app, from the ids see_accounts gives. Use it when another account fits the work better, or the person names one, and say in a few words which one you use now. When two fit equally well, ask the person which.",
       parameters: { type: "object", properties: { account: { type: "string", description: "The account's id." } }, required: ["account"] },
       async askFor(args) {

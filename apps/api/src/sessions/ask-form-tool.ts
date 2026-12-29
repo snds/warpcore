@@ -21,6 +21,7 @@ const { $schema: _dialect, ...PARAMETERS } = z.toJSONSchema(AskForm, { io: "inpu
 export function askFormTool(): ChatTool {
   return {
     name: ASK_FORM_TOOL,
+    here: true,
     description: DESCRIPTION,
     parameters: PARAMETERS,
     keepCall: (args) => readAskForm(parse(args)) !== null,

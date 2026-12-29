@@ -1,7 +1,7 @@
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import type { ApiError, Identity } from "@warpcore/contracts";
-import { AddIntegrationRequest, ApproveRequest, CheckerRequest, HoldPartsRequest, type Integration, type IntegrationChanged, IntegrationSettings, type IntegrationsResponse, IssuesRequest, LookRequest, type SourceCheck, SourceCheckRequest, type SourceSafety, UpdateIntegrationRequest } from "@warpcore/contracts/integrations";
+import { AddIntegrationRequest, ApproveRequest, CheckerRequest, HoldPartsRequest, type Integration, type IntegrationChanged, IntegrationSettings, type IntegrationsResponse, IssuesRequest, LockedPartRequest, LookRequest, type SourceCheck, SourceCheckRequest, type SourceSafety, UpdateIntegrationRequest } from "@warpcore/contracts/integrations";
 import type { AccessVariables } from "../access";
 import type { Checks } from "./checks";
 import { checkDaily, type IntegrationsPort } from "./integrations";
@@ -115,6 +115,14 @@ export function integrationRoutes(port: IntegrationsPort | null, isOwner: (ident
   app.post("/:id/hold", async (c) => {
     const body = HoldPartsRequest.safeParse(await readBody(c));
     return body.success ? byId(c, (p, id) => p.hold(id, body.data.parts)) : invalid(c, "Choose what to do with each part.");
+  });
+  app.post("/:id/unlock", async (c) => {
+    const body = LockedPartRequest.safeParse(await readBody(c));
+    return body.success ? byId(c, (p, id) => p.unlock(id, body.data.part)) : invalid(c, "Choose a part to unlock.");
+  });
+  app.post("/:id/clean", async (c) => {
+    const [id, body] = [IntegrationId.safeParse(c.req.param("id")), LockedPartRequest.safeParse(await readBody(c))];
+    return id.success && body.success ? answer(c, (p) => p.clean(id.data, body.data.part)) : invalid(c, "Choose a part to get again.");
   });
   app.delete("/:id", (c) => byId(c, (p, id) => p.remove(id)));
   app.post("/undo/:proposal", (c) => {

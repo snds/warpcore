@@ -18,7 +18,8 @@ and the lines behind it.
 
 - **Worth a look**: it could be harmful, but nothing proves it. For example, a file couldn't be read. It starts left
   out, and you can add it.
-- **Clear risk**: its files show harm, such as collecting saved passwords. It can't be added.
+- **Clear risk**: its files show harm, such as collecting saved passwords. It starts left out. **See why** offers **Add a
+  locked copy**, unless the harm is in the text itself, such as instructions hidden from you.
 
 On a computer with the helper, it also compares what each part says it does with what its files do. Something that
 doesn't fit, such as a contrast checker that reads your browser history, is **Worth a look**. The helper can be wrong,
@@ -79,6 +80,26 @@ Open an integration to pick which projects use it, and whether chats outside pro
 
 Reading starts at **Always**. Changing files, running code, and sending start at **Ask first**. A rule on the group
 sets every part in it. A part with its own rule makes the group **Custom**.
+
+## Locked copies
+
+A **Clear risk** you add is **Locked**. Nothing can change the copy, and only a chat with extra limits may read it. If
+the copy changes anyway, it isn't used until you press **Get a clean copy**.
+
+A chat that has read one says so above the message box. From then on, in that chat:
+
+| What | Limit |
+|---|---|
+| Saved keys and private files | Out of reach. Your notes aren't added to its replies either. |
+| Sending, publishing, and starting work | Asks every time, even where you chose **Always**. |
+| The part's scripts | Never run. |
+
+Leaving the integration out later doesn't lift the limits, because the chat has already read it. **See them**, then
+**Continue in a new chat**, goes on without the locked part. The new chat gets everything from before it was read, and
+your own messages after that. Replies written after that stay behind.
+
+**Manage** on the integration's page shows why it's a clear risk, and **Unlock…** makes it an ordinary part on all your
+devices. A new version is checked again.
 
 ## In a chat
 

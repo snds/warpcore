@@ -34,7 +34,7 @@ export function AppAsk({ reply, ask }: { reply: Reply; ask: ReplyAsk }) {
   };
   return (
     <div data-app-ask="" className="flex flex-col gap-1">
-      <AskRow question={`${ask.action} in ${ask.app}?`} choices={[{ label: ALLOW, recommended: true }, { label: REFUSE }]} answer={answer} onChoose={choose} />
+      <AskRow question={`${ask.action} in ${ask.app}?`} source={ask.limited ? "This chat read a clear risk" : undefined} choices={[{ label: ALLOW, recommended: true }, { label: REFUSE }]} answer={answer} onChoose={choose} />
       {lines.length > 0 && (
         <div className="pl-5">
           <Collapsible>

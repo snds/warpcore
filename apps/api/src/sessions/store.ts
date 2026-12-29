@@ -1,4 +1,6 @@
-import { and, asc, desc, eq, gt, gte, inArray, lt, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { withUsed } from "@warpcore/contracts";
+import { and, asc, desc, eq, gt, gte, inArray, lt, lte, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { searchWords, type ChatIntegration, type MessageSource, type CreateSessionRequest, type LineNote, type Message, type QueuedMessage, type SearchResult, type Session, type ThreadLink, type ToolCall, type UpdateSessionRequest } from "@warpcore/contracts";
 import { ASK_FORM_TOOL } from "@warpcore/contracts/ask-form";
 import { NEAR_MISS_CALL, type NearMiss, type NearMissAnswer, readNearMiss } from "@warpcore/contracts/near-miss";
@@ -472,9 +474,55 @@ export function createSessionStore(db: Db, lessons: Pick<Lessons, "renamed" | "n
       const [row] = await db.select({ list: sessions.integrations }).from(sessions).where(owned(ownerSub, sessionId));
       if (!row) return null;
       const had = row.list ?? [];
-      const list = [...had.map((it) => used.find((u) => u.id === it.id) ?? it), ...used.filter((u) => !had.some((it) => it.id === u.id))];
+      const list = withUsed(had, used);
       await db.update(sessions).set({ integrations: list }).where(owned(ownerSub, sessionId));
       return list;
+    },
+
+    /**
+     * A new chat that goes on from one with limits, without what brought them. It gets what was said before the locked
+     * part was read, and the person's own words after it. No reply after that comes along: it may carry what was read.
+     */
+    async continueWithout(ownerSub: string, sessionId: string): Promise<{ session: Session; /** The person's last words have no answer in it. */ waits: boolean } | null> {
+      return db.transaction(async (tx) => {
+        const [from] = await tx.select().from(sessions).where(owned(ownerSub, sessionId));
+        const read = from?.integrations?.flatMap((it) => (it.limits && !it.limits.dropped ? [it.limits.since] : [])) ?? [];
+        if (!from || read.length === 0) return null;
+        const since = Math.min(...read);
+        const all = await tx.select().from(messages).where(and(eq(messages.sessionId, from.id), or(lte(messages.seq, since), eq(messages.role, "user")))).orderBy(asc(messages.seq));
+        // What another project or thread asked reads like the person's turn, and is a model's words.
+        const said = all.filter((it) => it.seq <= since || !it.threads?.length);
+        const ids = new Map(said.map((it) => [it.id, randomUUID()]));
+        const lastSeq = said.at(-1)?.seq ?? 0;
+        const [made] = await tx
+          .insert(sessions)
+          .values({
+            ownerSub,
+            kind: "conversation",
+            partition: from.partition,
+            title: from.title ? `${from.title.slice(0, 180)}, continued` : null,
+            namedBy: from.title ? from.namedBy : null,
+            projectId: from.projectId,
+            projectTag: from.projectTag,
+            repoRemote: from.repoRemote,
+            repoBaseRef: from.repoBaseRef,
+            budgetId: from.budgetId,
+            importBrief: from.importBrief,
+            integrations: from.integrations!.map((it) => (it.limits ? { ...it, kinds: [], limits: { ...it.limits, dropped: true } } : it)),
+            lastSeq,
+          })
+          .returning();
+        if (said.length)
+          await tx.insert(messages).values(
+            said.map((it) => {
+              // A quote of a reply that stayed behind would bring its words along.
+              const quoted = it.replyToId ? ids.get(it.replyToId) : undefined;
+              const clean = it.seq <= since;
+              return { ...it, id: ids.get(it.id)!, sessionId: made!.id, replyToId: quoted ?? null, replyExcerpt: quoted || clean ? it.replyExcerpt : null, about: clean ? it.about : null, answered: clean ? it.answered : null, threads: clean ? it.threads : null, suggestions: null };
+            }),
+          );
+        return { session: toSession(made!), waits: said.at(-1)?.role === "user" };
+      });
     },
 
     async integrationTalk(sessionId: string): Promise<IntegrationTalk | null> {

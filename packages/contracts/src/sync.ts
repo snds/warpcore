@@ -1,3 +1,4 @@
+import { ChatIntegration } from "./chat-integration";
 import { z } from "zod";
 import { Answered, MessageSource, LineNote, Partition, SessionKind, ThreadLink, ToolCall } from "./index";
 
@@ -22,6 +23,8 @@ export const ChatHead = z.object({
   pinned: z.boolean(),
   archived: z.boolean(),
   imported: z.object({ source: App, sourceId: z.string().max(200).nullable(), url: z.string().max(2_000).nullable(), brief: z.string().refine(noNul).nullable() }).nullable(),
+  /** What it used, so a chat with limits has them on both sides. One side may be older than this. */
+  integrations: z.array(ChatIntegration).max(200).nullish(),
 });
 export type ChatHead = z.infer<typeof ChatHead>;
 

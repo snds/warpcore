@@ -43,6 +43,7 @@ export function setReminderTool(parts: { store: AutomationStore; clock?: () => D
   const clock = parts.clock ?? (() => new Date());
   return {
     name: "set_reminder",
+    does: { action: "Set a reminder" },
     get description() {
       return [
         "Set a reminder for the person: at the time, Warpcore shows it on their Home under Needs you. No agent runs and nothing is spent.",

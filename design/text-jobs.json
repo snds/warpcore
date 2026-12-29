@@ -360,6 +360,11 @@
     "without": "The count looks like one press for each, when some need reading first."
   },
   {
+    "text": "Its copy changed, so it isn't used",
+    "job": "state",
+    "without": "Get a clean copy has no reason, and the part looks like it still works."
+  },
+  {
     "text": "Does more than it says",
     "job": "state",
     "without": "Nothing else on the row says why the part was left out."
@@ -373,6 +378,16 @@
     "text": "{…}, line {…}",
     "job": "state",
     "without": "There's no way to tell where to look, or which of two like issues this is."
+  },
+  {
+    "text": "It unlocks on all your devices.",
+    "job": "consequence",
+    "without": "People think they're unlocking it on the computer in front of them only."
+  },
+  {
+    "text": "The next version is checked again.",
+    "job": "consequence",
+    "without": "Unlocking looks like it trusts everything this maker publishes later."
   },
   {
     "text": "For the work they do in chats, threads, and automations",
