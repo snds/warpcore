@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "doc": "CI's check job, for the workspace's local-ci.py. Change this and .github/workflows/ci.yml together. The browser tests, the phone speed budgets, the backup drill and the images stay on GitHub.",
+  "checks": [
+    {"id": "setup", "run": ["sh", ".ws/box.sh", "setup"], "os": ["linux"], "timeout_s": 900},
+    {"id": "typecheck", "run": ["sh", ".ws/box.sh", "pnpm", "typecheck"], "os": ["linux"]},
+    {"id": "lint-tokens", "run": ["sh", ".ws/box.sh", "pnpm", "lint:tokens"], "os": ["linux"]},
+    {"id": "lint-words", "run": ["sh", ".ws/box.sh", "pnpm", "lint:words"], "os": ["linux"]},
+    {"id": "lint-tells", "run": ["sh", ".ws/box.sh", "pnpm", "lint:tells"], "os": ["linux"]},
+    {"id": "ghost", "run": ["sh", ".ws/box.sh", "pnpm", "ghost:validate"], "os": ["linux"]},
+    {"id": "contrast", "run": ["sh", ".ws/box.sh", "pnpm", "contrast"], "os": ["linux"]},
+    {"id": "test", "run": ["sh", ".ws/box.sh", "pnpm", "test"], "os": ["linux"], "timeout_s": 1800},
+    {"id": "build", "run": ["sh", ".ws/box.sh", "pnpm", "build"], "os": ["linux"]},
+    {"id": "perf-bundle", "run": ["sh", ".ws/box.sh", "pnpm", "perf:bundle"], "os": ["linux"]},
+    {"id": "canary-bundle", "run": ["sh", ".ws/box.sh", "pnpm", "canary:bundle"], "os": ["linux"]},
+    {"id": "ds-ratchet", "run": ["sh", ".ws/box.sh", "pnpm", "ds:ratchet"], "os": ["linux"]}
+  ]
+}
