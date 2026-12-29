@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { AddIntegrationRequest } from "@warpcore/contracts/integrations";
 import { expectNoBlockingViolations as clean } from "./support/axe";
 
 /** Settings › Integrations (canvas approved 2026-12-27), against a fake API: the list, one integration, finding one, and updates. */
@@ -70,7 +71,7 @@ const HOSTED = "https://mcp.example.com/mcp";
 const account = (more: object = {}) => ({ id: "00000000-0000-4000-8000-000000000001", name: "Motion Lab", url: HOSTED, listed: false, enabled: true, state: "connected", rules: { read: "ask", change: "ask", delete: "never" }, abilities: [], addedAt: days(1), changedAt: days(1), ...more });
 const SIGNS_IN = integration("motion-lab", "Motion Lab", { parts: [part("Motion guide", "skill", "reads"), part("Motion server", "connection", "sends", { url: HOSTED })] });
 
-type World = { integrations: object[]; gallery: object; look: object; asks: object[]; apps: object[]; repo?: object; asked: { call: string; body: unknown }[] };
+type World = { integrations: object[]; gallery: object; look: object; asks: object[]; apps: object[]; repo?: object; found?: object[]; asked: { call: string; body: unknown }[] };
 async function open(page: Page, at = "/settings/integrations", more: Partial<World> = {}) {
   const world: World = {
     integrations: [integration("openui", "OpenUI", { description: "Builds apps, chats, and dashboards" }), FORMS, MOTION, integration("page-kit", "Page Kit", { on: false })],
@@ -106,7 +107,7 @@ async function open(page: Page, at = "/settings/integrations", more: Partial<Wor
     if (path === "/integrations/look") return json(world.look);
     if (path === "/integrations/gallery" || path === "/integrations/gallery/refresh") {
       const q = url.searchParams.get("q")?.toLowerCase();
-      return json(q ? { ...world.gallery, listings: LISTINGS.filter((l) => l.name.toLowerCase().includes(q)) } : world.gallery);
+      return json(q ? { ...world.gallery, listings: world.found ?? LISTINGS.filter((l) => l.name.toLowerCase().includes(q)) } : world.gallery);
     }
     if (path === "/integrations" && method === "POST") {
       const asks = (r.request().postDataJSON() as { consent: string[] }).consent.length ? [] : world.asks;
@@ -233,12 +234,34 @@ test.describe("desktop", () => {
     expect(world.asked.at(-1)).toEqual({ call: "POST /integrations", body: { location: LOOK.location, commit: LOOK.commit, parts: ["skill-polish", "cli"], consent: ["cli/run"], phrases: [{ text: "design polish", parts: ["skill-polish"] }] } });
   });
 
+  test("a search keeps the closest name first, until another order is picked", async ({ page }) => {
+    const found = [listing("openui", "example/openui", [], 28_000, 400, { out: "unread" }), listing("open-webui", "example/open-webui", ["tool"], 162_000, 400, { description: "A long description that runs on for more than two lines on a card this wide, so it has to be cut somewhere, and the cut has to be clean and end in dots." })];
+    await open(page, "/settings/integrations/~find", { found });
+    await page.getByRole("searchbox", { name: "Find integrations" }).fill("Open ui");
+    const names = page.getByRole("list", { name: "Results" }).locator("[data-listing]");
+    await expect(names).toHaveCount(2);
+    await expect(names.first()).toContainText("example/openui");
+    await expect(names.first()).toContainText("28K");
+    await shot(page, "search");
+    await page.getByRole("combobox", { name: "Sort by" }).click();
+    await page.getByRole("option", { name: "Most starred" }).click();
+    await expect(names.first()).toContainText("example/open-webui");
+  });
+
   test("a pasted link is looked inside, and one that fails a safety check can't be added", async ({ page }) => {
-    await open(page, "/settings/integrations/~find", { look: { ...LOOK, name: "Copycat", checks: [{ id: "hidden", state: "stop", seen: ["skill.md, line 14"] }] } });
+    await open(page, "/settings/integrations/~find", { look: { ...LOOK, name: "Copycat", checks: [{ id: "hidden", state: "stop", seen: ["skills/copy/SKILL.md:14: zero-width space"] }, { id: "account", state: "warn", seen: ["README.md:5"] }] } });
     await page.getByRole("searchbox", { name: "Find integrations" }).fill("github.com/example/copycat");
     await page.keyboard.press("Enter");
     const dialog = page.getByRole("dialog", { name: "Can't add Copycat" });
-    await expect(dialog).toContainText("skill.md, line 14");
+    await expect(dialog).toContainText("text you can't see");
+    // What doesn't stop it isn't listed as if it did, and the files wait behind a button.
+    await expect(dialog).not.toContainText("account");
+    await expect(dialog).not.toContainText("SKILL.md");
+    await clean(page);
+    await shot(page, "blocked");
+    await dialog.getByRole("button", { name: "See where" }).click();
+    await expect(dialog).toContainText("skills/copy/SKILL.md, line 14: zero-width space");
+    await expect(dialog.getByRole("link", { name: "Open the repo" })).toHaveAttribute("href", /^https:\/\/github\.com\//);
     await expect(dialog.getByRole("button", { name: /^Add/ })).toHaveCount(0);
   });
 
@@ -250,6 +273,21 @@ test.describe("desktop", () => {
     await expect(page.getByText("Will try again in 12 minutes")).toBeVisible();
     await expect(page.getByRole("region", { name: "Most starred" })).toBeVisible();
     await shot(page, "failed");
+  });
+
+  test("a repo with hundreds of parts can be added whole, and shows a few of its phrases", async ({ page }) => {
+    const parts = Array.from({ length: 566 }, (_, i) => ({ id: `skill-${i}`, kind: "skill", group: "reads", name: `Skill ${i}`, licence: "MIT" }));
+    const phrases = parts.slice(0, 521).map((p) => ({ text: p.name.toLowerCase(), parts: [p.id], strength: "strong" }));
+    const world = await open(page, "/settings/integrations/~find", { look: { ...LOOK, parts, phrases } });
+    await page.getByRole("searchbox", { name: "Find integrations" }).fill("github.com/example/polish");
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Add Polish?" });
+    await expect(dialog.getByRole("group", { name: "Use it when I mention" }).getByRole("button")).toHaveCount(12);
+    await expect(dialog.getByRole("button", { name: "Show all" })).toBeVisible();
+    await dialog.getByRole("button", { name: "Add Polish" }).click();
+    await expect(dialog).toHaveCount(0);
+    const sent = world.asked.find((a) => a.call === "POST /integrations")!.body;
+    expect(AddIntegrationRequest.parse(sent).parts).toHaveLength(566);
   });
 
   test("a new license is answered part by part", async ({ page }) => {

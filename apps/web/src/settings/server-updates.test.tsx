@@ -232,6 +232,16 @@ describe("server updates through the service app", () => {
     expect(statusLine({ ...READY, state: "waiting", blockers: [{ id: "0", title: "Fix the login page" }] })).toBe("Waiting for Fix the login page");
   });
 
+  it("on a server that updates itself: Update now, why a database change waits, and a check that follows", async () => {
+    const itself: UpdateStatus = { ...READY, serviceApp: { ...READY.serviceApp!, mode: { mode: "nothing_lost" }, host: { database: true } } };
+    expect(statusLine(itself)).toBe(`${NEWER} changes the database, so it waits for you`);
+    expect(statusLine({ ...itself, serviceApp: { ...itself.serviceApp!, host: { database: false } } })).toBe(`${NEWER} available`);
+    vi.spyOn(api, "updates").mockResolvedValue(itself);
+    render(<ServerUpdates />);
+    expect(await screen.findByRole("button", { name: "Update now" })).toBeTruthy();
+    expect((screen.getByRole("combobox", { name: "Install updates" }) as HTMLSelectElement).value).toBe("nothing_lost");
+  });
+
   it("offers Roll back to the kept version", async () => {
     const kept: UpdateStatus = { ...STATUS, serviceApp: { ...READY.serviceApp!, previous: "0.1.0-main.20261107010203" } };
     vi.spyOn(api, "updates").mockResolvedValue(kept);

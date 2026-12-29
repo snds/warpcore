@@ -9,7 +9,7 @@ import { useTray, type RowState, type TrayItem } from "./tray-state";
 const NO_ANSWER = "That didn't go through. Check your connection.";
 const FOLLOW_MS = 3_000;
 /** An update that hasn't ended by then has gone wrong in a way the server can't say. */
-const UPDATE_MS = 15 * 60_000;
+const UPDATE_MS = 45 * 60_000;
 const UPDATING = new Set<UpdateStatus["state"]>(["updating", "reloading", "waiting", "rolling_back"]);
 
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
