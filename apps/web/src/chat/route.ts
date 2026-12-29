@@ -12,7 +12,7 @@ export type Beside =
 export const SETTINGS_SECTIONS = ["profile", "general", "past-work", "about", "models", "integrations", "connectors"] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 /** Sections whose items have an address of their own. */
-const HAS_ITEMS: ReadonlySet<SettingsSection> = new Set(["models", "integrations"]);
+const HAS_ITEMS: ReadonlySet<SettingsSection> = new Set(["models", "integrations", "connectors"]);
 
 /** A project's settings sections, in order. */
 export const PROJECT_SETTINGS_SECTIONS = ["general", "instructions", "repos", "context", "links", "connectors", "notifications", "automations", "danger"] as const;
@@ -178,6 +178,9 @@ export const settingsPath = (section?: SettingsSection | null, item?: string | n
 export const FIND_INTEGRATIONS = "~find";
 export const INTEGRATION_UPDATES = "~updates";
 export const INTEGRATION_APPROVALS = "~approve";
+
+/** The helper's own page, under Providers. No provider's id has a `~`. */
+export const HELPER_PAGE = "~helper";
 
 /** The address of a place: what `routeFor` reads back. */
 export function pathFor(route: Route): string {

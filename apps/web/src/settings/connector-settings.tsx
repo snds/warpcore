@@ -4,7 +4,8 @@ import { ConnectorsResponse, type ConnectorView, LinearSignInView } from "@warpc
 import { AddAppResponse, ConnectedAppsResponse, LISTED_APPS, listedApp, type ConnectedAppView, type FoundApp } from "@warpcore/contracts/connected-apps";
 import { z } from "zod";
 import { ApiFailure, apiRequest } from "../chat/api";
-import { AddApp, AddByAddress, changeApp, ManageApp, RemoveApp, WaitForSignIn } from "./connected-apps";
+import { AddApp, AddByAddress, changeApp, RemoveApp, WaitForSignIn } from "./connected-apps";
+import { appPath, byApp } from "./connectors/store";
 import { wordsFor } from "./models/words";
 import { WORKSPACE_PATH } from "../chat/route";
 import { meta } from "../shell/format";
@@ -229,7 +230,7 @@ export type ConnectorRow = {
   menu?: ReactNode;
 };
 /** The dialog that's open for another app. */
-type Doing = { at: "address" } | { at: "add"; found: FoundApp } | { at: "wait"; name: string; url: string; signIn: string; before: string | null } | { at: "manage" | "remove"; id: string };
+type Doing = { at: "address" } | { at: "add"; found: FoundApp } | { at: "wait"; name: string; url: string; signIn: string; before: string[] } | { at: "remove"; url: string };
 const SHOWS = { all: "All", installed: "Installed", not: "Not installed" } as const;
 type Shows = keyof typeof SHOWS;
 
@@ -351,10 +352,11 @@ export function ConnectorSettings() {
   const synapse = data.apps.find((a) => a.id === "synapse");
   if (synapse) rows.push({ id: "synapse", name: "Synapse", icon: "chart--relationship", line: synapse.where ? meta("Your workspace", synapse.where === "this-computer" ? "on this computer" : "on another computer") : "Your workspace, shared with other agents. Warpcore works without it.", installed: synapse.where !== null, act: glance ? { label: "Open", urgent: false, onClick: () => navigate(WORKSPACE_PATH) } : undefined });
 
-  const swap = (app: ConnectedAppView) => setApps((all) => all?.map((one) => (one.id === app.id ? app : one)) ?? null);
+  // On or off is the app's, so each of its accounts follows.
+  const swap = (app: ConnectedAppView) => setApps((all) => all?.map((one) => (one.id === app.id ? app : one.url === app.url ? { ...one, enabled: app.enabled } : one)) ?? null);
   // A desktop app hands the page to the person's browser and waits; a server's own page goes there and comes back.
   const signIn = (name: string, url: string, at: string) => {
-    if (here) setDoing({ at: "wait", name, url, signIn: at, before: apps?.find((app) => app.url === url)?.changedAt ?? null });
+    if (here) setDoing({ at: "wait", name, url, signIn: at, before: (apps ?? []).filter((app) => app.url === url).map((app) => app.changedAt) });
     window.location.assign(at);
   };
   const reconnect = async (app: ConnectedAppView) => {
@@ -377,27 +379,31 @@ export function ConnectorSettings() {
       setAppProblem(`${app.name}: ${wordsFor(err)}`);
     });
   };
-  for (const app of apps ?? []) {
-    const out = app.state === "needs_signin";
+  for (const it of byApp(apps ?? [])) {
+    const [first] = it.accounts;
+    const app = first!;
+    const gone = it.accounts.find((one) => one.state === "needs_signin");
+    const several = it.accounts.length > 1;
+    const out = gone && !several;
     rows.push({
-      id: app.id,
-      name: app.name,
+      id: it.key,
+      name: it.name,
       icon: "plug",
-      line: out ? <StatusLabel state="needs-you">Signed out</StatusLabel> : meta(listedApp(app.url)?.does ?? new URL(app.url).host, app.enabled ? null : "off"),
+      line: gone ? <StatusLabel state="needs-you">{several ? `${gone.account || "One account"} is signed out` : "Signed out"}</StatusLabel> : meta(listedApp(app.url)?.does ?? new URL(app.url).host, several ? `${it.accounts.length} accounts` : app.account || null, app.enabled ? null : "off"),
       installed: true,
-      act: out ? { label: "Reconnect", urgent: true, onClick: () => void reconnect(app) } : undefined,
-      power: out ? undefined : { on: app.enabled, onChange: (on) => turn(app, on) },
-      onOpen: () => setDoing({ at: "manage", id: app.id }),
-      // A phone's row opens its sheet, which has both.
+      act: gone ? { label: "Reconnect", urgent: true, onClick: () => void reconnect(gone) } : undefined,
+      power: gone ? undefined : { on: app.enabled, onChange: (on) => turn(app, on) },
+      onOpen: () => navigate(appPath(it)),
+      // A phone's row opens its page, which has both.
       menu: phone ? undefined : (
         <>
-          {!out && (
+          {!out && !several && (
             <DropdownMenuItem onClick={() => void reconnect(app)}>
               <Icon name="renew" />
               Reconnect
             </DropdownMenuItem>
           )}
-          <DropdownMenuItem variant="destructive" onClick={() => setDoing({ at: "remove", id: app.id })}>
+          <DropdownMenuItem variant="destructive" onClick={() => setDoing({ at: "remove", url: app.url })}>
             <Icon name="trash-can" />
             Remove
           </DropdownMenuItem>
@@ -411,7 +417,7 @@ export function ConnectorSettings() {
   }
   const wanted = words.trim().toLowerCase();
   const matching = rows.filter((it) => (shows === "all" || it.installed === (shows === "installed")) && it.name.toLowerCase().includes(wanted));
-  const managed = doing && (doing.at === "manage" || doing.at === "remove") ? apps?.find((app) => app.id === doing.id) : undefined;
+  const removing = doing?.at === "remove" ? apps?.filter((app) => app.url === doing.url) : undefined;
   const added = () => {
     setDoing(null);
     void readApps();
@@ -483,14 +489,13 @@ export function ConnectorSettings() {
       {doing?.at === "wait" && (
         <WaitForSignIn
           name={doing.name}
-          done={async () => (await readApps()).some((app) => app.url === doing.url && app.state === "connected" && app.changedAt !== doing.before)}
+          done={async () => (await readApps()).some((app) => app.url === doing.url && app.state === "connected" && !doing.before.includes(app.changedAt))}
           onClose={() => setDoing(null)}
           onDone={() => setDoing(null)}
           onAgain={() => window.location.assign(doing.signIn)}
         />
       )}
-      {doing?.at === "manage" && managed && <ManageApp app={managed} onClose={() => setDoing(null)} onChanged={swap} onReconnect={() => void reconnect(managed)} onRemove={() => setDoing({ at: "remove", id: managed.id })} />}
-      {doing?.at === "remove" && managed && <RemoveApp app={managed} onClose={() => setDoing(null)} onRemoved={added} />}
+      {removing?.[0] && <RemoveApp name={removing[0].name} accounts={removing} onClose={() => setDoing(null)} onRemoved={added} />}
       {workspaceRepo.dialogs}
       {connecting && (
         <ConnectLinear

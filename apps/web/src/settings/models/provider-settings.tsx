@@ -8,7 +8,7 @@ import { useViewer } from "../../shell/status";
 import { HELPER_POLL_MS, helperComing, helperLine, helperShare } from "./helper-words";
 import { modelName } from "../../chat/provenance";
 import { useConversation } from "../../chat/conversation-state";
-import { settingsPath } from "../../chat/route";
+import { HELPER_PAGE, settingsPath } from "../../chat/route";
 import { DetailChrome } from "../../shell/detail-chrome";
 import { goBack, navigate, useRoute } from "../../shell/navigation";
 import { useToast } from "../../shell/toasts";
@@ -96,8 +96,9 @@ export function HelperRow({ general }: { general: AliasInfo | undefined }) {
             data-helper-model=""
             leading={<Icon name="locked" tone="muted" />}
             title="Helper model"
+            href={settingsPath("models", HELPER_PAGE)}
             meta={helperLine(helper)}
-            status={helper.state === "no-space" ? undefined : <StatusLabel state={helper.state === "ready" ? "done" : "idle"}>{helper.state === "ready" ? "Ready" : helper.state === "paused" ? "Paused" : `${helperShare(helper)}%`}</StatusLabel>}
+            status={helper.state === "no-space" ? undefined : <StatusLabel state={helper.state === "ready" ? "done" : "idle"}>{helper.state === "ready" ? "Ready" : helper.state === "off" ? "Off" : helper.state === "paused" ? "Paused" : `${helperShare(helper)}%`}</StatusLabel>}
             action={
               helper.state === "no-space" ? (
                 <Button variant="secondary" size="sm" onClick={() => void apiRequest(ThisComputer, "/this-computer/helper", {}).then((now) => setHelper(now.helper), () => setAsked(asked + 1))}>
@@ -120,6 +121,7 @@ export function HelperRow({ general }: { general: AliasInfo | undefined }) {
           data-helper-model=""
           leading={<Icon name="locked" tone="muted" />}
           title="Helper model"
+          href={settingsPath("models", HELPER_PAGE)}
           meta={local ? `Your desktop's ${local} writes briefs and suggests projects. Nothing is sent to the cloud.` : "To get briefs and project suggestions, add a model on your computer."}
           status={<StatusLabel state={local ? "done" : "idle"}>{local ? "On your desktop" : "Not set up"}</StatusLabel>}
         />

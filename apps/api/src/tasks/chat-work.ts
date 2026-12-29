@@ -56,8 +56,10 @@ export function createChatWork({ sessions, tasks, runner, gateway, taskCap, work
   async function name(ownerSub: string, session: Session, taskId: string, words: string, alias: string) {
     const title = gateway ? await modelTitle(gateway, alias, words, "", false) : null;
     if (!title) return;
-    await tasks.set(taskId, { title });
-    if (session.namedBy !== "person") await sessions.autoName(ownerSub, session.id, title);
+    const named = session.namedBy !== "person" && (await sessions.autoName(ownerSub, session.id, title));
+    // What the person's corrections made of it, so the work and its chat go by one name.
+    const kept = named ? (await sessions.get(ownerSub, session.id))?.title : null;
+    await tasks.set(taskId, { title: kept ?? title });
   }
 
   async function begin(ownerSub: string, session: Session, messages: Message[], alias: string, budgetId: string | null): Promise<Started> {

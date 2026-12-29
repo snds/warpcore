@@ -20,6 +20,11 @@ and the lines behind it.
   out, and you can add it.
 - **Clear risk**: its files show harm, such as collecting saved passwords. It can't be added.
 
+On a computer with the helper, it also compares what each part says it does with what its files do. Something that
+doesn't fit, such as a contrast checker that reads your browser history, is **Worth a look**. The helper can be wrong,
+and it never sets **Clear risk**. It checks one source at a time: **Check now** moves this one to the front. You don't
+have to wait for it.
+
 A repo that publishes known malware can't be added at all. An update never brings in a new version with either rating:
 you keep the one you have.
 
@@ -42,6 +47,14 @@ waits under **To approve**, on the Integrations page:
 
 Your approval is for one exact version. **Skip this version** hides it until a newer one comes out. Press the refresh
 button beside **Last scanned** to scan now.
+
+## Issues
+
+What you've added is checked again as security reports come out. The list shows how many issues each integration has.
+Its page shows all of them, with **See why** for each.
+
+Pick the ones you know about and press **Don't show again**. This only hides them on this computer: the part is
+handled the same as before. One comes back if a new version changes that part, or from **Show** at the end of the list.
 
 ## Where it's on, and what it may do
 

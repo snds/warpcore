@@ -1,6 +1,6 @@
 import { Hono, type Context } from "hono";
 import type { ApiError, Identity } from "@warpcore/contracts";
-import { AddAppRequest, ChangeAppRequest, LookAtAppRequest, type AddAppResponse, type ConnectedAppsResponse } from "@warpcore/contracts/connected-apps";
+import { AddAppRequest, appKey, ChooseAccountRequest, type AccountChoicesResponse, ChangeAppRequest, LookAtAppRequest, type AddAppResponse, type ConnectedAppsResponse } from "@warpcore/contracts/connected-apps";
 import type { AccessVariables } from "../access";
 import type { LinearHub } from "../linear/connection";
 import { AppError, type AppRefusal, type ConnectedApps } from "./apps";
@@ -17,7 +17,7 @@ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 /** /api/connectors/apps: the owner's other apps. A sign-in is never part of an answer. */
 export function connectedAppRoutes(apps: ConnectedApps | null, isOwner: (identity: Identity) => boolean, linear: LinearHub["signIn"] = null) {
   /** Linear's own sign-in comes back to the same address. */
-  const finish = async (back: URLSearchParams, sub: string) => (await linear?.finish(back, sub)) || (await apps?.finish(back, sub)) !== undefined;
+  const finish = async (back: URLSearchParams, sub: string) => (await linear?.finish(back, sub)) || ((await apps?.finish(back, sub)) ?? false);
   const app = new Hono<{ Variables: AccessVariables }>();
   type C = Context<{ Variables: AccessVariables }>;
   const says = (c: C, status: 400 | 403 | 404 | 409 | 422, code: ApiError["error"]["code"], message: string) => c.json<ApiError>({ error: { code, message } }, status);
@@ -50,8 +50,18 @@ export function connectedAppRoutes(apps: ConnectedApps | null, isOwner: (identit
     const page = from ?? "/settings/connectors";
     const done = await finish(back, c.get("identity").sub).catch(() => false);
     // On a server the sign-in took over Warpcore's own tab, so it goes straight back.
-    return done ? c.redirect(page, 303) : c.html(signedInPage(false, page), 400);
+    // An app's own page asks about the account that came back.
+    const at = typeof done === "object" && page.startsWith("/settings/connectors/") ? `${page}?account=${done.id}` : page;
+    return done ? c.redirect(at, 303) : c.html(signedInPage(false, page), 400);
   });
+  // Which account is used where.
+  app.get("/choices", with_(async (c, all, sub) => c.json<AccountChoicesResponse>({ choices: await all.choices(sub) })));
+  app.put("/choices", with_(async (c, all, sub) => {
+    const asked = ChooseAccountRequest.safeParse(await body(c));
+    if (!asked.success) return says(c, 400, "invalid_request", "An app, a place, and one of its accounts.");
+    await all.choose(sub, asked.data);
+    return c.json<AccountChoicesResponse>({ choices: await all.choices(sub) });
+  }));
   app.post("/look", with_(async (c, all) => {
     const asked = LookAtAppRequest.safeParse(await body(c));
     return asked.success ? c.json(await all.look(asked.data.url)) : says(c, 400, "invalid_request", BAD_ADDRESS);
@@ -59,9 +69,9 @@ export function connectedAppRoutes(apps: ConnectedApps | null, isOwner: (identit
   app.post("/", with_(async (c, all, sub) => {
     const asked = AddAppRequest.safeParse(await body(c));
     if (!asked.success) return says(c, 400, "invalid_request", BAD_ADDRESS);
-    const { url, rules, chat, integration } = asked.data;
-    const back = chat ? `/c/${chat}` : integration && `/settings/integrations/${integration}`;
-    return c.json<AddAppResponse>(await all.add(sub, url, rules, back));
+    const { url, rules, chat, integration, another, project } = asked.data;
+    const back = chat ? `/c/${chat}` : project ? `/projects/${project}?view=context` : integration ? `/settings/integrations/${integration}` : another ? `/settings/connectors/${appKey(url)}` : undefined;
+    return c.json<AddAppResponse>(await all.add(sub, url, rules, back, { another, project }));
   }));
   app.post("/:id/sign-in", with_(async (c, all, sub) => c.json<AddAppResponse>(await all.signInAgain(sub, c.req.param("id")!))));
   app.patch("/:id", with_(async (c, all, sub) => {

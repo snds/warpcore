@@ -4,13 +4,13 @@ import { ChatSection } from "../chat/chat-section";
 import { ConversationProvider, useAppStatus, useConversation } from "../chat/conversation-state";
 import { useChatTitleMenu } from "../chat/chat-title-menu";
 import { ChatPanelsProvider, useConversationPanel, useListPanel } from "../chat/panel-state";
-import { SEARCH_PATH, SETTINGS_PATH_ROOT, settingsPath } from "../chat/route";
+import { HELPER_PAGE, SEARCH_PATH, SETTINGS_PATH_ROOT, settingsPath } from "../chat/route";
 import { scopeFor } from "../search/hits";
 import { MonitorProvider } from "../monitor/monitor-state";
 import { Bell } from "../notifications/bell";
 import { NotificationsProvider } from "../notifications/tray-state";
 import { WaitingTasksProvider, useNeedsYou } from "../tasks/tasks-state";
-import { useIntegrationNames } from "../settings/integrations/names";
+import { useItemPlaces } from "../settings/integrations/names";
 import { useTheme } from "../theme";
 import { CreateProvider, createKindFor } from "./create";
 import { DesktopWindowControls, windowControls } from "./desktop-window";
@@ -179,8 +179,8 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
   const waitingMark: NavMarkProp | undefined = waiting ? { square: true, tone: "needs-you", label: needYou(waiting) } : undefined;
   const projectNames = useProjectNames();
   const searchScope = scopeFor(route, session, (id) => projectNames.get(id));
-  const integrationNames = useIntegrationNames();
-  const title = placeTitle(route, session, route.kind === "project" ? projectNames.get(route.id) : undefined, route.kind === "settings" && route.item ? integrationNames.get(route.item) : undefined);
+  const places = useItemPlaces();
+  const title = placeTitle(route, session, route.kind === "project" ? projectNames.get(route.id) : undefined, route.kind === "settings" && route.item ? places.get(route.item) : undefined);
   // An open chat's name is its menu (rename, pin, delete), once, in the title row (page review, 2026-11-28).
   const chatMenu = useChatTitleMenu();
   const titleMenu = route.kind === "session" && session?.id === route.id ? chatMenu : null;
@@ -206,7 +206,7 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
             openSettings={openSettings}
           />
           <TitleRow
-            kind={(route.kind === "settings" && !(route.section === "integrations" && route.item)) || route.kind === "project-settings" ? "settings" : "breadcrumb"}
+            kind={(route.kind === "settings" && !((route.section === "integrations" || route.section === "connectors" || route.item === HELPER_PAGE) && route.item)) || route.kind === "project-settings" ? "settings" : "breadcrumb"}
             parent={parent}
             current={title.current}
             currentMenu={titleMenu?.items}
