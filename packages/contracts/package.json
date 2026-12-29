@@ -12,7 +12,6 @@
     "./connected-apps": "./src/connected-apps.ts",
     "./html-blocks": "./src/html-blocks.ts",
     "./near-miss": "./src/near-miss.ts",
-    "./chat-integration": "./src/chat-integration.ts",
     "./integration-fit": "./src/integration-fit.ts",
     "./integrations": "./src/integrations.ts",
     "./note-links": "./src/note-links.ts",

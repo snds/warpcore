@@ -1,4 +1,4 @@
-import { droppedIn } from "@warpcore/contracts/chat-integration";
+import { droppedIn } from "@warpcore/contracts";
 import type { ChatIntegration, Identity, Message, Session } from "@warpcore/contracts";
 import type { NearMiss, NearMissAnswer } from "@warpcore/contracts/near-miss";
 import { SIGN_IN_TOOL, type SignInAsk } from "@warpcore/contracts/question";

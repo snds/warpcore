@@ -1,4 +1,4 @@
-import { limitedBy } from "@warpcore/contracts/chat-integration";
+import { limitedBy } from "@warpcore/contracts";
 import { resolve } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { eq, sql } from "drizzle-orm";

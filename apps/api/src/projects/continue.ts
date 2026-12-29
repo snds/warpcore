@@ -1,4 +1,4 @@
-import { limitedBy } from "@warpcore/contracts/chat-integration";
+import { limitedBy } from "@warpcore/contracts";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { docs, messages, projects, sessions, sessionSuggestions, tasks } from "../db/schema";

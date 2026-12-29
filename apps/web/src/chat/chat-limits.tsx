@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { AdaptivePopover, Banner, Button } from "@unicron/ui";
-import { droppedIn, limitedBy } from "@warpcore/contracts/chat-integration";
+import { droppedIn, limitedBy } from "@warpcore/contracts";
 import { LimitRows } from "../settings/integrations/limits";
 import { navigate } from "../shell/navigation";
 import { useToast } from "../shell/toasts";

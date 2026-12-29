@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { withUsed } from "@warpcore/contracts/chat-integration";
+import { withUsed } from "@warpcore/contracts";
 import { and, asc, desc, eq, gt, gte, inArray, lt, lte, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { searchWords, type ChatIntegration, type MessageSource, type CreateSessionRequest, type LineNote, type Message, type QueuedMessage, type SearchResult, type Session, type ThreadLink, type ToolCall, type UpdateSessionRequest } from "@warpcore/contracts";
 import { ASK_FORM_TOOL } from "@warpcore/contracts/ask-form";

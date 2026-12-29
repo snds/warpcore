@@ -589,7 +589,7 @@ export * from "./monitor";
 
 export * from "./updates";
 export * from "./glossary";
-export { ChatIntegration } from "./chat-integration";
+export { ChatIntegration, ChatLimits, droppedIn, limitedBy, usedIn, withUsed } from "./chat-integration";
 export { MessageSource } from "./citation";
 export * from "./brain";
 export * from "./brain-wire";

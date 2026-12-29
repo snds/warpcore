@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { AdaptivePopover, FilterChip } from "@unicron/ui";
-import { usedIn } from "@warpcore/contracts/chat-integration";
+import { usedIn } from "@warpcore/contracts";
 import { useConversation } from "./conversation-state";
 import { LoadedList } from "./loaded-list";
 

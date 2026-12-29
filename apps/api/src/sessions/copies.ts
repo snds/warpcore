@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, gt, lte, ne, sql } from "drizzle-orm";
-import { withUsed } from "@warpcore/contracts/chat-integration";
+import { withUsed } from "@warpcore/contracts";
 import type { ChatHead, ChatMessage, PutChatRequest } from "@warpcore/contracts/sync";
 import type { Db } from "../db/client";
 import { docs, messages, messageSummaries, projects, sessions, tasks } from "../db/schema";
