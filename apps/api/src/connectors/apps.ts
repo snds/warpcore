@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, like } from "drizzle-orm";
 import { listedApp, startingRules, type AbilityRules, type AccountChoice, type ChangeAppRequest, type ConnectedAppView, type FoundApp } from "@warpcore/contracts/connected-apps";
 import type { z } from "zod";
 import type { Db } from "../db/client";
@@ -106,9 +106,11 @@ export function createConnectedApps(options: { db: Db; sealer: Sealer | null; re
     const row = same ?? had.find((it) => it.id === id && (it.who === null || who === null));
     const values = { name: nameOf(url, seen), tools: seen.tools, needsSignIn: false, signInSealed: signIn ? seal({ ownerSub, url }, signIn) : null, ...(who ? { who } : {}), updatedAt: new Date(now()) };
     // Signing in again keeps what the person chose: on or off, what it may do, and what they call it.
+    // One more account waits to hear who uses it. Until then, only a yes gets the agents to it.
+    const usedBy = had.length > 0 && !project ? "you" : "agents";
     const [kept] = row
       ? await db.update(connectedApps).set({ ...values, ...(row.account || !who ? {} : { account: who }) }).where(eq(connectedApps.id, row.id)).returning()
-      : await db.insert(connectedApps).values({ ownerSub, url, rules, onlyProject: project, account: who ?? "", ...values }).returning();
+      : await db.insert(connectedApps).values({ ownerSub, url, rules, onlyProject: project, account: who ?? "", enabled: had[0]?.enabled ?? true, usedBy, createdAt: values.updatedAt, ...values }).returning();
     if (!kept) throw new AppError("not_found");
     if (project) await choose(ownerSub, { place: { in: "project", id: project }, app: url, account: kept.id });
     return view(kept);
@@ -181,10 +183,15 @@ export function createConnectedApps(options: { db: Db; sealer: Sealer | null; re
       return keep(one.ownerSub, one.url, one.rules, seen, signIn, one);
     },
 
-    async change(ownerSub: string, id: string, change: z.infer<typeof ChangeAppRequest>): Promise<ConnectedAppView> {
+    /** On or off, and what chats may do, are the app's: they hold for each of its accounts. The rest is the account's. */
+    async change(ownerSub: string, id: string, { enabled, rules, ...own }: z.infer<typeof ChangeAppRequest>): Promise<ConnectedAppView> {
+      const one = await mine(ownerSub, id);
+      if (!one) throw new AppError("not_found");
+      const apps = { ...(enabled === undefined ? {} : { enabled }), ...(rules ? { rules } : {}) };
+      if (Object.keys(apps).length) await db.update(connectedApps).set(apps).where(and(eq(connectedApps.ownerSub, ownerSub), eq(connectedApps.url, one.url)));
       const [row] = await db
         .update(connectedApps)
-        .set({ ...change, updatedAt: new Date(now()) })
+        .set({ ...own, updatedAt: new Date(now()) })
         .where(and(eq(connectedApps.ownerSub, ownerSub), eq(connectedApps.id, id)))
         .returning();
       if (!row) throw new AppError("not_found");
@@ -192,6 +199,9 @@ export function createConnectedApps(options: { db: Db; sealer: Sealer | null; re
     },
 
     async remove(ownerSub: string, id: string): Promise<void> {
+      // A project that picked it is left without one while the app has others: going on as somebody else is never a fallback.
+      const going = await mine(ownerSub, id);
+      if (going && (await at(ownerSub, going.url)).length > 1) await db.update(accountChoices).set({ accountId: null }).where(and(eq(accountChoices.ownerSub, ownerSub), eq(accountChoices.accountId, id), like(accountChoices.place, "project:%")));
       const [row] = await db.delete(connectedApps).where(and(eq(connectedApps.ownerSub, ownerSub), eq(connectedApps.id, id))).returning();
       if (!row) throw new AppError("not_found");
       let signIn: SignIn | null = null;
