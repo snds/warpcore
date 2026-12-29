@@ -3,6 +3,7 @@ import { expectNoBlockingViolations as clean } from "./support/axe";
 
 /** Several accounts of one app (accounts canvas, approved 2026-12-28), against a fake API. */
 const NOTION = "https://mcp.notion.com/mcp";
+const GITHUB = "https://github.com";
 const GARDEN = "44444444-4444-4444-8444-444444444444";
 const account = (more: object = {}) => ({
   id: "11111111-1111-4111-8111-111111111111", name: "Notion", url: NOTION, account: "ana@example.com", usedBy: "you", kind: "personal", onlyProject: null, listed: true, enabled: true, state: "connected",
@@ -37,7 +38,9 @@ async function open(page: Page, at: string, apps: ReturnType<typeof account>[], 
       if (method === "PUT") world.choices = [...world.choices.filter((it) => JSON.stringify(it.place) !== JSON.stringify(next!.place)), ...(next!.account === undefined ? [] : [next!])];
       return json({ choices: world.choices });
     }
+    if (rest.endsWith("/repos")) return json({ repos: Array.from({ length: 7 }, (_, n) => ({ repo: `ana/repo-${n + 1}`, change: n > 0 })), more: false });
     if (method === "GET") return json({ available: true, apps: world.apps });
+    if (method === "POST" && body?.url === GITHUB) return json({ signIn: "https://github.com/login/device", code: "AB12-34CD", opened: true });
     if (method === "POST") return json({ signIn: "https://mcp.notion.com/authorize?state=x" });
     const one = world.apps.find((it) => rest === `/${it.id}`)!;
     if (method === "PATCH") return json({ app: Object.assign(one, body) });
@@ -48,6 +51,7 @@ async function open(page: Page, at: string, apps: ReturnType<typeof account>[], 
   return world;
 }
 const APP = "/settings/connectors/notion";
+const onGitHub = (more: object) => account({ name: "GitHub", url: GITHUB, abilities: [], addedAt: "1970-01-01T00:00:00Z", changedAt: "1970-01-01T00:00:00Z", ...more });
 const group = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
 const accounts = (page: Page) => page.locator("[data-account]");
 const pickIn = async (page: Page, box: ReturnType<Page["getByRole"]>, name: string) => {
@@ -139,6 +143,53 @@ test.describe("desktop", () => {
   });
 });
 
+/** The project's own page, where people add things in the midst of work. */
+const PAGE = `/projects/${GARDEN}?view=context`;
+test.describe("in a project", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test("it says who it works as; another is picked, and an app left out comes back with Undo", async ({ page }) => {
+    const world = await open(page, PAGE, [{ ...home }, { ...agents }]);
+    const its = group(page, "Accounts");
+    await its.getByRole("button", { name: "Notion account, bots@example.com" }).click();
+    await clean(page);
+    await page.getByRole("menuitemradio", { name: /ana@example.com/ }).click();
+    await page.getByRole("button", { name: "Notion account, ana@example.com" }).click();
+    await page.getByRole("menuitem", { name: "Don't use Notion here" }).click();
+    await expect(its.getByRole("button", { name: /Notion account/ })).toHaveCount(0);
+    expect(world.choices).toEqual([{ app: NOTION, place: { in: "project", id: GARDEN }, account: null }]);
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(its.getByRole("button", { name: "Notion account, ana@example.com" })).toBeVisible();
+    expect(world.sent.every((it) => it.method === "PUT")).toBe(true);
+  });
+
+  test("a new account starts in this project, unless the person says every project", async ({ page }) => {
+    const world = await open(page, `${PAGE}&account=${agents.id}`, [{ ...home }, { ...agents, usedBy: "you" }], { here: false });
+    const add = page.getByRole("dialog", { name: "Add bots@example.com?" });
+    await expect(add.getByRole("radio", { name: "Garden" })).toBeChecked();
+    await expect(page).toHaveURL(/\?view=context$/);
+    await clean(page);
+    await add.getByRole("button", { name: "Add account" }).click();
+    await expect(group(page, "Accounts").getByRole("button", { name: "Notion account, bots@example.com" })).toBeVisible();
+    expect(world.sent).toEqual([
+      { method: "PATCH", path: `/${agents.id}`, body: { usedBy: "agents", onlyProject: GARDEN } },
+      { method: "PUT", path: "/choices", body: { app: NOTION, place: { in: "project", id: GARDEN }, account: agents.id } },
+    ]);
+  });
+
+  test("the + signs in to another, for this project; its settings show the same", async ({ page }) => {
+    const world = await open(page, PAGE, [{ ...agents }]);
+    await page.getByRole("button", { name: "Add an account" }).click();
+    await clean(page);
+    await page.getByRole("menuitem", { name: "Another Notion account" }).click();
+    await expect(page.getByRole("dialog", { name: "Sign in to Notion" })).toBeVisible();
+    expect(world.sent).toEqual([{ method: "POST", path: "", body: { url: NOTION, another: true, project: GARDEN } }]);
+    await page.goto(`/projects/${GARDEN}/settings/connectors`);
+    await expect(group(page, "Accounts").getByRole("button", { name: "Notion account, bots@example.com" })).toBeVisible();
+    await clean(page);
+  });
+});
+
 test.describe("phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
@@ -152,4 +203,47 @@ test.describe("phone", () => {
     await page.getByRole("button", { name: "Back to Notion" }).tap();
     await expect(accounts(page)).toHaveCount(2);
   });
+});
+
+for (const [name, viewport] of [["desktop", { width: 1280, height: 800 }], ["phone", { width: 390, height: 844 }]] as const)
+  test(`GitHub's accounts, on a ${name}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const mine = onGitHub({ account: "ana" });
+    const world = await open(page, "/settings/connectors/github", [mine]);
+    await expect(accounts(page)).toHaveCount(1);
+    // gh and git keep the sign-ins, and chats get no abilities from it.
+    await expect(group(page, "Chats may")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Remove GitHub…" })).toHaveCount(0);
+    await clean(page);
+
+    await page.getByRole("button", { name: "Add account" }).click();
+    await expect(page.getByRole("dialog", { name: "Sign in to GitHub" })).toContainText("Type AB12-34CD on the page in your browser.");
+    await clean(page);
+    world.apps = [{ ...mine, usedBy: "you" }, onGitHub({ id: agents.id, account: "ana-bots", usedBy: "you", kind: null, addedAt: "2026-12-29T10:00:00Z", changedAt: "2026-12-29T10:00:00Z" })];
+    const add = page.getByRole("dialog", { name: "Add ana-bots?" });
+    await expect(add).toBeVisible({ timeout: 10_000 });
+    await add.getByRole("button", { name: "Add account" }).click();
+    await expect(accounts(page)).toHaveCount(2);
+    await expect(group(page, "Which one to use").getByRole("combobox")).toContainText("ana-bots");
+    await clean(page);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/github-${name}.png` });
+
+    await accounts(page).filter({ hasText: "ana-bots" }).click();
+    const reach = group(page, "Can reach");
+    await expect(reach.getByRole("listitem")).toHaveCount(6);
+    await expect(page.getByRole("textbox", { name: "Name" })).toHaveCount(0);
+    await clean(page);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/github-account-${name}.png`, fullPage: true });
+    await reach.getByRole("button", { name: "Show 2 more" }).click();
+    await expect(reach.getByRole("listitem")).toHaveCount(7);
+    await page.getByRole("button", { name: "Remove account…" }).click();
+    await expect(page.getByText("Git on this computer stays signed in.")).toBeVisible();
+    await clean(page);
+  });
+
+test("GitHub with no pick leaves each repo its own account", async ({ page }) => {
+  await open(page, "/settings/connectors/github", [onGitHub({ account: "ana" }), onGitHub({ id: agents.id, account: "ana-work", kind: "work" })]);
+  await expect(group(page, "Which one to use").getByRole("combobox")).toContainText("Each repo's own");
+  await page.goto(`/projects/${GARDEN}?view=context`);
+  await expect(page.getByRole("button", { name: "GitHub account, Each repo's own" })).toBeVisible();
 });

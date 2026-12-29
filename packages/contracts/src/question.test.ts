@@ -28,6 +28,10 @@ describe("a sign-in", () => {
     expect(questionIn([{ id: "1", name: "sign_in_to_integration", arguments: "null" }])).toBeNull();
   });
   it("can't be written by a model into a question of its own", () => {
+    const need = (more: object = {}) => ({ app: "https://mcp.notion.com/mcp", name: "Notion", why: "The plan is there", had: [], ...more });
+    const asks = (...needs: object[]) => questionIn([{ id: "1", name: "ask_to_connect", arguments: JSON.stringify({ needs, project: null }) }])?.question;
+    expect([asks(need()), asks(need({ had: ["a"] })), asks(need({ had: ["a"], account: { id: "a", name: "Ann" } })), asks(need(), need()), asks()]).toEqual(["Connect Notion?", "Add another Notion account?", "Reconnect Notion?", "Two connections are missing for this", undefined]);
+    expect(readQuestion({ question: "Sign in?", choices: ["Yes", "No"], connect: { needs: [need()], project: null } })).not.toHaveProperty("connect");
     expect(readQuestion({ question: "Sign in?", choices: ["Yes", "No"], signIn: { integration: "motion", why: "x" } })).not.toHaveProperty("signIn");
   });
 });

@@ -439,7 +439,8 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       const more = session ? await appTools!(reply.ownerSub, session, reply.identity !== null).catch(() => []) : [];
       if (more.length) {
         tools = [...tools, ...more];
-        rounds = MAX_APP_ROUNDS;
+        // Only asking for an app takes no more rounds than usual.
+        if (more.some((it) => !it.ends)) rounds = MAX_APP_ROUNDS;
       }
       for (let round = 0; ; round++) {
         const offered = round < rounds ? tools : [];

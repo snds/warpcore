@@ -3,12 +3,20 @@ import { BranchMark, Command, CommandGroup, CommandInput, CommandItem, CommandLi
 import { TaskRepo } from "@warpcore/contracts";
 import { type Account, RepoList } from "../tasks/repo-picker";
 import { repoPath } from "../tasks/task-words";
+import { useWorksAs, WorkAsList, WorksAsRow } from "./repo-account";
+import type { App } from "../settings/connectors/store";
+import { useConversation } from "./conversation-state";
 import { standing, standingWords, useBranches } from "./branches";
 
 /** The repo chip's list. The picked repo stands first and leads to its branches; any other is picked in one press. */
-export function RepoAndBranch({ repo, project, onPick, onNew }: { repo: TaskRepo | null; project: string | null; onPick: (repo: TaskRepo | null) => void; onNew: (name: string, accounts: Account[]) => void }) {
+export function RepoAndBranch({ repo, project, onPick, onNew, onDone, onAddAccount }: { repo: TaskRepo | null; project: string | null; onDone: () => void; onAddAccount: (app: App) => void; onPick: (repo: TaskRepo | null) => void; onNew: (name: string, accounts: Account[]) => void }) {
   const [branching, setBranching] = useState(false);
+  const [picking, setPicking] = useState(false);
   const branches = useBranches(repo);
+  const at = useWorksAs(repo);
+  // A pick belongs to a chat, so a chat not started yet has none to make.
+  const { session } = useConversation();
+  if (repo && picking) return <WorkAsList repo={repo} onBack={() => setPicking(false)} onDone={onDone} onAdd={onAddAccount} />;
   if (repo && branching) return <BranchList repo={repo} onBack={() => setBranching(false)} onPick={(baseRef) => onPick({ ...repo, baseRef })} />;
   return (
     <RepoList
@@ -19,7 +27,8 @@ export function RepoAndBranch({ repo, project, onPick, onNew }: { repo: TaskRepo
       onNew={onNew}
       chosen={
         repo && (
-          <CommandGroup>
+          <>
+            <CommandGroup>
             <CommandItem value="chosen" aria-current="true" aria-label={`${repoPath(repo.remote)}, ${repo.baseRef}. Pick a branch`} onSelect={() => setBranching(true)}>
               <BranchMark state={standing(repo.baseRef, branches)} aria-hidden />
               <span className="min-w-0 flex-1 truncate">{repoPath(repo.remote)}</span>
@@ -29,6 +38,8 @@ export function RepoAndBranch({ repo, project, onPick, onNew }: { repo: TaskRepo
               </span>
             </CommandItem>
           </CommandGroup>
+          {at && session && <WorksAsRow at={at} onOpen={() => setPicking(true)} />}
+          </>
         )
       }
     />

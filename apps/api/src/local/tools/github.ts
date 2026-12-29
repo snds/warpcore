@@ -60,6 +60,14 @@ export function readSshNames(text: string): string[] {
   return names;
 }
 
+/** The one of them gh and git use by themselves. */
+export function readGhActive(text: string): string | null {
+  const block = /^"?github\.com"?:[^\n]*\n((?:[ \t]+[^\n]*(?:\n|$))*)/m.exec(text)?.[1] ?? "";
+  // At the block's own depth: an account may hold anything below that.
+  const deep = /^[ \t]+/.exec(block)?.[0] ?? "";
+  return new RegExp(`^${deep}user:\\s*["']?([A-Za-z0-9-]{1,39})["']?\\s*$`, "m").exec(block)?.[1] ?? null;
+}
+
 /** `includeIf.gitdir:~/Work/.path` lines, as folders and the settings file each one uses. */
 export function readIncludes(text: string, home = homedir()): { dir: string; file: string }[] {
   const place = (path: string) => resolve(home, path.replace(/^~(?=\/|\\|$)/, home));

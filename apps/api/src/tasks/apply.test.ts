@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ALL_LEFT_OUT, applyHunks, createApplier, createGitHub, githubRepo, heldBriefly, NO_SIGN_IN, NO_TOKEN, NOT_GITHUB, parsePatch, PatchError, profileFor } from "./apply";
+import { ALL_LEFT_OUT, applyHunks, createApplier, createGitHub, GitHubError, githubRepo, heldBriefly, NO_SIGN_IN, NO_TOKEN, NOT_GITHUB, parsePatch, PatchError, profileFor } from "./apply";
 import { fakeGitHub } from "./fake-github";
 
 const TOKEN = "ghp_test_token_that_must_stay_on_the_server";
@@ -139,6 +139,26 @@ describe("Accept, against a fake GitHub", () => {
     await expect(off.apply(task("https://github.com/snds/hello.git"), CHANGE)).rejects.toThrow(NO_TOKEN);
     const on = createApplier({ github: createGitHub({ token: TOKEN }, fakeGitHub({ token: TOKEN, owner: "snds", repo: "hello", files: {} }).fetchFn), personalOwners: [] });
     expect(on.blockedFor(task("https://gitlab.com/snds/hello.git"))).toBe(NOT_GITHUB);
+  });
+
+  it("works as the account the task's chat has, and says why when that has to wait", async () => {
+    const hub = fakeGitHub({ token: TOKEN, owner: "snds", repo: "hello", files: { README } });
+    const asked: unknown[] = [];
+    let wait = false;
+    const applier = createApplier({
+      github: createGitHub({ token: "somebody else's" }, hub.fetchFn),
+      as: async (it, repo) => {
+        asked.push([it.sessionId, repo.repo]);
+        if (wait) throw new GitHubError(0, "bots can't change snds/hello.");
+        return createGitHub({ token: TOKEN }, hub.fetchFn);
+      },
+      personalOwners: [],
+    });
+    const mine = { ...task("https://github.com/snds/hello.git"), sessionId: "chat-1" };
+    expect((await applier.apply(mine, CHANGE)).how).toBe("pull_request");
+    expect(asked).toEqual([["chat-1", "hello"]]);
+    wait = true;
+    await expect(applier.apply(mine, CHANGE)).rejects.toThrow("bots can't change snds/hello.");
   });
 
   it("names a refused token plainly", async () => {

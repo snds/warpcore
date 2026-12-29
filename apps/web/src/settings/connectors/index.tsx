@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Banner, Button, EmptyState, Icon, IconTile, ListRow, SegmentedToggle, SegmentedToggleItem, Skeleton, StatusLabel, TextField, ToggleRow, useAppFrame } from "@unicron/ui";
-import { AccountUse, nameOfAccount, type AccountChoice, type ConnectedAppView } from "@warpcore/contracts/connected-apps";
+import { AccountUse, GITHUB_URL, nameOfAccount, type AccountChoice, type ConnectedAppView } from "@warpcore/contracts/connected-apps";
 import { settingsPath } from "../../chat/route";
 import { counted, meta } from "../../shell/format";
 import { navigate } from "../../shell/navigation";
@@ -9,22 +9,13 @@ import { RowChevron, RowGroup } from "../../shell/row-group";
 import { RemoveApp, Rules } from "../connected-apps";
 import { Choice, Page } from "../integrations/shared";
 import { wordsFor } from "../models/words";
-import { Face, KIND_WORDS, KindToggle, NewAccount, ProjectPicks, RemoveAccount, SameAccount, useAccountSignIn, WhoUses } from "./parts";
+import { CameBack, Face, KIND_WORDS, KindToggle, ProjectPicks, Reach, RemoveAccount, useAccountSignIn, useReturned, WhoUses } from "./parts";
 import { accountPath, appPath, changeAccount, choose, pickedIn, readApps, useApps, usedIn, type App } from "./store";
 
 const LIST = settingsPath("connectors");
 const NAMED = 3;
 /** "Warpcore, Synapse, and 2 more". */
 const some = (names: readonly string[]) => (names.length <= NAMED ? names.join(", ") : `${names.slice(0, NAMED).join(", ")}, and ${names.length - NAMED} more`);
-
-/** The account a server's sign-in came back with. Taken out of the address, so a reload doesn't ask again. */
-function useReturned() {
-  const [id, setId] = useState(() => new URLSearchParams(window.location.search).get("account"));
-  useEffect(() => {
-    if (window.location.search) window.history.replaceState(window.history.state, "", window.location.pathname);
-  }, []);
-  return [id, setId] as const;
-}
 
 /** One app: its accounts, which is used where, and what chats may do with it (accounts canvas, approved 2026-12-28). */
 function AppPage({ app, choices }: { app: App; choices: readonly AccountChoice[] }) {
@@ -33,13 +24,13 @@ function AppPage({ app, choices }: { app: App; choices: readonly AccountChoice[]
   const [came, setCame] = useReturned();
   const [problem, setProblem] = useState<string | null>(null);
   const [open, setOpen] = useState<"projects" | "remove" | null>(null);
-  const signIn = useAccountSignIn(app, (account) => setCame(account.id));
+  const signIn = useAccountSignIn((account) => setCame(account.id));
   const several = app.accounts.length > 1;
+  // gh and git keep GitHub's sign-ins, and chats get no abilities from it.
+  const hub = app.url === GITHUB_URL;
   const first = app.accounts[0]!;
   const usual = usedIn(app, choices, null);
   const other = [...projects].filter(([id]) => pickedIn(choices, app.url, id) !== "default");
-  const back = came ? app.accounts.find((it) => it.id === came) : undefined;
-  const isNew = back !== undefined && back.addedAt === back.changedAt && several;
   const watch = (work: Promise<unknown>) => {
     setProblem(null);
     work.catch((err: unknown) => setProblem(wordsFor(err)));
@@ -51,16 +42,16 @@ function AppPage({ app, choices }: { app: App; choices: readonly AccountChoice[]
   return (
     <Page title={app.name} back={{ href: LIST, label: "Connectors" }}>
       <div className="flex items-center gap-4">
-        <IconTile icon="plug" size="m" />
+        <IconTile icon={hub ? "branch" : "plug"} size="m" />
         <h1 className="min-w-0 flex-1 type-title text-text-body">{app.name}</h1>
-        <Button variant="secondary" loading={signIn.busy} onClick={() => void signIn.start()}>
+        <Button variant="secondary" loading={signIn.busy} onClick={() => void signIn.start(app)}>
           <Icon name="add" />
           Add account
         </Button>
       </div>
       {(signIn.problem ?? problem) && <Banner tone="critical" size="compact" title={signIn.problem ? `${app.name} didn't connect` : "That didn't change"} body={signIn.problem ?? problem!} />}
       {/* The list's own switch isn't on a phone's rows. */}
-      {phone && <ToggleRow label="On" checked={first.enabled} onCheckedChange={(enabled) => watch(changeAccount(first.id, { enabled }))} />}
+      {phone && !hub && <ToggleRow label="On" checked={first.enabled} onCheckedChange={(enabled) => watch(changeAccount(first.id, { enabled }))} />}
       <RowGroup label={several ? "Accounts" : "Account"} title={several ? "Accounts" : "Account"}>
         {app.accounts.map((it) => {
           const name = several || it.account ? nameOfAccount(it, app.accounts) : "Connected";
@@ -78,7 +69,7 @@ function AppPage({ app, choices }: { app: App; choices: readonly AccountChoice[]
               onClick={() => navigate(accountPath(it))}
               action={
                 out && !phone ? (
-                  <Button size="sm" aria-label={`Reconnect ${name}`} onClick={() => void signIn.start(it)}>
+                  <Button size="sm" aria-label={`Reconnect ${name}`} onClick={() => void signIn.start(app, it)}>
                     Reconnect
                   </Button>
                 ) : (
@@ -100,7 +91,7 @@ function AppPage({ app, choices }: { app: App; choices: readonly AccountChoice[]
               <Choice
                 label="Work your agents do"
                 value={usual?.id ?? "none"}
-                words={{ ...(usual ? {} : { none: "None" }), ...Object.fromEntries(app.accounts.filter((it) => it.onlyProject === null).map((it) => [it.id, nameOfAccount(it, app.accounts)])) }}
+                words={{ ...(usual ? {} : { none: hub ? "Each repo's own" : "None" }), ...Object.fromEntries(app.accounts.filter((it) => it.onlyProject === null).map((it) => [it.id, nameOfAccount(it, app.accounts)])) }}
                 onChange={(id) => id !== "none" && watch(choose(app.url, { in: "default" }, id))}
               />
             }
@@ -121,15 +112,16 @@ function AppPage({ app, choices }: { app: App; choices: readonly AccountChoice[]
           )}
         </RowGroup>
       )}
-      <Rules title="Chats may" abilities={app.accounts.flatMap((it) => it.abilities).filter((it, n, all) => all.findIndex((one) => one.name === it.name) === n)} rules={first.rules} onChange={(rules) => watch(changeAccount(first.id, { rules }))} />
-      <div className="flex">
-        <Button variant="ghost-destructive" onClick={() => setOpen("remove")}>
-          {`Remove ${app.name}…`}
-        </Button>
-      </div>
+      {!hub && <Rules title="Chats may" abilities={app.accounts.flatMap((it) => it.abilities).filter((it, n, all) => all.findIndex((one) => one.name === it.name) === n)} rules={first.rules} onChange={(rules) => watch(changeAccount(first.id, { rules }))} />}
+      {!hub && (
+        <div className="flex">
+          <Button variant="ghost-destructive" onClick={() => setOpen("remove")}>
+            {`Remove ${app.name}…`}
+          </Button>
+        </div>
+      )}
       {signIn.waiting}
-      {back && isNew && <NewAccount app={app} account={back} onClose={() => setCame(null)} />}
-      {back && !isNew && back.state === "connected" && <SameAccount app={app} account={back} onClose={() => setCame(null)} onAgain={() => (setCame(null), void signIn.start())} />}
+      {came && <CameBack app={app} id={came} onClose={() => setCame(null)} onAgain={() => void signIn.start(app)} />}
       {open === "projects" && <ProjectPicks app={app} choices={choices} onClose={() => setOpen(null)} />}
       {open === "remove" && <RemoveApp name={app.name} accounts={app.accounts} onClose={() => setOpen(null)} onRemoved={() => (navigate(LIST, { replace: true }), void readApps())} />}
     </Page>
@@ -140,11 +132,12 @@ function AppPage({ app, choices }: { app: App; choices: readonly AccountChoice[]
 function AccountPage({ app, account, choices }: { app: App; account: ConnectedAppView; choices: readonly AccountChoice[] }) {
   const projects = useProjectNames();
   const several = app.accounts.length > 1;
+  const hub = app.url === GITHUB_URL;
   const name = nameOfAccount(account, app.accounts);
   const [draft, setDraft] = useState(account.account);
   const [problem, setProblem] = useState<string | null>(null);
   const [open, setOpen] = useState<"projects" | "remove" | null>(null);
-  const signIn = useAccountSignIn(app, () => {});
+  const signIn = useAccountSignIn(() => {});
   const watch = (work: Promise<unknown>) => {
     setProblem(null);
     work.catch((err: unknown) => setProblem(wordsFor(err)));
@@ -170,16 +163,18 @@ function AccountPage({ app, account, choices }: { app: App; account: ConnectedAp
         )}
       </div>
       {(signIn.problem ?? problem) && <Banner tone="critical" size="compact" title={signIn.problem ? `${app.name} didn't connect` : "That didn't change"} body={signIn.problem ?? problem!} />}
-      <TextField label="Name" maxLength={80} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={rename} onKeyDown={(e) => e.key === "Enter" && rename()} />
+      {/* GitHub's own name for it can't change here. */}
+      {!hub && <TextField label="Name" maxLength={80} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={rename} onKeyDown={(e) => e.key === "Enter" && rename()} />}
+      {hub && !out && <Reach account={account} />}
       <RowGroup label="Sign-in" title="Sign-in">
         <ListRow
           role="listitem"
           size="compact" metaStyle="plain"
           leading={<Icon name="user" tone="muted" />}
           title={out ? "Signed out" : "Connected"}
-          meta={out ? <StatusLabel state="needs-you">Chats can't use it</StatusLabel> : `Since ${new Date(account.addedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`}
+          meta={out ? <StatusLabel state="needs-you">Chats can't use it</StatusLabel> : hub ? undefined : `Since ${new Date(account.addedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`}
           action={
-            <Button size="sm" variant={out ? "default" : "secondary"} loading={signIn.busy} onClick={() => void signIn.start(account)}>
+            <Button size="sm" variant={out ? "default" : "secondary"} loading={signIn.busy} onClick={() => void signIn.start(app, account)}>
               Reconnect
             </Button>
           }
@@ -201,11 +196,13 @@ function AccountPage({ app, account, choices }: { app: App; account: ConnectedAp
           />
         </RowGroup>
       )}
-      <div className="flex">
-        <Button variant="ghost-destructive" onClick={() => setOpen("remove")}>
-          Remove account…
-        </Button>
-      </div>
+      {(!hub || several) && (
+        <div className="flex">
+          <Button variant="ghost-destructive" onClick={() => setOpen("remove")}>
+            Remove account…
+          </Button>
+        </div>
+      )}
       {signIn.waiting}
       {open === "projects" && <ProjectPicks app={app} choices={choices} onClose={() => setOpen(null)} />}
       {open === "remove" && (several ? <RemoveAccount app={app} account={account} choices={choices} onClose={() => setOpen(null)} onRemoved={gone} /> : <RemoveApp name={app.name} accounts={app.accounts} onClose={() => setOpen(null)} onRemoved={gone} />)}

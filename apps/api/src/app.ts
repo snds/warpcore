@@ -257,7 +257,7 @@ export function createApp(
   if (docs) app.route("/recent", recentRoutes(docs, projects, brains));
   if (sources) app.route("/sources", sourceRoutes(sources));
   app.route("/skill-sources", skillSourceRoutes(skillSources, isOwner));
-  if (lessons) app.route("/lessons", lessonRoutes(lessons, isOwner));
+  if (lessons) app.route("/lessons", lessonRoutes(lessons, isOwner, async (id) => void (await integrationChecks?.forgot(id))));
   app.route("/integrations", integrationRoutes(integrations, isOwner, integrationChecks));
   app.route("/workspace-repo", workspaceRepoRoutes(workspaceRepo, isOwner));
   if (updates) app.route("/updates", updateRoutes(updates.service, updates.isOwner));

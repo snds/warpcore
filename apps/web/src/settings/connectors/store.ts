@@ -8,7 +8,7 @@ import { wordsFor } from "../models/words";
 
 /** The person's apps, each one's accounts, and which account is used where, for the pages under Connectors. */
 export type App = { key: string; url: string; name: string; accounts: ConnectedAppView[] };
-type State = { apps: App[]; choices: AccountChoice[] } | { failed: string } | null;
+type State = { available: boolean; apps: App[]; choices: AccountChoice[] } | { failed: string } | null;
 let state: State = null;
 const listeners = new Set<() => void>();
 const set = (next: State) => {
@@ -32,10 +32,10 @@ export const accountPath = (account: Pick<ConnectedAppView, "id">) => settingsPa
 
 export async function readApps(): Promise<App[]> {
   try {
-    const [{ apps: all }, { choices }] = await Promise.all([apiRequest(ConnectedAppsResponse, "/connectors/apps"), apiRequest(AccountChoicesResponse, "/connectors/apps/choices")]);
+    const [{ available, apps: all }, { choices }] = await Promise.all([apiRequest(ConnectedAppsResponse, "/connectors/apps"), apiRequest(AccountChoicesResponse, "/connectors/apps/choices")]);
     const apps = byApp(all);
     namePlaces(apps.flatMap((app) => [[app.key, { name: app.name }] as const, ...app.accounts.map((it) => [it.id, { name: nameOfAccount(it, app.accounts), parent: { label: app.name, href: appPath(app) } }] as const)]));
-    set({ apps, choices });
+    set({ available, apps, choices });
     return apps;
   } catch (err) {
     // A list that's there stays; the next read may answer.
