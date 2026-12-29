@@ -168,11 +168,19 @@ describe("what the tray is told", { timeout: 30_000 }, () => {
   });
 
   it("an update and Synapse's items, to their owners alone", async () => {
-    const status = { enabled: true, state: "available", offered: "2.0.0", install: { kind: "helper" } } as UpdateStatus;
+    const status = { enabled: true, state: "available", offered: "2.0.0", install: { kind: "helper" }, history: [] as UpdateStatus["history"] } as UpdateStatus;
     const update = updateSource(async () => status, tick);
     expect(await update.read(look())).toMatchObject([{ stamp: "2.0.0", action: { kind: "restart" } }]);
     expect(await update.read(look(false))).toEqual([]);
     expect(await update.read(look(null))).toBeNull();
+
+    // A server that updates itself says nothing of one that goes in by itself, only what waits or went wrong.
+    const itself = { ...status, install: { kind: "service-app" }, history: [], serviceApp: { downloaded: true, previous: null, mode: { mode: "nothing_lost" }, serviceAppOffered: null, host: { database: false } } } as UpdateStatus;
+    const said = (over: Partial<UpdateStatus>) => updateSource(async () => ({ ...itself, ...over }), tick).read(look());
+    expect(await said({})).toEqual([]);
+    expect(await said({ serviceApp: { ...itself.serviceApp!, host: { database: true } } })).toMatchObject([{ action: { kind: "restart" }, body: "It changes the database, so it waits for you." }]);
+    const ended = { version: "2.0.0", from: "1.0.0", at: "2026-12-28T10:00:00Z", ok: false, failedStep: "after", error: "It went back.", backup: null, selfTest: null };
+    expect(await said({ state: "rolled_back", history: [ended] })).toMatchObject([{ tone: "stopped", title: "Warpcore didn't update", body: "It went back.", action: { path: "/settings/about" } }]);
 
     const glance = async () => ({
       app: "Synapse", workspace: "workspace", locked: false, state: { dot: "urgent", words: "Needs a fix" }, handled: 0, devices: [],

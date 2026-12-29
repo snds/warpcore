@@ -18,6 +18,44 @@ flowchart LR
 - **Minutes:** layers come from the Actions cache, and an image whose inputs were built before (`:inputs-<hash>`) is only retagged. Old versions are pruned (web 10, api 20, sandbox 6, artifacts 10, server 10).
 - **The warpcore-server channel**, signed, for the service app ([below](#the-warpcore-server-channel)).
 
+## Updates on the server itself
+
+How Sean's server updates (D29). `deploy/host/update.sh` runs on Unraid every minute, outside any container, so nothing reachable from outside holds Docker. It builds from the checkout, so it needs no sign-in to the registry, and it takes changes to `warpcore.yaml` and the gateway too: **by hand** below doesn't apply to it.
+
+```mermaid
+flowchart LR
+  feed["latest.json: ready<br/>(every check passed)"] -. every 5 min .-> up[update.sh]
+  ui[Settings → Updates] -- asks, through a folder --> up
+  up --> build[build, Warpcore still runs] --> free{work running?}
+  free -- yes --> wait[wait] --> free
+  free -- no --> bk[backup] --> swap[swap] --> ok{healthy?}
+  ok -- yes --> done[new version]
+  ok -- no --> back[version before]
+```
+
+- **Ready** is `warpcore-main`'s `latest.json`, which CI writes only after every check passes on that commit of `main`. The script takes the commit from it, and refuses one that isn't on `main` or isn't ahead of this server.
+- **When it goes in:** by itself when no work is running, unless Settings says **When I choose** or a window.
+- **A change to the database** (`apps/api/drizzle`) never goes in by itself. It waits for **Update now**, and isn't followed by **Roll back**: an older version may not read the newer database.
+- **A version that doesn't start** is swapped back for the images and files kept from before, the tray says so, and it isn't tried again by itself. The database isn't put back: the backup's name is under **Recent**, for `restore.sh`.
+- **Anything that fails sooner** (a build, a missing setting, the backup, no room) changes nothing.
+- **A server restart part way** is picked up on the next look.
+
+**Set it up,** once, in the Unraid terminal. It installs the newest ready version, keeps the schedule on `/boot`, and ends with DONE or FAILED. It's safe to run again:
+
+```sh
+cd /mnt/user/appdata/warpcore/src && git fetch origin main && git show origin/main:deploy/host/update.sh > /tmp/update.sh && bash /tmp/update.sh setup
+```
+
+**Turn it off** in Settings with **When I choose**. To remove it: delete `/boot/config/plugins/dynamix/warpcore-updates.cron` and run `update_cron`.
+
+| Where | What |
+|---|---|
+| `updater/status/status` | Where it stands, written by the script, read-only to the API |
+| `updater/requests/` | `request`, `policy` and `free`, written by the API. The script matches each value against a fixed pattern |
+| `updater/update.log` | What it did |
+
+Never `--remove-orphans` on this server: `warpcore-backup-1` looks like one, and it's the backup. The service app below is the other way to update, for a server that pulls images; never run both.
+
 ## What the server does
 
 With the service app, see [The service app](#the-service-app-warpcore-server). Without it (a server not moved over yet), as before:

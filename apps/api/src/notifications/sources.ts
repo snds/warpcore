@@ -131,8 +131,25 @@ export function updateSource(status: () => Promise<UpdateStatus>, clock = Date.n
       if (owner === null) return null;
       if (!owner) return [];
       const now = await ask(fresh);
+      // One that went in, or didn't, with nobody watching: said once, until something newer is ready.
+      const last = now.history[0];
+      if (now.enabled && now.serviceApp?.host && ["failed", "rolled_back"].includes(now.state) && last && !last.ok && last.version === now.offered)
+        return [
+          {
+            id: "server",
+            stamp: `${now.offered} ${last.at}`,
+            kind: "update",
+            tone: "stopped",
+            title: "Warpcore didn't update",
+            body: last.error ?? "It's still on the version before.",
+            canSnooze: true,
+            action: { kind: "open", path: "/settings/about" },
+          },
+        ];
       // Checking, or part way through one: it isn't known yet.
       if (!["available", "up_to_date"].includes(now.state)) return null;
+      // It goes in by itself, so there's nothing to say.
+      if (now.serviceApp?.host && now.serviceApp.mode.mode !== "manual" && !now.serviceApp.host.database) return [];
       if (!now.enabled || now.state !== "available" || !now.offered || (now.serviceApp && !now.serviceApp.downloaded)) return [];
       const oneClick = now.install?.kind === "helper" || now.install?.kind === "service-app";
       return [
@@ -142,7 +159,7 @@ export function updateSource(status: () => Promise<UpdateStatus>, clock = Date.n
           kind: "update",
           tone: "info",
           title: "Warpcore update is ready",
-          body: oneClick ? "Restarting takes a few seconds." : "It needs a step on the server.",
+          body: now.serviceApp?.host?.database ? "It changes the database, so it waits for you." : oneClick ? "Restarting takes a few seconds." : "It needs a step on the server.",
           canSnooze: true,
           action: oneClick ? { kind: "restart" } : { kind: "open", path: "/settings/about" },
         },

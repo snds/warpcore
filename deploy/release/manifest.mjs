@@ -22,7 +22,7 @@ export function needsHands(path) {
   if (/^apps\/(provider-admin|ollama-repair)\//.test(path)) return true;
   if (!path.startsWith("deploy/")) return false;
   if (path === "deploy/Dockerfile" || path === "deploy/nginx.conf") return false;
-  if (path.startsWith("deploy/release/") || path.startsWith("deploy/archive/") || path.endsWith(".md")) return false;
+  if (path.startsWith("deploy/release/") || path.startsWith("deploy/host/") || path.startsWith("deploy/archive/") || path.endsWith(".md")) return false;
   if (path.startsWith("deploy/server/") || path.startsWith("deploy/backup/")) return false;
   return true;
 }
