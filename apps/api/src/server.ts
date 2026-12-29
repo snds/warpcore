@@ -29,6 +29,7 @@ import { createTools } from "./local/tools/tools";
 import { createPastWork } from "./local/past-work/past-work";
 import { nameThePerson, picturePerson } from "./local/person";
 import { createWorkspaceProjects } from "./local/workspace-projects";
+import { createUpkeep } from "./local/upkeep";
 import { createShell } from "./local/shell";
 import { createComputer, tasksFolder } from "./local/tasks/computer";
 import { createYourServer } from "./local/your-server";
@@ -380,7 +381,7 @@ const app = createApp(
   profiles,
   glance,
   engineForChanges,
-  localModels && tools && yourServer ? { models: localModels.thisComputer, tools, projects: createWorkspaceProjects({ store: projectStore, contexts: contextFolders, workspaceDir: config.workspaceDir, repos: tools.repos }), server: yourServer, pastWork, shell: createShell({ input: process.stdin, output: process.stdout }), workspaceRepo: createWorkspaceForServer({ dir: config.workspaceDir, tools, server: yourServer }) } : null,
+  localModels && tools && yourServer ? { models: localModels.thisComputer, tools, projects: createWorkspaceProjects({ store: projectStore, contexts: contextFolders, workspaceDir: config.workspaceDir, repos: tools.repos }), server: yourServer, pastWork, shell: createShell({ input: process.stdin, output: process.stdout }), upkeep: createUpkeep(), workspaceRepo: createWorkspaceForServer({ dir: config.workspaceDir, tools, server: yourServer }) } : null,
   push,
   tray,
   chatCopies,

@@ -1,11 +1,12 @@
 import type { ApiError, Identity } from "@warpcore/contracts";
-import { AddWorkspaceProjectsRequest, HelperRequest, LinkGitHubRequest, NewRepoRequest, type NewRepoResponse, OpenAtLogin, GitHubRepoName, type RepoBranches, type ReposHere, ServerSignInRequest, type ThisComputer, type ToolsHere, type WorkspaceProjectsResponse, type YourServer } from "@warpcore/contracts/this-computer";
+import { AddWorkspaceProjectsRequest, ChangeUpkeepNetwork, HelperRequest, LinkGitHubRequest, NewRepoRequest, type NewRepoResponse, OpenAtLogin, GitHubRepoName, type RepoBranches, type ReposHere, ServerSignInRequest, type ThisComputer, type ToolsHere, type UpkeepNetwork, type WorkspaceProjectsResponse, type YourServer } from "@warpcore/contracts/this-computer";
 import { type ImportPreview, type ImportResponse, type PastWork, PastWorkRetry, PastWorkSettings, PastWorkSource } from "@warpcore/contracts";
 import { Hono } from "hono";
 import type { AccessVariables } from "../access";
 import type { NewRepoTrouble, Tools } from "./tools/tools";
 import type { PastWorkHere } from "./past-work/past-work";
 import type { Shell } from "./shell";
+import type { Upkeep } from "./upkeep";
 import type { LocalModels } from "./models/models";
 import type { WorkspaceProjects } from "./workspace-projects";
 import type { YourServerLink } from "./your-server";
@@ -19,13 +20,13 @@ const NO_NEW_REPO: Record<NewRepoTrouble, [409 | 403 | 503, ApiError["error"]]> 
   unknown: [503, { code: "provider_unreachable", message: "GitHub didn't answer, so check there before trying again." }],
 };
 
-export type ThisComputerParts = { models: LocalModels["thisComputer"]; tools: Tools; projects: WorkspaceProjects; server: YourServerLink; pastWork: PastWorkHere | null; shell: Shell; workspaceRepo?: WorkspaceForServer };
+export type ThisComputerParts = { models: LocalModels["thisComputer"]; tools: Tools; projects: WorkspaceProjects; server: YourServerLink; pastWork: PastWorkHere | null; shell: Shell; upkeep: Upkeep; workspaceRepo?: WorkspaceForServer };
 
 /**
  * What can answer chats from this computer, and the tools on it, for setup and Settings. Only the desktop app's own server has these, behind
  * its door, so whoever asks is the person at this computer.
  */
-export function thisComputerRoutes({ models, tools, projects, server, pastWork, shell, workspaceRepo }: ThisComputerParts, isOwner: (identity: Identity) => boolean) {
+export function thisComputerRoutes({ models, tools, projects, server, pastWork, shell, upkeep, workspaceRepo }: ThisComputerParts, isOwner: (identity: Identity) => boolean) {
   const invalid = (message: string) => ({ error: { code: "invalid_request", message } }) satisfies ApiError;
   const gone = (message: string) => ({ error: { code: "not_found", message } }) satisfies ApiError;
   const past = new Hono<{ Variables: AccessVariables }>()
@@ -97,6 +98,16 @@ export function thisComputerRoutes({ models, tools, projects, server, pastWork, 
       const on = await shell.openAtLogin(body.data.on);
       // Said as the system has it, which may not be what was asked.
       return on === null ? c.json(gone("This app can't change that."), 404) : c.json<OpenAtLogin>({ on });
+    })
+    .get("/upkeep", async (c) => {
+      const network = await upkeep.network();
+      return network ? c.json<UpkeepNetwork>(network) : c.json(gone("No upkeep is set up on this computer."), 404);
+    })
+    .put("/upkeep", async (c) => {
+      const body = ChangeUpkeepNetwork.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json(invalid("Say what upkeep may use."), 400);
+      const network = await upkeep.change(body.data);
+      return network ? c.json<UpkeepNetwork>(network) : c.json(gone("No upkeep is set up on this computer."), 404);
     })
     .get("/server", (c) => c.json<YourServer>(server.status()))
     .post("/server/sign-in", async (c) => {

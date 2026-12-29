@@ -100,6 +100,44 @@ function OpenAtLoginRow() {
   return <ToggleRow label="Open at login" description="Warpcore starts when you log in to this computer." checked={on} onCheckedChange={change} />;
 }
 
+/** As `UpkeepNetwork` in contracts' this-computer. */
+const UpkeepUses = z.object({ github: z.boolean(), trackers: z.boolean() });
+type UpkeepUses = z.infer<typeof UpkeepUses>;
+const UPKEEP_USES: { key: keyof UpkeepUses; label: string }[] = [
+  { key: "github", label: "GitHub" },
+  { key: "trackers", label: "Issue trackers" },
+];
+
+/** What the workspace's nightly upkeep may reach. Only where it's set up on this computer; Synapse shows the same switches. */
+function UpkeepRows() {
+  const toast = useToast();
+  const [uses, setUses] = useState<UpkeepUses | null>(null);
+  useEffect(() => {
+    let live = true;
+    apiRequest(UpkeepUses, "/this-computer/upkeep").then(
+      (now) => live && setUses(now),
+      () => {},
+    );
+    return () => void (live = false);
+  }, []);
+  if (!uses) return null;
+  const change = (key: keyof UpkeepUses, on: boolean) => {
+    setUses({ ...uses, [key]: on });
+    apiRequest(UpkeepUses, "/this-computer/upkeep", { [key]: on }, "PUT").then(setUses, () => {
+      setUses((now) => now && { ...now, [key]: !on });
+      toast("That didn't save. Try again.");
+    });
+  };
+  return (
+    <div>
+      <SectionHeader title="Nightly upkeep may use" level={3} />
+      {UPKEEP_USES.map(({ key, label }) => (
+        <ToggleRow key={key} label={label} checked={uses[key]} onCheckedChange={(on: boolean) => change(key, on)} />
+      ))}
+    </div>
+  );
+}
+
 const size = (bytes: number) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.ceil(bytes / 1e6)} MB`);
 
 /** What it keeps, then how far it's got. */
@@ -183,6 +221,7 @@ export function GeneralSettings({ theme, onTheme }: { theme: Theme; onTheme: (th
         />
         {here && <OpenAtLoginRow />}
       </div>
+      {here && <UpkeepRows />}
     </div>
   );
 }
