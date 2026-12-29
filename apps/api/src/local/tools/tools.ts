@@ -4,12 +4,13 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { AccountKind, GitHubRepoName, type LinkGitHubRequest, type NewRepoRequest, type NewRepoResponse, type RepoBranches, type ReposHere, type ToolsHere } from "@warpcore/contracts/this-computer";
+import type { ReachResponse } from "@warpcore/contracts/connected-apps";
 import { z } from "zod";
 import { synapseDataDir } from "../../workspace/find-synapse";
 import { command, environment, findProgram, run } from "../models/programs";
 import { mainBranch } from "../workspace-projects";
 import { branchesHere, branchesOnGitHub, putTogether } from "./branches";
-import { accountFor, findRepos, kindsOf, readGhHosts, readIncludes, readSshNames, type Repo } from "./github";
+import { accountFor, findRepos, kindsOf, readGhActive, readGhHosts, readIncludes, readSshNames, type Repo } from "./github";
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
@@ -20,6 +21,9 @@ const Kept = z.object({
   repos: z.record(z.string(), z.string()).default({}),
   kinds: z.record(z.string(), AccountKind).default({}),
   seen: z.array(Seen).default([]),
+  /** Who the last look found. */
+  logins: z.array(z.string()).default([]),
+  guessed: z.record(z.string(), AccountKind.nullable()).default({}),
 });
 type Kept = z.infer<typeof Kept>;
 
@@ -31,6 +35,7 @@ const CREATE_MS = 20_000;
 /** Owners asked about in one look. Past this, the rest ask the person. */
 const MAX_OWNERS = 12;
 
+const Repos = z.array(z.object({ full_name: z.string(), permissions: z.object({ push: z.boolean() }).partial().optional() }));
 /** GitHub's answer to a new repo, as far as it's read. */
 const Made = z.object({ full_name: GitHubRepoName, default_branch: z.string().min(1).max(255) });
 /** `taken`: the account has one by that name. `refused`: the sign-in may not make repos. `unknown`: no answer, so it may be there. */
@@ -45,6 +50,9 @@ export function createTools({ file, synapseOff, fetchFn = fetch, parts }: { file
   let looked = false;
   let looking: Promise<void> | null = null;
   let waiting: ChildProcess | null = null;
+  /** The account gh uses by itself, as of the last look. */
+  let active: string | null = null;
+  let signedIn: (it: { login: string; before: string[] }) => Promise<void> = async () => undefined;
 
   const read = async (): Promise<Kept> => {
     const text = await readFile(file, "utf8").catch(() => "{}");
@@ -90,6 +98,15 @@ export function createTools({ file, synapseOff, fetchFn = fetch, parts }: { file
     return (said?.ok && /^password=(.+)$/m.exec(said.out)?.[1]) || null;
   };
 
+  /** One account's own sign-in, and never another's: git's keeper may answer with whichever it has. */
+  const tokenOf = async (login: string): Promise<string | null> => {
+    const [gh, git] = [await find("gh"), await findGit()];
+    const said = gh ? await ask(gh, ["auth", "token", "--hostname", "github.com", "--user", login], { env: QUIET }) : null;
+    const token = (said?.ok && said.out.trim()) || (git ? await fromGit(git, login) : null);
+    const who = token ? (await askGitHub("/user", token))?.login : null;
+    return token && typeof who === "string" && same(who, login) ? token : null;
+  };
+
   const lookNow = async () => {
     const git = await findGit();
     if (!git) {
@@ -105,6 +122,8 @@ export function createTools({ file, synapseOff, fetchFn = fetch, parts }: { file
       ask(git, ["config", "--global", "--get-regexp", "^includeif\\..*\\.path$"]),
       ask(git, ["config", "--get-all", "credential.helper"]),
     ]);
+
+    active = gh ? readGhActive(hosts) : null;
 
     /** Each account's sign-in, in memory for this look only. */
     const tokens = new Map<string, string | null>();
@@ -176,6 +195,8 @@ export function createTools({ file, synapseOff, fetchFn = fetch, parts }: { file
     for (const it of repos) (by.find(({ login }) => login === accountFor(it, signals))?.repos ?? unmatched).push(it);
     const kind = kindsOf(by, kinds);
     await keep((kept) => {
+      kept.logins = accounts;
+      kept.guessed = kind;
       kept.seen = by.flatMap<SeenRepo>(({ login, repos: mine }) => mine.map((it) => ({ repo: it.repo, dir: it.dir, kind: kind[login] ?? null, login }))).concat(unmatched.map((it) => ({ repo: it.repo, dir: it.dir, kind: null })));
     }).catch(() => undefined);
     github = {
@@ -242,12 +263,8 @@ export function createTools({ file, synapseOff, fetchFn = fetch, parts }: { file
 
     /** Makes a repo in one of the accounts signed in here. Only on the person's own press: it's real, on GitHub. */
     createRepo: async ({ login, name, private: hidden }: NewRepoRequest): Promise<NewRepoResponse | { trouble: NewRepoTrouble }> => {
-      const [gh, git] = [await find("gh"), await findGit()];
-      const said = gh ? await ask(gh, ["auth", "token", "--hostname", "github.com", "--user", login], { env: QUIET }) : null;
-      const token = (said?.ok && said.out.trim()) || (git ? await fromGit(git, login) : null);
-      // git's keeper may answer with another account's: a repo must never land in the wrong one.
-      const who = token ? (await askGitHub("/user", token))?.login : null;
-      if (!token || typeof who !== "string" || !same(who, login)) return { trouble: "signed-out" };
+      const token = await tokenOf(login);
+      if (!token) return { trouble: "signed-out" };
       try {
         const response = await fetchFn("https://api.github.com/user/repos", {
           method: "POST",
@@ -271,13 +288,44 @@ export function createTools({ file, synapseOff, fetchFn = fetch, parts }: { file
      * The sign-in for one repo, for a change the person just accepted: its own account's, or the one this computer
      * uses for GitHub when nothing says. Asked of gh or git each time, never kept in a file.
      */
-    signInFor: async (repo: string): Promise<string | null> => {
+    signInFor: async (repo: string, as?: string): Promise<string | null> => {
+      if (as) return tokenOf(as);
       const kept = await read();
       const login = kept.seen.find((it) => same(it.repo, repo))?.login ?? Object.entries(kept.repos).find(([name]) => same(name, repo))?.[1];
       const [gh, git] = [await find("gh"), await findGit()];
       const said = gh ? await ask(gh, ["auth", "token", "--hostname", "github.com", ...(login ? ["--user", login] : [])], { env: QUIET }) : null;
       return (said?.ok && said.out.trim()) || (git ? ((login && (await fromGit(git, login))) || (login ? null : await fromGit(git))) : null);
     },
+
+    /** The accounts here, without looking again unless nobody has: a chat asks this. */
+    known: async (): Promise<{ logins: string[]; kinds: Record<string, AccountKind>; guessed: Record<string, AccountKind | null> }> => {
+      const { logins, kinds, guessed } = await read();
+      return { logins, kinds, guessed };
+    },
+
+    /** Whether an account may change a repo. Null: GitHub didn't say. */
+    may: async (repo: string, login: string): Promise<boolean | null> => {
+      const token = await tokenOf(login);
+      if (!token) return null;
+      try {
+        const response = await fetchFn(`https://api.github.com/repos/${repo}`, { redirect: "error", headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "user-agent": "warpcore" }, signal: AbortSignal.timeout(API_MS) });
+        // GitHub says "not found" for a private repo the account can't open.
+        if (response.status === 404) return false;
+        return response.ok ? ((await response.json()) as { permissions?: { push?: boolean } }).permissions?.push === true : null;
+      } catch {
+        return null;
+      }
+    },
+
+    /** The repos an account can open, the last changed first. Null: it isn't signed in, or GitHub didn't answer. */
+    reach: async (login: string): Promise<ReachResponse | null> => {
+      const token = await tokenOf(login);
+      const said = token ? Repos.safeParse(await askGitHub("/user/repos?per_page=100&sort=pushed", token)).data : null;
+      return said ? { repos: said.map((it) => ({ repo: it.full_name, change: it.permissions?.push === true })), more: said.length === 100 } : null;
+    },
+
+    /** Told once a sign-in is done: whose it was, and who was here before. */
+    onSignIn: (listener: typeof signedIn) => void (signedIn = listener),
 
     link: async (change: LinkGitHubRequest) => {
       await keep((kept) => {
@@ -294,6 +342,7 @@ export function createTools({ file, synapseOff, fetchFn = fetch, parts }: { file
       const [gh, git] = [await find("gh"), await findGit()];
       const it = gh ? command(gh, ["auth", "login", "--hostname", "github.com", "--git-protocol", "https", "--web"]) : git ? command(git, ["credential-manager", "github", "login", "--browser"]) : null;
       if (!it) return status();
+      const [before, usual] = [(await read()).logins, active];
       const child = start(it.file, it.args, { ...it.options, cwd: home, env: environment(), stdio: ["pipe", "pipe", "pipe"] });
       waiting = child;
       github = { ...github, code: null, failed: false };
@@ -313,6 +362,13 @@ export function createTools({ file, synapseOff, fetchFn = fetch, parts }: { file
         waiting = null;
         await looking;
         await look();
+        if (ok) {
+          const { logins } = await read();
+          const login = logins.find((one) => !before.some((had) => same(had, one))) ?? active;
+          if (login) await signedIn({ login, before }).catch(() => undefined);
+          // gh turns to the newest account. The person's own terminal goes on as it was.
+          if (gh && usual && active && !same(usual, active)) await ask(gh, ["auth", "switch", "--hostname", "github.com", "--user", usual], { env: QUIET });
+        }
         github = { ...github, failed: !ok && github.accounts.length === 0 };
       };
       child.once("error", () => void end(false));

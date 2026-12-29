@@ -31,6 +31,11 @@ project**. Taking an app out of a project never signs you out.
 When a chat needs an app or an account that isn't there, it asks for everything missing in one card. Connect it from
 the card, and the chat goes on by itself. You can also let it start without, or say **Not now**.
 
+On your own computer, **GitHub** works the same way. Warpcore uses the accounts git and gh are signed in to, and **Add
+account** gives you a code to type on GitHub's page. Until you pick one, each repo keeps its own account. Changes you
+accept are opened as the account the chat or project uses. If that account can't change the repo, Warpcore says so and
+waits. Removing a GitHub account here leaves git signed in.
+
 Removing an account shows what uses it, so you can pick another first.
 
 ## Connect Linear

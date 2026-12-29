@@ -41,6 +41,7 @@ export const ROUTES: Record<string, RouteRule> = {
   "PUT /api/connectors/apps/choices": owner,
   "POST /api/connectors/apps/look": owner,
   "POST /api/connectors/apps": owner,
+  "GET /api/connectors/apps/:id/repos": owner,
   "POST /api/connectors/apps/:id/sign-in": owner,
   "PATCH /api/connectors/apps/:id": owner,
   "DELETE /api/connectors/apps/:id": owner,

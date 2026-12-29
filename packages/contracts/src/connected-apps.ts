@@ -27,6 +27,9 @@ export const LISTED_APPS: readonly ListedApp[] = [
   { id: "sentry", name: "Sentry", does: "Errors and crashes", kind: "code", url: "https://mcp.sentry.dev/mcp" },
 ];
 
+/** GitHub has accounts like any app here, but gh and git on this computer keep the sign-ins, and chats get no abilities from it. */
+export const GITHUB_URL = "https://github.com";
+
 export const listedApp = (url: string): ListedApp | null => LISTED_APPS.find((app) => app.url === url) ?? null;
 
 /** Https, a named host outside this server, and nothing secret in the address. */
@@ -92,7 +95,7 @@ export const AccountChoicesResponse = z.object({ choices: z.array(AccountChoice)
 export type AccountChoicesResponse = z.infer<typeof AccountChoicesResponse>;
 
 /** An app's part of an address: `notion`, or for one added by address `tools-example-com-mcp`. */
-export const appKey = (url: string): string => listedApp(url)?.id ?? url.replace(/^https:\/\//i, "").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase();
+export const appKey = (url: string): string => (url === GITHUB_URL ? "github" : listedApp(url)?.id) ?? url.replace(/^https:\/\//i, "").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase();
 
 /** What to call an account nobody has named yet. */
 export const nameOfAccount = (account: Pick<ConnectedAppView, "id" | "account">, all: readonly Pick<ConnectedAppView, "id">[]): string => account.account || `Account ${all.findIndex((it) => it.id === account.id) + 1}`;
@@ -134,8 +137,12 @@ export const FoundApp = z.object({ name: z.string(), url: z.string(), listed: z.
 export type FoundApp = z.infer<typeof FoundApp>;
 
 /** Either it's added, or here is where to sign in; it's added once that finishes. */
-export const AddAppResponse = z.union([z.object({ app: ConnectedAppView }), z.object({ signIn: z.string().url() })]);
+export const AddAppResponse = z.union([z.object({ app: ConnectedAppView }), z.object({ signIn: z.string().url(), /** To type on that page. */ code: z.string().optional(), /** It's open in the person's browser already. */ opened: z.boolean().optional() })]);
 export type AddAppResponse = z.infer<typeof AddAppResponse>;
+
+/** GET /api/connectors/apps/:id/repos: the repos a GitHub account can open, and whether it may change each. */
+export const ReachResponse = z.object({ repos: z.array(z.object({ repo: z.string(), change: z.boolean() })), more: z.boolean() });
+export type ReachResponse = z.infer<typeof ReachResponse>;
 
 /** A chat asks before it uses an app. */
 export const AnswerAskRequest = z.object({ allow: z.boolean() }).strict();

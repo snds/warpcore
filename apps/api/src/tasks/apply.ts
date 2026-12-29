@@ -287,7 +287,7 @@ export type GitHub = ReturnType<typeof createGitHub>;
 // Accept
 
 export type Applied = { how: Conduct; branch: string; url: string };
-export type ApplyTask = { id: string; title: string; instructions: string; repoRemote: string | null; repoBaseRef: string | null };
+export type ApplyTask = { id: string; title: string; instructions: string; repoRemote: string | null; repoBaseRef: string | null; /** The chat and project it's for, which may have an account of their own. */ sessionId?: string | null; projectId?: string | null };
 
 export const NO_TOKEN = "Accept needs a GitHub token on the server. Save the patch to apply it yourself.";
 export const NO_REPO = "This work has no repo, so its files stay with it. Save them, or mark it done.";
@@ -299,7 +299,7 @@ export const NOT_GITHUB = "Only GitHub repos can take changes from here yet. Sav
  * repos, fast-forward only) or opens a pull request (everyone else, and a personal repo whose branch
  * moved). Without a token it says why it can't, and does nothing.
  */
-export function createApplier(options: { github: GitHub | null; personalOwners: readonly string[] }) {
+export function createApplier(options: { github: GitHub | null; /** GitHub as the account a task works as. Throws why it has to wait. */ as?: (task: ApplyTask, repo: RepoRef) => Promise<GitHub>; personalOwners: readonly string[] }) {
   const { github } = options;
   return {
     /** Null if Accept can apply this task's changes; otherwise why not. */
@@ -335,32 +335,33 @@ export function createApplier(options: { github: GitHub | null; personalOwners: 
       const repo = githubRepo(task.repoRemote);
       if (!github) throw new PatchError(NO_TOKEN);
       if (!repo) throw new PatchError(NOT_GITHUB);
+      const hub = options.as ? await options.as(task, repo) : github;
       const conduct = conductFor(profileFor(repo, options.personalOwners));
       const out = new Set(leaveOut);
       const files = parsePatch(diff).filter((file) => !out.has(file.path) && !out.has(file.fromPath));
       if (files.length === 0) throw new PatchError(ALL_LEFT_OUT);
 
-      const head = await github.headOf(repo, task.repoBaseRef);
-      const baseTree = await github.treeOf(repo, head);
+      const head = await hub.headOf(repo, task.repoBaseRef);
+      const baseTree = await hub.treeOf(repo, head);
       const entries: { path: string; mode: string; sha: string | null }[] = [];
       for (const file of files) {
-        const before = file.change === "added" ? null : await github.fileAt(repo, file.fromPath, head);
+        const before = file.change === "added" ? null : await hub.fileAt(repo, file.fromPath, head);
         if (file.change !== "added" && before === null) throw new PatchError(`${file.fromPath} isn't in the repo any more: its branch has moved on.`);
-        if (file.change === "added" && (await github.fileAt(repo, file.path, head)) !== null) throw new PatchError(`${file.path} already exists: its branch has moved on.`);
+        if (file.change === "added" && (await hub.fileAt(repo, file.path, head)) !== null) throw new PatchError(`${file.path} already exists: its branch has moved on.`);
         const after = applyHunks(before, file);
         if (file.change === "renamed" || file.change === "deleted") entries.push({ path: file.fromPath, mode: file.mode, sha: null });
-        if (after !== null) entries.push({ path: file.path, mode: file.mode, sha: await github.blob(repo, after) });
+        if (after !== null) entries.push({ path: file.path, mode: file.mode, sha: await hub.blob(repo, after) });
       }
-      const tree = await github.tree(repo, baseTree, entries);
+      const tree = await hub.tree(repo, baseTree, entries);
       const message = `${task.title}\n\nMade by a Warpcore task (${task.id}) and approved in the app.`;
-      const commit = await github.commit(repo, message, tree, head);
+      const commit = await hub.commit(repo, message, tree, head);
       const branch = `warpcore/task-${task.id.slice(0, 8)}`;
-      await github.createBranch(repo, branch, commit);
+      await hub.createBranch(repo, branch, commit);
 
-      if (conduct === "push" && (await github.fastForward(repo, task.repoBaseRef, commit))) {
+      if (conduct === "push" && (await hub.fastForward(repo, task.repoBaseRef, commit))) {
         return { how: "push", branch, url: `https://github.com/${repo.owner}/${repo.repo}/commit/${commit}` };
       }
-      const url = await github.pullRequest(repo, {
+      const url = await hub.pullRequest(repo, {
         title: task.title,
         head: branch,
         base: task.repoBaseRef,

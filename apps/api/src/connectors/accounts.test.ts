@@ -249,6 +249,29 @@ describe("the agent picks", () => {
   });
 });
 
+it("lists this computer's GitHub accounts with the rest, and never signs out of them", async () => {
+  const id = "77777777-7777-4777-8777-777777777777";
+  const hub = { id, name: "GitHub", url: "https://github.com", account: "ann", usedBy: "agents", kind: null, onlyProject: null, listed: true, enabled: true, state: "connected", rules: { read: "ask", change: "ask", delete: "never" }, abilities: [], addedAt: new Date(0).toISOString(), changedAt: new Date(0).toISOString() };
+  const said: unknown[] = [];
+  const gitHub = {
+    list: async () => [hub], choices: async () => [], has: async (it: string) => it === id,
+    choose: async (...it: unknown[]) => (said.push(it), true), change: async (it: string) => (it === id ? hub : null), remove: async (it: string) => it === id,
+    signIn: async () => ({ signIn: "https://github.com/login/device", code: "AB12-34CD", opened: true }), reach: async () => null,
+  } as unknown as Parameters<typeof createConnectedApps>[0]["gitHub"];
+  const app = fakeApp({ people: true });
+  const apps = createConnectedApps({ db, sealer: createSealer(Buffer.alloc(32, 7).toString("base64")), redirectUrl: "https://warpcore.example.com/back", fetchFn: outsideFetch(app.fetchFn), gitHub: gitHub! });
+  expect((await apps.here("ann", chat())).map((it) => [it.app, it.account?.account])).toEqual([["GitHub", "ann"]]);
+  expect(await apps.add("ann", hub.url)).toMatchObject({ code: "AB12-34CD" });
+  expect(await apps.signInAgain("ann", id)).toMatchObject({ opened: true });
+  await apps.choose("ann", { place: { in: "default" }, app: hub.url, account: id });
+  expect(said).toEqual([[{ in: "default" }, id]]);
+  // It gives chats nothing to do. They can only ask for it.
+  expect((await appTools(apps, "ann", chat(), true)).map((t) => t.name)).toEqual([CONNECT_TOOL]);
+  await expect(apps.reach(id)).rejects.toMatchObject({ code: "no_answer" });
+  await expect(apps.change("ann", CHAT!, {})).rejects.toMatchObject({ code: "not_found" });
+  await apps.remove("ann", id);
+});
+
 it("knows whose account it is only from an ability made for that, and one clear answer", () => {
   const tool = (name: string, more: object = {}) => ({ name, title: name, kind: "read" as const, description: "", parameters: {}, ...more });
   expect(whoTool([tool("search"), tool("notion-get-self")])).toBe("notion-get-self");

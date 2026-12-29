@@ -46,7 +46,7 @@ import { createTaskKeys } from "./engines/task-keys";
 import { createPullReviews } from "./tasks/pull-review";
 import { createPullReader } from "./tasks/pulls";
 import { createRepoReader } from "./tasks/repo-reader";
-import { createApplier, createGitHub, heldBriefly } from "./tasks/apply";
+import { createApplier, createGitHub, GitHubError, heldBriefly, NO_SIGN_IN } from "./tasks/apply";
 import { homeAssistantSignal, lanesFrom } from "./tasks/gaming";
 import { createTaskRunner } from "./tasks/runner";
 import { createTaskStore } from "./tasks/store";
@@ -56,6 +56,7 @@ import { syRemoteSource } from "./workspace/sy-remote";
 import { syServiceSource } from "./workspace/sy-service";
 import { findEngine } from "./skill-sources/engine";
 import { glanceLocal, glanceRemote } from "./workspace/glance";
+import { createGitHubAccounts, MustWait } from "./local/tools/accounts";
 import { createConnectedApps } from "./connectors/apps";
 import { outsideFetch } from "./connectors/reach";
 import { createLinearMirror } from "./linear/mirror";
@@ -193,8 +194,19 @@ const taskParts =
 // sign-in this computer has for the repo. From one computer it always opens a pull request, since no one said which owners are personal.
 const gitHubSignIn = tools ? tools.signInFor : async () => config.github?.token ?? null;
 const gitHub = tools ? createGitHub({ token: heldBriefly(tools.signInFor) }) : config.github ? createGitHub({ token: config.github.token }) : null;
+const gitHubAccounts = local?.folder && tools ? createGitHubAccounts({ file: join(local.folder, "github-accounts.json"), tools }) : null;
 const applier = createApplier({
   github: gitHub,
+  // As the account the chat or its project works as. One that can't is said, never swapped for another.
+  ...(gitHubAccounts && {
+    as: async (task, { owner, repo }) => {
+      const token = await gitHubAccounts.signInFor(`${owner}/${repo}`, { id: task.sessionId ?? "", projectId: task.projectId ?? null }).catch((err: unknown) => {
+        throw err instanceof MustWait ? new GitHubError(0, err.message) : err;
+      });
+      if (!token) throw new GitHubError(0, NO_SIGN_IN);
+      return createGitHub({ token });
+    },
+  }),
   personalOwners: tools ? [] : (config.github?.personalOwners ?? []),
 });
 // T1.8: queued tasks wait while the model gateway can't be reached.
@@ -316,6 +328,7 @@ const connectedApps = createConnectedApps({
   sealer: config.sourcesKey ? createSealer(config.sourcesKey) : null,
   redirectUrl: appSignedIn,
   fetchFn: outsideFetch(),
+  gitHub: gitHubAccounts,
 });
 /** Linear's comes back to the same place as the other apps'. */
 const finishSignIn = async (back: URLSearchParams, sub: string) => (await linearPort.signIn?.finish(back, sub)) || (await connectedApps.finish(back, sub));

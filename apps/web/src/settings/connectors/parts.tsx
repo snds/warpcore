@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { AdaptiveDialog, Avatar, AvatarFallback, Badge, Banner, Button, ConfirmDialog, ConfirmDialogConsequence, ConfirmDialogConsequences, Icon, ListRow, RadioGroup, RadioRow, SectionHeader, SegmentedToggle, SegmentedToggleItem, TextField } from "@unicron/ui";
-import { AccountKind, AccountUse, AddAppResponse, nameOfAccount, type AccountChoice, type ConnectedAppView } from "@warpcore/contracts/connected-apps";
+import { AdaptiveDialog, Avatar, AvatarFallback, Badge, Banner, Button, ConfirmDialog, ConfirmDialogConsequence, ConfirmDialogConsequences, Icon, ListRow, RadioGroup, RadioRow, SectionHeader, SegmentedToggle, SegmentedToggleItem, Skeleton, TextField } from "@unicron/ui";
+import { AccountKind, AccountUse, AddAppResponse, GITHUB_URL, nameOfAccount, ReachResponse, type AccountChoice, type ConnectedAppView } from "@warpcore/contracts/connected-apps";
 import { apiRequest } from "../../chat/api";
 import { initialsOf } from "../../shell/profile";
 import { onThisComputer, useProjectNames } from "../../shell/projects";
@@ -36,7 +36,7 @@ export const KindToggle = ({ value, onChange }: { value: AccountKind | null; onC
  */
 export function useAccountSignIn(onAdded: (account: ConnectedAppView) => void, { project, chat }: { project?: string; chat?: string } = {}) {
   const here = onThisComputer(useViewer());
-  const [wait, setWait] = useState<{ app: App; at: string; again: boolean; before: Map<string, string> } | null>(null);
+  const [wait, setWait] = useState<{ app: App; at: string; code?: string; again: boolean; before: Map<string, string> } | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const start = async (app: App, again?: ConnectedAppView) => {
@@ -45,8 +45,8 @@ export function useAccountSignIn(onAdded: (account: ConnectedAppView) => void, {
     try {
       const answer = again ? await apiRequest(AddAppResponse, `/connectors/apps/${again.id}/sign-in`, { project, chat }) : await apiRequest(AddAppResponse, "/connectors/apps", { url: app.url, another: true, project: app.accounts.length ? project : undefined, chat });
       if ("signIn" in answer) {
-        if (here) setWait({ app, at: answer.signIn, again: again !== undefined, before: new Map(app.accounts.map((it) => [it.id, it.changedAt])) });
-        window.location.assign(answer.signIn);
+        if (here) setWait({ app, at: answer.signIn, code: answer.code, again: again !== undefined, before: new Map(app.accounts.map((it) => [it.id, it.changedAt])) });
+        if (!answer.opened) window.location.assign(answer.signIn);
       } else {
         await readApps();
         if (!again) onAdded(answer.app);
@@ -61,6 +61,7 @@ export function useAccountSignIn(onAdded: (account: ConnectedAppView) => void, {
   const waiting = wait && (
     <WaitForSignIn
       name={wait.app.name}
+      code={wait.code}
       done={async () => {
         const now = (await readApps()).find((it) => it.url === wait.app.url);
         came.current = now?.accounts.find((it) => it.state === "connected" && wait.before.get(it.id) !== it.changedAt);
@@ -215,6 +216,31 @@ function SameAccount({ app, account, onClose, onAgain }: { app: App; account: Co
 
 const namesOf = (app: App) => Object.fromEntries(app.accounts.map((it) => [it.id, nameOfAccount(it, app.accounts)]));
 
+const SHOWN = 5;
+/** The repos a GitHub account can open, and which it may change. */
+export function Reach({ account }: { account: ConnectedAppView }) {
+  const [reach, setReach] = useState<ReachResponse | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [all, setAll] = useState(false);
+  useEffect(() => {
+    let live = true;
+    apiRequest(ReachResponse, `/connectors/apps/${account.id}/repos`).then((it) => live && setReach(it), (err: unknown) => live && setProblem(wordsFor(err)));
+    return () => void (live = false);
+  }, [account.id]);
+  if (problem) return <Banner tone="warning" size="compact" title="Its repos couldn't be read" body={problem} />;
+  if (!reach) return <Skeleton variant="row" />;
+  const rest = reach.repos.length - SHOWN;
+  return (
+    <RowGroup label="Can reach" title="Can reach">
+      {reach.repos.length === 0 && <ListRow role="listitem" size="compact" metaStyle="plain" leading={<Icon name="git--repo" tone="muted" />} title="No repos" />}
+      {(all ? reach.repos : reach.repos.slice(0, SHOWN)).map((it) => (
+        <ListRow key={it.repo} role="listitem" size="compact" metaStyle="plain" leading={<Icon name="git--repo" tone="muted" />} title={it.repo} action={<span className="type-meta text-text-secondary">{it.change ? "Can change" : "Can read"}</span>} />
+      ))}
+      {!all && rest > 0 && <ListRow role="listitem" size="compact" metaStyle="plain" leading={<Icon name="chevron--down" tone="muted" />} title={`Show ${rest}${reach.more ? " or more" : ""} more`} onClick={() => setAll(true)} />}
+    </RowGroup>
+  );
+}
+
 /** Which account each project uses. A pick applies as it's made. */
 export function ProjectPicks({ app, choices, onClose }: { app: App; choices: readonly AccountChoice[]; onClose: () => void }) {
   const projects = useProjectNames();
@@ -307,8 +333,14 @@ export function RemoveAccount({ app, account, choices, onClose, onRemoved }: { a
           </RowGroup>
         )}
         <ConfirmDialogConsequences>
-          <ConfirmDialogConsequence icon="logout">Warpcore signs out and forgets the account.</ConfirmDialogConsequence>
-          <ConfirmDialogConsequence icon="checkmark">{`What's in ${app.name} stays.`}</ConfirmDialogConsequence>
+          {app.url === GITHUB_URL ? (
+            <ConfirmDialogConsequence icon="checkmark">Git on this computer stays signed in.</ConfirmDialogConsequence>
+          ) : (
+            <>
+              <ConfirmDialogConsequence icon="logout">Warpcore signs out and forgets the account.</ConfirmDialogConsequence>
+              <ConfirmDialogConsequence icon="checkmark">{`What's in ${app.name} stays.`}</ConfirmDialogConsequence>
+            </>
+          )}
         </ConfirmDialogConsequences>
       </div>
     </ConfirmDialog>

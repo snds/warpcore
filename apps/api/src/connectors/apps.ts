@@ -1,10 +1,11 @@
 import { randomBytes } from "node:crypto";
 import { and, asc, eq, like } from "drizzle-orm";
-import { listedApp, startingRules, type AbilityRules, type AccountChoice, type ChangeAppRequest, type ConnectedAppView, type FoundApp } from "@warpcore/contracts/connected-apps";
+import { GITHUB_URL, listedApp, startingRules, type AbilityRules, type AccountChoice, type ChangeAppRequest, type ConnectedAppView, type FoundApp, type ReachResponse } from "@warpcore/contracts/connected-apps";
 import type { z } from "zod";
 import type { Db } from "../db/client";
 import { accountChoices, connectedApps, type StoredTool } from "../db/schema";
 import type { Sealer } from "../sources/seal";
+import type { GitHubAccounts } from "../local/tools/accounts";
 import { call, endSignIn, look, NeedsSignIn, signInProvider, startSignIn, type Seen, type SignIn } from "./mcp";
 import { pick, placeKey, placeOf, type Picked, type Where } from "./pick";
 import { whoIn, whoTool } from "./who";
@@ -16,7 +17,7 @@ const SIGN_IN_MS = 15 * 60_000;
 const MAX_WAITING = 50;
 const MAX_APPS = 30;
 
-export type AppRefusal = "not_found" | "no_answer" | "too_many" | "unavailable";
+export type AppRefusal = "not_found" | "no_answer" | "too_many" | "unavailable" | "no_browser";
 export class AppError extends Error {
   constructor(readonly code: AppRefusal) {
     super(code);
@@ -50,8 +51,8 @@ const nameOf = (url: string, seen: Seen | null) => listedApp(url)?.name ?? seen?
  * Settings › Connectors: each person's own apps. An app joins the list only once its sign-in finishes, so one given
  * up on leaves nothing behind.
  */
-export function createConnectedApps(options: { db: Db; sealer: Sealer | null; redirectUrl: string; fetchFn: typeof fetch; now?: () => number }) {
-  const { db, sealer, redirectUrl, fetchFn } = options;
+export function createConnectedApps(options: { db: Db; sealer: Sealer | null; redirectUrl: string; fetchFn: typeof fetch; now?: () => number; /** This computer's GitHub accounts, listed with the rest. */ gitHub?: GitHubAccounts | null }) {
+  const { db, sealer, redirectUrl, fetchFn, gitHub = null } = options;
   const now = options.now ?? Date.now;
   const waiting = new Map<string, Waiting>();
   /** One use of an app at a time, so two can't both spend the same refresh token. */
@@ -91,12 +92,16 @@ export function createConnectedApps(options: { db: Db; sealer: Sealer | null; re
   }
 
   const choose = async (ownerSub: string, { place, app, account }: Omit<AccountChoice, "account"> & { account?: string | null | undefined }) => {
+    if (app === GITHUB_URL && gitHub) {
+      if (!(await gitHub.choose(place, account))) throw new AppError("not_found");
+      return;
+    }
     const key = { ownerSub, place: placeKey(place), app };
     if (account === undefined) return void (await db.delete(accountChoices).where(and(eq(accountChoices.ownerSub, ownerSub), eq(accountChoices.place, key.place), eq(accountChoices.app, app))));
     if (account !== null && !(await at(ownerSub, app)).some((it) => it.id === account)) throw new AppError("not_found");
     await db.insert(accountChoices).values({ ...key, accountId: account }).onConflictDoUpdate({ target: [accountChoices.ownerSub, accountChoices.place, accountChoices.app], set: { accountId: account } });
   };
-  const choices = async (ownerSub: string): Promise<AccountChoice[]> => (await db.select().from(accountChoices).where(eq(accountChoices.ownerSub, ownerSub))).map((it) => ({ place: placeOf(it.place), app: it.app, account: it.accountId }));
+  const choices = async (ownerSub: string): Promise<AccountChoice[]> => (await db.select().from(accountChoices).where(eq(accountChoices.ownerSub, ownerSub))).map((it) => ({ place: placeOf(it.place), app: it.app, account: it.accountId })).concat((await gitHub?.choices()) ?? []);
 
   async function keep(ownerSub: string, url: string, rules: AbilityRules, seen: Seen, signIn: SignIn | null, { id, project }: For): Promise<ConnectedAppView> {
     const who = await whose(url, seen, signIn);
@@ -137,11 +142,17 @@ export function createConnectedApps(options: { db: Db; sealer: Sealer | null; re
     return { signIn: started.at };
   }
 
+  const gitHubSignIn = async () => {
+    const answer = await gitHub?.signIn();
+    if (!answer) throw new AppError("no_browser");
+    return answer;
+  };
+
   return {
     available: sealer !== null,
 
     async list(ownerSub: string): Promise<ConnectedAppView[]> {
-      return (await db.select().from(connectedApps).where(eq(connectedApps.ownerSub, ownerSub)).orderBy(asc(connectedApps.createdAt))).map(view);
+      return (await db.select().from(connectedApps).where(eq(connectedApps.ownerSub, ownerSub)).orderBy(asc(connectedApps.createdAt))).map(view).concat((await gitHub?.list()) ?? []);
     },
 
     /** What's at an address, before anything is added. */
@@ -155,6 +166,7 @@ export function createConnectedApps(options: { db: Db; sealer: Sealer | null; re
 
     /** Signs in to the app's account, or with `another` to one more. */
     async add(ownerSub: string, url: string, rules?: AbilityRules, back?: string, more: { another?: boolean | undefined; project?: string | undefined } = {}) {
+      if (url === GITHUB_URL && gitHub) return gitHubSignIn();
       const [first] = await at(ownerSub, url);
       const had = more.another ? undefined : first;
       if (!had && (await db.$count(connectedApps, eq(connectedApps.ownerSub, ownerSub))) >= MAX_APPS) throw new AppError("too_many");
@@ -162,6 +174,7 @@ export function createConnectedApps(options: { db: Db; sealer: Sealer | null; re
     },
 
     async signInAgain(ownerSub: string, id: string, back?: string) {
+      if (await gitHub?.has(id)) return gitHubSignIn();
       const row = await mine(ownerSub, id);
       if (!row) throw new AppError("not_found");
       // The same registration, so the app doesn't list Warpcore twice.
@@ -187,6 +200,8 @@ export function createConnectedApps(options: { db: Db; sealer: Sealer | null; re
 
     /** On or off, and what chats may do, are the app's: they hold for each of its accounts. The rest is the account's. */
     async change(ownerSub: string, id: string, { enabled, rules, ...own }: z.infer<typeof ChangeAppRequest>): Promise<ConnectedAppView> {
+      const hub = await gitHub?.change(id, { enabled, rules, ...own });
+      if (hub) return hub;
       const one = await mine(ownerSub, id);
       if (!one) throw new AppError("not_found");
       const apps = { ...(enabled === undefined ? {} : { enabled }), ...(rules ? { rules } : {}) };
@@ -200,7 +215,16 @@ export function createConnectedApps(options: { db: Db; sealer: Sealer | null; re
       return view(row);
     },
 
+    /** What a GitHub account can open. */
+    async reach(id: string): Promise<ReachResponse> {
+      if (!(await gitHub?.has(id))) throw new AppError("not_found");
+      const found = await gitHub!.reach(id);
+      if (!found) throw new AppError("no_answer");
+      return found;
+    },
+
     async remove(ownerSub: string, id: string): Promise<void> {
+      if (await gitHub?.remove(id)) return;
       // A project that picked it is left without one while the app has others: going on as somebody else is never a fallback.
       const going = await mine(ownerSub, id);
       if (going && (await at(ownerSub, going.url)).length > 1) await db.update(accountChoices).set({ accountId: null }).where(and(eq(accountChoices.ownerSub, ownerSub), eq(accountChoices.accountId, id), like(accountChoices.place, "project:%")));
