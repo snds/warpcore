@@ -123,7 +123,8 @@ export const whyWords = (from: ListingFrom, failed: Failed) => `${SOURCES[from]}
 export function outWords(out: Listing["out"]): string | undefined {
   if (!out) return undefined;
   if (typeof out === "object") return `Looks like ${out["looks-like"]}`;
-  return { unread: "Not checked yet", "nothing-usable": "Nothing here an agent can use", "left-alone": "No longer kept up" }[out];
+  // Opening one checks it, so there's nothing to say about it here.
+  return { unread: undefined, "nothing-usable": "Nothing here an agent can use", "left-alone": "No longer kept up" }[out];
 }
 
 /** What people look for, by the words a source files it under. */
@@ -150,13 +151,26 @@ const CHECKS: Record<LookCheck["id"], { icon: IconName; bad: string }> = {
   licence: { icon: "license", bad: "Some parts have no license" },
   complete: { icon: "document", bad: "Some files couldn't be read" },
   "works-here": { icon: "warning--alt", bad: "Some parts don't run on this computer" },
-  hidden: { icon: "warning--alt", bad: "Hidden text in its files" },
+  hidden: { icon: "warning--alt", bad: "Hidden text in its docs" },
   security: { icon: "warning--alt", bad: "Known security problems" },
   "runs-by-itself": { icon: "terminal", bad: "Installing it runs code" },
   account: { icon: "user", bad: "Needs an account" },
   tracking: { icon: "send", bad: "Sends usage data" },
 };
-export const problems = (look: Look) => look.checks.filter((c) => c.state === "stop" || c.state === "warn").sort((a, b) => Number(b.state === "stop") - Number(a.state === "stop")).map((c) => ({ ...c, ...CHECKS[c.id] }));
+/** `docs/a.md:34: zero-width space` → `docs/a.md, line 34: zero-width space`. */
+const place = (seen: string) => seen.replace(/^([^\s:]+):(\d+)/, "$1, line $2");
+/** Why it can't be added, in a sentence. Any other check only tells. */
+const STOPS: Partial<Record<LookCheck["id"], string>> = {
+  usable: "There's nothing here an agent can use.",
+  hidden: "Some of its files have text you can't see. It could tell an agent to do something you didn't ask for.",
+  security: "The version you'd get has known security problems.",
+};
+export const whyBlocked = (look: Look) => problems(look).filter((c) => c.state === "stop").map((c) => ({ why: STOPS[c.id] ?? `${c.bad}.`, places: c.seen.map(place) }));
+/** What to know before adding it, and where each was seen. */
+export const goodToKnow = (look: Look) => problems(look)
+  // Each place says what it's about, because they're listed together.
+  .map((c) => ({ ...c, places: c.seen.map((s) => `${c.bad}: ${place(s)}`) }));
+const problems = (look: Look) => look.checks.filter((c) => c.state === "stop" || c.state === "warn").sort((a, b) => Number(b.state === "stop") - Number(a.state === "stop")).map((c) => ({ ...c, ...CHECKS[c.id] }));
 export const blocked = (look: Look) => look.checks.some((c) => c.state === "stop");
 
 const EACH = 4;

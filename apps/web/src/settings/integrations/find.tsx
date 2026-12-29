@@ -12,16 +12,17 @@ import { againWords, GOOD_FOR, isGoodFor, licensed, linkFrom, LISTING_KINDS, out
 const DAY = 86_400_000;
 const PERIODS = { month: { label: "Month", days: 31 }, half: { label: "6 months", days: 183 }, year: { label: "Year", days: 366 } } as const;
 type Period = keyof typeof PERIODS;
-type Sort = "stars" | "downloads" | "new";
+type Sort = "best" | "stars" | "downloads" | "new";
 type List = "new" | "top";
 type Filters = { kind: ListingKind | "all"; from: ListingFrom | "any"; good: GoodFor | "any"; license: "any" | "licensed"; sort: Sort; period: Period | "any" };
-const START: Filters = { kind: "all", from: "any", good: "any", license: "any", sort: "stars", period: "any" };
+const START: Filters = { kind: "all", from: "any", good: "any", license: "any", sort: "best", period: "any" };
 
 const KINDS = { all: "All", ...Object.fromEntries(ListingKind.options.map((k) => [k, LISTING_KINDS[k].many])) } as Record<Filters["kind"], string>;
 const FROM = { any: "Any source", ...SOURCES } as Record<Filters["from"], string>;
 const GOOD = { any: "Good for anything", ...Object.fromEntries(Object.entries(GOOD_FOR).map(([k, v]) => [k, `Good for ${v.label.toLowerCase()}`])) } as Record<Filters["good"], string>;
 const LICENSE: Record<Filters["license"], string> = { any: "Any license", licensed: "Has a license" };
-const SORT: Record<Sort, string> = { stars: "Most starred", downloads: "Most downloaded", new: "Newest" };
+/** A search comes closest name first; the lists come best known first. Either way that's `best`, the order they arrive in. */
+const SORTS = { lists: { best: "Most starred", downloads: "Most downloaded", new: "Newest" }, results: { best: "Best match", stars: "Most starred", downloads: "Most downloaded", new: "Newest" } };
 const PERIOD = { any: "Any time", ...Object.fromEntries(Object.entries(PERIODS).map(([k, v]) => [k, v.label])) } as Record<Filters["period"], string>;
 
 /** How many a shelf shows before See all, and a grid before Show more. */
@@ -31,6 +32,7 @@ const SEARCH_WAIT_MS = 400;
 
 const madeAt = (l: Listing) => (l.created ? Date.parse(l.created) : 0);
 const by: Record<Sort, (a: Listing, b: Listing) => number> = {
+  best: () => 0,
   stars: (a, b) => (b.stars ?? 0) - (a.stars ?? 0),
   downloads: (a, b) => (b.downloads ?? 0) - (a.downloads ?? 0),
   new: (a, b) => madeAt(b) - madeAt(a),
@@ -64,7 +66,9 @@ function Entry({ l, metric, onOpen }: { l: Listing; metric: Sort; onOpen: (l: Li
           <ItemTitle>{l.name}</ItemTitle>
           <span className="type-caption truncate text-text-secondary">{shortLocation(l.location)}</span>
         </ItemContent>
-        <span className="line-clamp-2 h-10 basis-full type-caption text-text-secondary">{l.description}</span>
+        <span className="min-h-10 basis-full type-caption text-text-secondary">
+          <span className="line-clamp-2">{l.description}</span>
+        </span>
         <ItemFooter>
           <span className="flex flex-wrap items-center gap-x-3 type-caption text-text-secondary">
             {l.kinds.map((k) => (
@@ -127,7 +131,7 @@ function Shelf({ title, list, metric, onOpen, onAll }: { title: string; list: Li
 }
 
 /** The filters as a phone has them: one sheet, kept until Show results. */
-function ListFilters({ value, onClose, onChange }: { value: Filters; onClose: () => void; onChange: (next: Filters) => void }) {
+function ListFilters({ value, sorts, onClose, onChange }: { value: Filters; sorts: Partial<Record<Sort, string>>; onClose: () => void; onChange: (next: Filters) => void }) {
   const [draft, setDraft] = useState(value);
   const line = <K extends keyof Filters>(key: K, title: string, words: Record<string, string>) => (
     <div className="flex min-h-11 items-center justify-between gap-4 type-ui text-text-body">
@@ -155,7 +159,7 @@ function ListFilters({ value, onClose, onChange }: { value: Filters; onClose: ()
         {line("good", "Good for", GOOD)}
         {line("period", "New in", PERIOD)}
         {line("license", "License", LICENSE)}
-        {line("sort", "Sort by", SORT)}
+        {line("sort", "Sort by", sorts)}
       </div>
     </AdaptiveDialog>
   );
@@ -175,6 +179,9 @@ export function FindLists({ onFilters, filtersOpen = false }: { onFilters?: (ope
   const [adding, setAdding] = useState<{ location: string; name: string } | null>(null);
   const text = words.trim();
   const link = linkFrom(text);
+  const sorts: Partial<Record<Sort, string>> = text ? SORTS.results : SORTS.lists;
+  // The lists have no "stars" of their own: that is how they come.
+  const current = filters.sort in sorts ? filters : { ...filters, sort: "best" as const };
 
   const refresh = async () => {
     setBusy(true);
@@ -228,9 +235,9 @@ export function FindLists({ onFilters, filtersOpen = false }: { onFilters?: (ope
   };
   const seeAll = (which: List) => {
     setList(which);
-    change(which === "new" ? { period: "month", sort: "new" } : { period: "any", sort: "stars" });
+    change(which === "new" ? { period: "month", sort: "new" } : { period: "any", sort: "best" });
   };
-  const narrowed = list !== null || (Object.keys(START) as (keyof Filters)[]).some((k) => k !== "kind" && filters[k] !== START[k]);
+  const narrowed = list !== null || (Object.keys(START) as (keyof Filters)[]).some((k) => k !== "kind" && current[k] !== START[k]);
   const clear = () => {
     setFilters(START);
     setList(null);
@@ -334,7 +341,7 @@ export function FindLists({ onFilters, filtersOpen = false }: { onFilters?: (ope
             <Choice label="Good for" value={filters.good} words={GOOD} onChange={(good) => change({ good })} />
             <Choice label="Source" value={filters.from} words={FROM} onChange={(from) => change({ from })} />
             <Choice label="License" value={filters.license} words={LICENSE} onChange={(license) => change({ license })} />
-            <Choice label="Sort by" value={filters.sort} words={SORT} onChange={(sort) => change({ sort })} />
+            <Choice label="Sort by" value={current.sort} words={sorts} onChange={(sort) => change({ sort })} />
           </span>
         </div>
       )}
@@ -342,7 +349,8 @@ export function FindLists({ onFilters, filtersOpen = false }: { onFilters?: (ope
       {adding && <AddIntegration key={adding.location} {...adding} onClose={() => setAdding(null)} />}
       {filtersOpen && (
         <ListFilters
-          value={filters}
+          value={current}
+          sorts={sorts}
           onClose={() => onFilters?.(false)}
           onChange={(next) => {
             setFilters(next);
