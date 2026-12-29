@@ -49,6 +49,8 @@ const AccountName = z.string().trim().min(1).max(80);
 
 /** `integration` or `chat` is where the sign-in was started from, so a server's sign-in page goes back there. */
 export const AddAppRequest = z.object({ url: AppAddress, rules: AbilityRules.optional(), integration: z.string().regex(/^[a-z0-9-]{1,64}$/).optional(), chat: z.uuid().optional(), /** A second account of an app that has one already, instead of signing in to that one again. */ another: z.boolean().optional(), /** Only for this project, which uses it from then on. */ project: z.uuid().optional() }).strict();
+/** `chat` or `project`: where it was started from, so a server's sign-in page goes back there. */
+export const SignInAgainRequest = z.object({ chat: z.uuid().optional(), project: z.uuid().optional() }).strict();
 export const ChangeAppRequest = z.object({ enabled: z.boolean().optional(), rules: AbilityRules.optional(), account: AccountName.optional(), usedBy: AccountUse.optional(), kind: AccountKind.nullable().optional(), /** Null: every project. */ onlyProject: z.uuid().nullable().optional() }).strict();
 
 export const AppAbility = z.object({ name: z.string(), title: z.string(), kind: AbilityKind });

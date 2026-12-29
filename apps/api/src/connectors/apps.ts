@@ -25,7 +25,7 @@ export class AppError extends Error {
 
 /** What a sign-in is for: an account that's there, or a new one, maybe for one project only. */
 type For = { id: string | null; project: string | null };
-type Waiting = For & { ownerSub: string; url: string; rules: AbilityRules; back: string | undefined; until: number; finish: (back: URLSearchParams) => Promise<{ signIn: SignIn; seen: Seen }> };
+type Waiting = For & { ownerSub: string; url: string; rules: AbilityRules; back: string | undefined; until: number; another: boolean; finish: (back: URLSearchParams) => Promise<{ signIn: SignIn; seen: Seen }> };
 
 const view = (row: Row): ConnectedAppView => ({
   id: row.id,
@@ -126,14 +126,14 @@ export function createConnectedApps(options: { db: Db; sealer: Sealer | null; re
   };
 
   /** Adds it, or says where to sign in. */
-  async function connect(ownerSub: string, url: string, rules: AbilityRules, to: For, client?: SignIn["client"], back?: string): Promise<{ app: ConnectedAppView } | { signIn: string }> {
+  async function connect(ownerSub: string, url: string, rules: AbilityRules, to: For & { another?: boolean }, client?: SignIn["client"], back?: string): Promise<{ app: ConnectedAppView } | { signIn: string }> {
     if (!sealer) throw new AppError("unavailable");
     for (const [state, one] of waiting) if (one.until < now()) waiting.delete(state);
     if (waiting.size >= MAX_WAITING) throw new AppError("too_many");
     const state = randomBytes(24).toString("base64url");
     const started = await answers(startSignIn({ url, fetchFn, redirectUrl, state, client }));
     if (!started) return { app: await keep(ownerSub, url, rules, await answers(look({ url, fetchFn })), null, to) };
-    waiting.set(state, { ownerSub, url, rules, back, ...to, until: now() + SIGN_IN_MS, finish: started.finish });
+    waiting.set(state, { ownerSub, url, rules, back, another: false, ...to, until: now() + SIGN_IN_MS, finish: started.finish });
     return { signIn: started.at };
   }
 
@@ -158,18 +158,21 @@ export function createConnectedApps(options: { db: Db; sealer: Sealer | null; re
       const [first] = await at(ownerSub, url);
       const had = more.another ? undefined : first;
       if (!had && (await db.$count(connectedApps, eq(connectedApps.ownerSub, ownerSub))) >= MAX_APPS) throw new AppError("too_many");
-      return connect(ownerSub, url, rules ?? first?.rules ?? startingRules(listedApp(url) !== null), { id: had?.id ?? null, project: more.project ?? null }, first ? registration(first) : undefined, back);
+      return connect(ownerSub, url, rules ?? first?.rules ?? startingRules(listedApp(url) !== null), { id: had?.id ?? null, project: more.project ?? null, another: more.another ?? false }, first ? registration(first) : undefined, back);
     },
 
-    async signInAgain(ownerSub: string, id: string) {
+    async signInAgain(ownerSub: string, id: string, back?: string) {
       const row = await mine(ownerSub, id);
       if (!row) throw new AppError("not_found");
       // The same registration, so the app doesn't list Warpcore twice.
-      return connect(ownerSub, row.url, row.rules, { id: row.id, project: null }, registration(row));
+      return connect(ownerSub, row.url, row.rules, { id: row.id, project: null }, registration(row), back);
     },
 
-    /** The page a sign-in was started from, while it waits. */
-    startedFrom: (back: URLSearchParams): string | undefined => waiting.get(back.get("state") ?? "")?.back,
+    /** The page a sign-in was started from, while it waits, and whether it was for one more account. */
+    startedFrom: (back: URLSearchParams): { page: string | undefined; another: boolean } | undefined => {
+      const one = waiting.get(back.get("state") ?? "");
+      return one && { page: one.back, another: one.another };
+    },
 
     /** The person's browser is back. The state works once, and only for whoever started it. */
     async finish(back: URLSearchParams, ownerSub: string): Promise<ConnectedAppView> {

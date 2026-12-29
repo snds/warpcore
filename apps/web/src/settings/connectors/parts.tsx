@@ -34,7 +34,7 @@ export const KindToggle = ({ value, onChange }: { value: AccountKind | null; onC
  * Signs in to one more account, and gives back the one that came, or to one of them again. In the desktop app the page
  * opens in the person's browser and this waits; on a server the page goes there and comes back with `?account=`.
  */
-export function useAccountSignIn(onAdded: (account: ConnectedAppView) => void, project?: string) {
+export function useAccountSignIn(onAdded: (account: ConnectedAppView) => void, { project, chat }: { project?: string; chat?: string } = {}) {
   const here = onThisComputer(useViewer());
   const [wait, setWait] = useState<{ app: App; at: string; again: boolean; before: Map<string, string> } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -43,7 +43,7 @@ export function useAccountSignIn(onAdded: (account: ConnectedAppView) => void, p
     setBusy(true);
     setProblem(null);
     try {
-      const answer = again ? await apiRequest(AddAppResponse, `/connectors/apps/${again.id}/sign-in`, {}) : await apiRequest(AddAppResponse, "/connectors/apps", { url: app.url, another: true, project });
+      const answer = again ? await apiRequest(AddAppResponse, `/connectors/apps/${again.id}/sign-in`, { project, chat }) : await apiRequest(AddAppResponse, "/connectors/apps", { url: app.url, another: true, project: app.accounts.length ? project : undefined, chat });
       if ("signIn" in answer) {
         if (here) setWait({ app, at: answer.signIn, again: again !== undefined, before: new Map(app.accounts.map((it) => [it.id, it.changedAt])) });
         window.location.assign(answer.signIn);
@@ -91,10 +91,10 @@ export function useReturned() {
 
 type InProject = { id: string; name: string };
 /** What a sign-in came back with: a new account to say more about, or one that's here already. */
-export function CameBack({ app, id, project, onClose, onAgain }: { app: App; id: string; project?: InProject; onClose: () => void; onAgain: () => void }) {
+export function CameBack({ app, id, project, chat, onClose, onAgain }: { app: App; id: string; project?: InProject; /** Asked for in this chat, which uses it from then on. */ chat?: string; onClose: () => void; onAgain: () => void }) {
   const account = app.accounts.find((it) => it.id === id);
   if (!account) return null;
-  if (app.accounts.length > 1 && account.addedAt === account.changedAt) return <NewAccount app={app} account={account} project={project} onClose={onClose} />;
+  if (account.addedAt === account.changedAt) return app.accounts.length > 1 ? <NewAccount app={app} account={account} project={project} chat={chat} onClose={onClose} /> : null;
   return account.state === "connected" ? (
     <SameAccount
       app={app}
@@ -109,7 +109,7 @@ export function CameBack({ app, id, project, onClose, onAgain }: { app: App; id:
 }
 
 /** Who uses it, before anything does; from a project, whether it's for that one alone. Leaving signs out of it again. */
-function NewAccount({ app, account, project, onClose }: { app: App; account: ConnectedAppView; project?: InProject; onClose: () => void }) {
+function NewAccount({ app, account, project, chat, onClose }: { app: App; account: ConnectedAppView; project?: InProject; chat?: string; onClose: () => void }) {
   const [everywhere, setEverywhere] = useState(false);
   const [usedBy, setUsedBy] = useState<AccountUse>("agents");
   const [kind, setKind] = useState<AccountKind>("personal");
@@ -136,7 +136,8 @@ function NewAccount({ app, account, project, onClose }: { app: App; account: Con
     const named = account.account ? {} : { account: name.trim() };
     void run(async () => {
       await changeAccount(account.id, project ? { usedBy: "agents", onlyProject: everywhere ? null : project.id, ...named } : { usedBy, kind, ...named });
-      if (project) await choose(app.url, { in: "project", id: project.id }, account.id);
+      if (chat) await choose(app.url, { in: "chat", id: chat }, account.id);
+      else if (project) await choose(app.url, { in: "project", id: project.id }, account.id);
     });
   };
   return (

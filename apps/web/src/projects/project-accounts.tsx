@@ -18,7 +18,7 @@ export function ProjectAccounts({ project }: { project: Pick<Project, "id" | "na
   const state = useApps();
   const [came, setCame] = useReturned();
   const [tried, setTried] = useState<string | null>(null);
-  const signIn = useAccountSignIn((account) => setCame(account.id), project.id);
+  const signIn = useAccountSignIn((account) => setCame(account.id), { project: project.id });
   // Work projects never use these. Someone who isn't an owner, or a server that can't keep a sign-in, has none.
   if (project.partition === "work" || !state || "failed" in state || !state.available) return null;
   const { apps, choices } = state;

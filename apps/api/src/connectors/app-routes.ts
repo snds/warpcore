@@ -1,6 +1,6 @@
 import { Hono, type Context } from "hono";
 import type { ApiError, Identity } from "@warpcore/contracts";
-import { AddAppRequest, appKey, ChooseAccountRequest, type AccountChoicesResponse, ChangeAppRequest, LookAtAppRequest, type AddAppResponse, type ConnectedAppsResponse } from "@warpcore/contracts/connected-apps";
+import { AddAppRequest, appKey, ChooseAccountRequest, type AccountChoicesResponse, ChangeAppRequest, LookAtAppRequest, SignInAgainRequest, type AddAppResponse, type ConnectedAppsResponse } from "@warpcore/contracts/connected-apps";
 import type { AccessVariables } from "../access";
 import type { LinearHub } from "../linear/connection";
 import { AppError, type AppRefusal, type ConnectedApps } from "./apps";
@@ -47,11 +47,11 @@ export function connectedAppRoutes(apps: ConnectedApps | null, isOwner: (identit
     c.header("Referrer-Policy", "no-referrer");
     const back = new URL(c.req.url).searchParams;
     const from = apps?.startedFrom(back);
-    const page = from ?? "/settings/connectors";
+    const page = from?.page ?? "/settings/connectors";
     const done = await finish(back, c.get("identity").sub).catch(() => false);
     // On a server the sign-in took over Warpcore's own tab, so it goes straight back.
-    // An app's own page asks about the account that came back.
-    const at = typeof done === "object" && /^\/(settings\/connectors|projects)\//.test(page) ? `${page}${page.includes("?") ? "&" : "?"}account=${done.id}` : page;
+    // The page it was started from asks about a new account.
+    const at = typeof done === "object" && from?.another ? `${page}${page.includes("?") ? "&" : "?"}account=${done.id}` : page;
     return done ? c.redirect(at, 303) : c.html(signedInPage(false, page), 400);
   });
   // Which account is used where.
@@ -73,7 +73,10 @@ export function connectedAppRoutes(apps: ConnectedApps | null, isOwner: (identit
     const back = chat ? `/c/${chat}` : project ? `/projects/${project}?view=context` : integration ? `/settings/integrations/${integration}` : another ? `/settings/connectors/${appKey(url)}` : undefined;
     return c.json<AddAppResponse>(await all.add(sub, url, rules, back, { another, project }));
   }));
-  app.post("/:id/sign-in", with_(async (c, all, sub) => c.json<AddAppResponse>(await all.signInAgain(sub, c.req.param("id")!))));
+  app.post("/:id/sign-in", with_(async (c, all, sub) => {
+    const { chat, project } = SignInAgainRequest.safeParse(await body(c)).data ?? {};
+    return c.json<AddAppResponse>(await all.signInAgain(sub, c.req.param("id")!, chat ? `/c/${chat}` : project ? `/projects/${project}?view=context` : undefined));
+  }));
   app.patch("/:id", with_(async (c, all, sub) => {
     const asked = ChangeAppRequest.safeParse(await body(c));
     return asked.success ? c.json({ app: await all.change(sub, c.req.param("id")!, asked.data) }) : says(c, 400, "invalid_request", "On or off, and always, ask, or never for each.");

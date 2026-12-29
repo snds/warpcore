@@ -28,6 +28,9 @@ You can do the same from a project: its **About** tab and its settings list the 
 it, add another, or stop using the app there. An account added there is for that project, unless you pick **Every
 project**. Taking an app out of a project never signs you out.
 
+When a chat needs an app or an account that isn't there, it asks for everything missing in one card. Connect it from
+the card, and the chat goes on by itself. You can also let it start without, or say **Not now**.
+
 Removing an account shows what uses it, so you can pick another first.
 
 ## Connect Linear
