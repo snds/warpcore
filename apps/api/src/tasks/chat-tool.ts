@@ -28,6 +28,7 @@ const DESCRIPTION = [
 export function startTaskTool(parts: { store: TaskStore; runner: TaskRunner; taskCap?: () => Promise<number | null>; workspace?: WorkspaceContext | null; appUrl?: string }): ChatTool {
   return {
     name: "start_task",
+    does: { action: "Start work" },
     description: DESCRIPTION,
     parameters: {
       type: "object",

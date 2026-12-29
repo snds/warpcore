@@ -552,7 +552,7 @@ export const ReplyEvent = z.discriminatedUnion("type", [
   /** What the chat has used so far, as a reply picks up an integration. */
   z.object({ type: z.literal("integrations"), items: z.array(ChatIntegration) }),
   /** The reply waits for the person to allow this tool call: the app it goes to, and what it does there. */
-  z.object({ type: z.literal("ask"), toolCallId: z.string(), app: z.string(), action: z.string() }),
+  z.object({ type: z.literal("ask"), toolCallId: z.string(), app: z.string(), action: z.string(), /** It asks because the chat read a clear risk. */ limited: z.boolean().optional() }),
   z.object({ type: z.literal("ask_answered"), toolCallId: z.string(), answer: z.enum(["allowed", "refused", "no_answer"]) }),
   /** `spend` is null if the gateway couldn't say, and can lag the newest reply by up to a minute. */
   z.object({

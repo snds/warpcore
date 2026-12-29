@@ -3,6 +3,7 @@ import type { ChatWork } from "../tasks/chat-work";
 import { starterOf } from "@warpcore/contracts/starters";
 import { starterRule } from "./starter-rule";
 import { staysHere, type ChatIntegration, type MessageSource, type Identity, type Message, type QueuedMessage, type Reply, type ReplyEvent, type Session, type ThreadLink } from "@warpcore/contracts";
+import { limitedBy } from "@warpcore/contracts/chat-integration";
 import type { BudgetUse, ChatBudget } from "@warpcore/contracts/budgets";
 import type { Brains } from "../brain/service";
 import { GatewayError, onlyAgents, type ChatMessage, type Gateway, type ModelToolCall, type ToolDefinition, type Usage } from "../gateway";
@@ -51,6 +52,10 @@ export type ChatTool = ToolDefinition & {
   keepAs?: (args: string) => string;
   /** The person allows each call first: the app it goes to, and what it does there. */
   ask?: { app: string; action: string };
+  /** Nothing leaves the chat by it. Any other tool asks every time in a chat that read a clear risk. */
+  here?: true;
+  /** What it does, in words for that question. An app's tool says which app; the rest are Warpcore's own. */
+  does?: { app?: string; action: string };
   /** An agent on its own plan, which can call nothing, may ask for it in writing. */
   written?: true;
   /** A call that was kept is the reply's last word: the person speaks next. */
@@ -97,6 +102,8 @@ type Running = Reply & {
   check: { id: string; words: string } | null;
   /** What other projects asked that this turn is about. */
   forAsks: string[];
+  /** It read a clear risk, now or before: what leaves the chat asks first, and the person's notes stay out. */
+  limited: boolean;
   /** The person spoke first: this one goes without a word, and what it would have told is told after. */
   steppedAside: boolean;
   /** The message it became, once it ended well. */
@@ -124,6 +131,16 @@ export type FitForChat = { rule: string; skills: string; tools: ChatTool[]; used
 export type NearMissAsk = { near: NearMiss; shown: () => Promise<void> };
 /** What fits the person's newest message. `earlier` is the one before it, which the newest may be correcting. */
 export type Fits = (identity: Identity, session: Session, newest: Pick<Message, "id" | "content">, earlier: Pick<Message, "id" | "content"> | null) => Promise<{ fit: FitForChat | null; ask: NearMissAsk | null } | null>;
+
+/**
+ * What a tool asks in a chat that read a clear risk (safer sources, "Limits on actions"): every time, for everything that
+ * leaves the chat, whatever the person's own rule is. A tool that doesn't say it stays here asks too.
+ */
+export const asksIn = (limited: boolean, tool: Pick<ChatTool, "ask" | "here" | "does" | "name">): (NonNullable<ChatTool["ask"]> & { limited?: true }) | undefined => {
+  if (!limited || tool.here) return tool.ask;
+  return { app: tool.does?.app ?? "Warpcore", action: tool.does?.action ?? `Use ${tool.name}`, ...tool.ask, limited: true };
+};
+const NO_WORK = "This chat read a clear risk, so an agent can't work on a repo from it. Continue in a new chat.";
 
 export type StartResult = { reply: Reply } | { work: string } | { refused: "work_unavailable"; message: string } | { refused: "not_found" | "conflict" | "nothing_to_answer" | "unknown_alias" | "not_local" };
 
@@ -209,7 +226,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
   };
 
   /** Waits for the person to allow a tool call. Stopping the reply ends the wait. */
-  async function allowed(reply: Running, toolCallId: string, ask: NonNullable<ChatTool["ask"]>): Promise<"allowed" | "refused" | "no_answer"> {
+  async function allowed(reply: Running, toolCallId: string, ask: NonNullable<ReturnType<typeof asksIn>>): Promise<"allowed" | "refused" | "no_answer"> {
     const { signal } = reply.abort;
     let stop = () => {};
     let timer: NodeJS.Timeout | undefined;
@@ -278,11 +295,31 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
    * message, and a failure falls back to the plain cut.
    */
   /**
+   * An integration the person's newest words fit: its skills, and a tool for the files they point to. A choice they
+   * pressed isn't a new request, so the one it was about still counts. First, because a clear risk among them limits
+   * the rest of the reply. Saved before the model reads any of it, and one that can't be saved isn't used.
+   */
+  async function fitFor(reply: Running, messages: Message[]): Promise<FitForChat | null> {
+    const [newest, earlier] = reply.telling || reply.check ? [] : messages.filter((m) => m.role === "user" && m.status === "complete" && m.answered?.how !== "chose").slice(-2).reverse();
+    const found = fits && newest && reply.identity ? await fits(reply.identity, reply.session, newest, earlier ?? null).catch(() => null) : null;
+    reply.nearMiss = found?.ask ?? null;
+    const fit = found?.fit ?? null;
+    if (!fit) return null;
+    const risky = limitedBy({ integrations: fit.used }).length > 0;
+    const items = await store.usedIntegrations(reply.ownerSub, reply.sessionId, fit.used).catch(() => null);
+    if (!items && risky) return null;
+    reply.limited ||= risky;
+    if (items) emit(reply, { type: "integrations", items });
+    return fit;
+  }
+
+  /**
    * T2.6: the notes that answer the person's newest message. A conversation in a project reads that project's notes
    * only; one in no project reads the person's own workspace only, never a project's. Never fails a reply.
    */
   async function notesFor(reply: Running, messages: Message[]): Promise<MessageSource[] | null> {
-    if (!brains || !reply.identity) return null;
+    // Private files stay out of a chat with limits.
+    if (!brains || !reply.identity || reply.limited) return null;
     const question = [...messages].reverse().find((m) => m.role === "user" && m.status === "complete")?.content.slice(0, QUESTION_CHARS);
     if (!question) return null;
     try {
@@ -309,6 +346,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
   }
 
   async function prepare(reply: Running, messages: Message[]): Promise<ChatMessage[]> {
+    const fit = await fitFor(reply, messages);
     let summary: Summary | null = null;
     let status: string | null = null;
     try {
@@ -347,19 +385,11 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       const about = await threads!.about(reply.ownerSub, reply.chat).catch(() => null);
       if (about) prompt.splice(Math.max(0, prompt.length - 1), 0, { role: "user", content: quoteData("this project's repos and threads", about) });
     }
-    // An integration the person's newest words fit: its skills, and a tool for the files they point to. A choice they
-    // pressed isn't a new request, so the one it was about still counts.
-    const [newest, earlier] = reply.telling || reply.check ? [] : messages.filter((m) => m.role === "user" && m.status === "complete" && m.answered?.how !== "chose").slice(-2).reverse();
-    const found = fits && newest && reply.identity ? await fits(reply.identity, reply.session, newest, earlier ?? null).catch(() => null) : null;
-    reply.nearMiss = found?.ask ?? null;
-    const fit = found?.fit;
     if (fit) {
       head.push({ role: "system", content: fit.rule });
       prompt.splice(Math.max(0, prompt.length - 1), 0, { role: "user", content: fit.skills });
       reply.tools = [...reply.tools, ...fit.tools];
       reply.rounds = MAX_APP_ROUNDS;
-      const items = await store.usedIntegrations(reply.ownerSub, reply.sessionId, fit.used).catch(() => null);
-      if (items) emit(reply, { type: "integrations", items });
     }
     const others = threads && reply.projectId ? await threads.between.about(reply.ownerSub, reply.session).catch(() => null) : null;
     if (others) {
@@ -453,7 +483,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
           if (!(offered.length && err instanceof GatewayError && err.code === "gateway_error")) throw err;
           tools = [];
           // It can't open a thread, so in a project's chat with a repo the agent takes the work on right here.
-          if (reply.chat?.repo && !reply.telling && work?.takes(reply.chat)) {
+          if (reply.chat?.repo && !reply.limited && !reply.telling && work?.takes(reply.chat)) {
             const started = await work.start(reply.ownerSub, reply.chat, asked, reply.alias);
             if ("work" in started) {
               reply.goesOn = true;
@@ -486,7 +516,8 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
           emit(reply, { type: "tool_call", call: { id, name: call.name, arguments: call.arguments } });
           const tool = offered.find((t) => t.name === call.name);
           if (tool?.keepCall?.(call.arguments)) kept.push({ id, name: call.name, arguments: tool.keepAs?.(call.arguments) ?? call.arguments });
-          const answer = tool?.ask ? await allowed(reply, id, tool.ask) : "allowed";
+          const ask = tool && asksIn(reply.limited, tool);
+          const answer = ask ? await allowed(reply, id, ask) : "allowed";
           const refused = answer === "refused" ? "The person said no. Don't try it again unless they ask." : answer === "no_answer" ? "The person didn't answer, so it wasn't done." : null;
           const result = await tracer().run(`tool ${call.name}`, { "gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": call.name, "gen_ai.tool.call.id": id, "warpcore.tool_known": Boolean(tool) }, () =>
             refused ? Promise.resolve(JSON.stringify({ done: false, reason: refused })) : tool ? tool.run(call.arguments, { ownerSub: reply.ownerSub, sessionId: reply.sessionId, identity: reply.identity, signal: reply.abort.signal, reply: { alias: reply.alias, link, forAsk: reply.forAsks[0] ?? null } }) : Promise.resolve(JSON.stringify({ error: `There's no tool called ${call.name}.` })),
@@ -771,6 +802,8 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       // A chat about a repo: an agent does what's asked, in a copy of it, and answers here when it stops.
       let workPaused = false;
       if (inWork) {
+        // The agent would get this chat's words, and the limits don't reach the computer it works on.
+        if (limitedBy(session).length) return { refused: "work_unavailable", message: NO_WORK };
         const started = await work!.start(ownerSub, session, messages!, alias, opts.budgetId ?? null);
         if (!("refused" in started) || started.refused !== "budget_paused") return started;
         // It says so as a reply does, and the person picks what to go on with the same way.
@@ -804,6 +837,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
         forAsks,
         telling: opts.telling ?? null,
         check: opts.check ?? null,
+        limited: limitedBy(session).length > 0,
         steppedAside: false,
         message: null,
         goesOn: false,

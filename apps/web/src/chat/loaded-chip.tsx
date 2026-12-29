@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { AdaptivePopover, FilterChip } from "@unicron/ui";
+import { usedIn } from "@warpcore/contracts/chat-integration";
 import { useConversation } from "./conversation-state";
 import { LoadedList } from "./loaded-list";
 
@@ -7,7 +8,7 @@ import { LoadedList } from "./loaded-list";
 export function LoadedChip() {
   const { session } = useConversation();
   const [open, setOpen] = useState(false);
-  const using = session?.integrations?.filter((it) => !it.out) ?? [];
+  const using = session ? usedIn(session) : [];
   if (!session || using.length === 0) return null;
   const label = using.length === 1 ? using[0]!.name : `${using.length} integrations`;
   return (

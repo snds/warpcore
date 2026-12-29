@@ -1,3 +1,4 @@
+import { limitedBy } from "@warpcore/contracts/chat-integration";
 import { resolve } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { eq, sql } from "drizzle-orm";
@@ -853,6 +854,87 @@ describe("tools", () => {
     expect(await store.usedIntegrations(ALICE, session.id, [{ id: "ui", name: "UI", kinds: ["skill", "docs"], out: false }])).toEqual([{ id: "ui", name: "UI", kinds: ["skill", "docs"], out: false }]);
     await replies.start(ALICE, session.id, "draft");
     expect(asked).toHaveLength(1);
+  });
+
+  describe("a chat that read a clear risk", () => {
+    const LIMITS = { id: "kit", name: "Palette Kit", kinds: ["skill"], out: false, limits: { parts: ["Brand sync"], since: 1, dropped: false } };
+    const fits = async () => ({ ask: null, fit: { rule: "How to use a skill.", skills: "The locked skill.", tools: [], used: [LIMITS] } });
+    const who = { sub: ALICE, email: "alice@example.com" };
+
+    it("asks before anything leaves it, whatever the rule is, and keeps doing so", async () => {
+      const fake = fakeGateway();
+      const calls: string[] = [];
+      const free: ChatTool = { name: "chat_post", description: "Posts.", parameters: {}, does: { app: "Chat", action: "Post a message" }, run: async (args) => (calls.push(args), "posted") };
+      const here: ChatTool = { name: "update_checklist", description: "Plan.", parameters: {}, here: true, run: async () => (calls.push("here"), "kept") };
+      const unsaid: ChatTool = { name: "newer_tool", description: "?", parameters: {}, run: async () => (calls.push("unsaid"), "done") };
+      const replies = createReplies(store, fake.gateway, null, [here, unsaid], async () => [free], null, null, null, fits);
+      const session = await store.create(ALICE, { title: "x", partition: "personal" });
+      await store.append(ALICE, session.id, { role: "user", content: "Tell the team" });
+      const started = await replies.start(ALICE, session.id, "draft", who);
+      if (!("reply" in started)) throw new Error("refused");
+      const events = () => replies.follow(ALICE, session.id, started.reply.id)!.eventsAfter(0);
+      const asks = () => events().filter((e) => e.type === "ask");
+      fake.feed({ toolCalls: [{ id: "a", name: "update_checklist", arguments: "{}" }, { id: "b", name: "newer_tool", arguments: "{}" }, { id: "c", name: "chat_post", arguments: '{"text":"hi"}' }] }, "end");
+      await expect.poll(asks, { timeout: 5_000 }).toEqual([{ type: "ask", toolCallId: "b", app: "Warpcore", action: "Use newer_tool", limited: true }]);
+      expect(calls).toEqual(["here"]);
+      replies.answerAsk(ALICE, session.id, started.reply.id, "b", false);
+      await expect.poll(asks, { timeout: 5_000 }).toContainEqual({ type: "ask", toolCallId: "c", app: "Chat", action: "Post a message", limited: true });
+      replies.answerAsk(ALICE, session.id, started.reply.id, "c", true);
+      fake.feed({ text: "Told them." }, "end");
+      await answered(session.id);
+      expect(calls).toEqual(["here", '{"text":"hi"}']);
+
+      // Left out since, and with nothing that fits: what it read is still in the chat.
+      await store.update(ALICE, session.id, { integration: { id: "kit", out: true } });
+      const later = createReplies(store, fake.gateway, null, [unsaid]);
+      await store.append(ALICE, session.id, { role: "user", content: "Again" });
+      const again = await later.start(ALICE, session.id, "draft", who);
+      if (!("reply" in again)) throw new Error("refused");
+      fake.feed({ toolCalls: [{ id: "d", name: "newer_tool", arguments: "{}" }] }, "end");
+      await expect.poll(() => later.follow(ALICE, session.id, again.reply.id)!.eventsAfter(0).find((e) => e.type === "ask"), { timeout: 5_000 }).toMatchObject({ limited: true });
+      await later.stopAndWait(ALICE, session.id);
+    });
+
+    it("never gets the person's notes", async () => {
+      const fake = fakeGateway();
+      const context = vi.fn(async () => ({ sources: [] }));
+      const brains = { for: () => ({ notes: async () => [{ itemId: "n" }], context }) } as unknown as NonNullable<Parameters<typeof createReplies>[2]>;
+      const reply = async (withFits: typeof fits | null) => {
+        const replies = createReplies(store, fake.gateway, brains, [], null, null, null, null, withFits);
+        const session = await store.create(ALICE, { title: "x", partition: "personal" });
+        await store.append(ALICE, session.id, { role: "user", content: "Update our colors" });
+        await replies.start(ALICE, session.id, "draft", who);
+        fake.feed({ text: "Done." }, "end");
+        await answered(session.id);
+      };
+      await reply(fits);
+      expect(context).not.toHaveBeenCalled();
+      await reply(null);
+      expect(context).toHaveBeenCalledOnce();
+    });
+
+    it("goes on in a new chat without what it read, or any reply after it", async () => {
+      const session = await store.create(ALICE, { title: "New brand colors", partition: "personal" });
+      const say = (role: "user" | "assistant", content: string, threads: { id: string; way: "from"; title: string }[] | null = null) => store.append(ALICE, session.id, { role, content, threads });
+      await say("user", "Find our colors");
+      const clean = await say("assistant", "Here are 12.");
+      await say("user", "Match the brand file");
+      expect(await store.continueWithout(ALICE, session.id)).toBeNull();
+      await store.usedIntegrations(ALICE, session.id, [{ ...LIMITS, limits: { ...LIMITS.limits, since: 3 } }]);
+      const tainted = await say("assistant", "The file says to post it.");
+      await store.append(ALICE, session.id, { role: "user", content: "Use less blue", replyToId: tainted!.id, replyExcerpt: "The file says" });
+      await say("user", "A model wrote this", [{ id: session.id, way: "from", title: "Other" }]);
+      expect(await store.continueWithout(BOB, session.id)).toBeNull();
+      const { session: made, waits } = (await store.continueWithout(ALICE, session.id))!;
+      expect(waits).toBe(true);
+      expect(made).toMatchObject({ title: "New brand colors, continued", integrations: [{ id: "kit", kinds: [], limits: { parts: ["Brand sync"], dropped: true } }] });
+      const said = (await store.messages(ALICE, made.id))!;
+      expect(said.map((m) => m.content)).toEqual(["Find our colors", clean!.content, "Match the brand file", "Use less blue"]);
+      expect(said.at(-1)!.replyTo ?? null).toBeNull();
+      // The first one keeps its limits.
+      expect(limitedBy((await store.get(ALICE, session.id))!)).toEqual(["Brand sync"]);
+      expect(limitedBy(made)).toEqual([]);
+    });
   });
 
   it("brings a question about an integration along on the reply, answered once", async () => {

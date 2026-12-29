@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { AdaptiveDialog, Banner, Button, buttonVariants, Checkbox, Collapsible, CollapsibleContent, CollapsibleTrigger, FilterChip, FilterChipGroup, Icon, ListRow, SectionHeader, StatusLabel } from "@unicron/ui";
-import { anyway, type Look, type PartAsk, type ReviewWhen } from "@warpcore/contracts/integrations";
+import { anyway, lockedCopy, type Look, type PartAsk, type ReviewWhen } from "@warpcore/contracts/integrations";
 import { settingsPath } from "../../chat/route";
 import { counted } from "../../shell/format";
 import { navigate } from "../../shell/navigation";
@@ -125,7 +125,7 @@ export function AddIntegration({ location, name, approved, onClose }: { location
     setBusy(true);
     setProblem(null);
     try {
-      const answer = await addIntegration({ location: look.location, commit: look.commit, approved: approved ? true : undefined, parts: picked, consent: [...asks.map((a) => a.id), ...flagged.filter((p) => !off.has(p.id)).map((p) => anyway(p.id))], phrases });
+      const answer = await addIntegration({ location: look.location, commit: look.commit, approved: approved ? true : undefined, parts: picked, consent: [...asks.map((a) => a.id), ...flagged.filter((p) => !off.has(p.id)).map((p) => (riskOf(p) === "clear-risk" ? lockedCopy(p.id) : anyway(p.id)))], phrases });
       if (answer.asks.length) {
         setAsks([...asks, ...answer.asks]);
         setBusy(false);
@@ -197,9 +197,9 @@ export function AddIntegration({ location, name, approved, onClose }: { location
             <Button variant={clear ? "default" : "secondary"} onClick={() => answer(false)}>
               Leave it out
             </Button>
-            {!clear && (
+            {(!clear || explained.flag?.lock) && (
               <Button variant="secondary" onClick={() => answer(true)}>
-                Add it
+                {clear ? "Add a locked copy" : "Add it"}
               </Button>
             )}
           </>
@@ -256,13 +256,13 @@ export function AddIntegration({ location, name, approved, onClose }: { location
                 metaStyle="plain"
                 leading={
                   <span className="flex items-center gap-3">
-                    <Checkbox aria-label={p.name} checked={!off.has(p.id)} disabled={busy || risk === "clear-risk"} onCheckedChange={(on) => toggle([p.id], on)} />
+                    <Checkbox aria-label={p.name} checked={!off.has(p.id)} disabled={busy || (risk === "clear-risk" && off.has(p.id))} onCheckedChange={(on) => toggle([p.id], on)} />
                     <Icon name={PART_KINDS[p.kind].icon} tone="muted" />
                   </span>
                 }
                 title={p.name}
                 meta={reasonGroups(p)[0]?.title}
-                status={<RiskMark risk={risk} />}
+                status={<RiskMark risk={risk} locked={risk === "clear-risk" && !off.has(p.id)} />}
                 action={
                   <Button size="sm" variant="secondary" disabled={busy} aria-label={`See why: ${p.name}`} onClick={() => setWhy(p.id)}>
                     See why

@@ -19,6 +19,8 @@ type FitAsk = {
   chat: string;
   employer: boolean;
   can_ask: "card" | "none";
+  /** This chat keeps the limits of a clear risk (`sessions/replies.ts`), so it may have a locked part. */
+  limits: boolean;
   /** Pairs of an integration and one of its phrases that this chat turned down. */
   set_aside: [string, string][];
   /** The request before this one and the pairs that led for it, so the engine can tell when this one corrects them. */
@@ -74,8 +76,8 @@ export class IntegrationsPort {
   }
 
   /** What a part holds, from this device's own copy, so it reads the same offline. */
-  async part(id: string, part: string, file?: string): Promise<PartFile> {
-    return PartFile.parse(await this.engine.call("integrations_part", { id, part, ...(file ? { file } : {}) }));
+  async part(id: string, part: string, file?: string, limits = false): Promise<PartFile> {
+    return PartFile.parse(await this.engine.call("integrations_part", { id, part, ...(file ? { file } : {}), ...(limits ? { limits } : {}) }));
   }
 
   async check(id?: string): Promise<IntegrationsResponse> {
@@ -138,6 +140,13 @@ export class IntegrationsPort {
   set = (id: string, settings: IntegrationSettings) => this.change("integrations_set", { id, settings });
   update = (id: string, ask: { commit?: string; choices?: Record<string, string>; consent?: string[] }) => this.change("integrations_update", { id, ...ask });
   hold = (id: string, parts: Record<string, "quarantined" | "removed" | null>) => this.change("integrations_hold", { id, parts });
+  unlock = (id: string, part: string) => this.change("integrations_unlock", { id, part });
+  /** Throws away this device's copy of a locked part, and gets what was added again. */
+  clean = (id: string, part: string): Promise<IntegrationsResponse> =>
+    this.queue(async () => {
+      await this.engine.call("integrations_copies", { id, part });
+      return this.list();
+    });
   remove = (id: string) => this.change("integrations_remove", { id });
 
   undo(id: string): Promise<IntegrationChanged> {

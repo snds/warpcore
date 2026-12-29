@@ -16,6 +16,7 @@ const Args = z.object({
 export function checklistTool(store: SessionStore): ChatTool {
   return {
     name: "update_checklist",
+    here: true,
     description: [
       "Keep a short checklist of your plan for work with three or more steps, shown to the person above their message box.",
       "Call it once with the steps when you start, then again whenever a step is done, each time with the whole list (done: true for finished steps).",

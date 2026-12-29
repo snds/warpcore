@@ -253,6 +253,14 @@ export function sessionRoutes(store: SessionStore, replies: Replies, answerNearM
     return made ? c.json({ session: made }, 201) : notFound(c);
   });
 
+  /** A new chat that goes on from one with limits, without the locked part that brought them. */
+  app.post("/:id/continue-without", async (c) => {
+    const id = SessionId.safeParse(c.req.param("id"));
+    if (!id.success) return notFound(c);
+    const made = await store.continueWithout(c.get("identity").sub, id.data);
+    return made ? c.json(made, 201) : notFound(c);
+  });
+
   /** pi-desktop's rewrite-my-prompt: a clearer draft, to show as one the person can undo. Nothing is sent. */
   app.post("/:id/rewrite", async (c) => {
     const id = SessionId.safeParse(c.req.param("id"));

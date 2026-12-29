@@ -165,6 +165,7 @@ export function createProjectAsks(db: Db, store: SessionStore, chatOf: (ownerSub
   const inProject = (session: Session) => session.projectId !== null;
   const askProject: ChatTool = {
     name: "ask_project",
+    does: { action: "Ask another project" },
     description: "Ask another of the person's projects for something it owns: a change there, or an answer only it has. Its own chat takes it on, and what it comes to is sent back here by itself. The person may be asked first.",
     parameters: {
       type: "object",
@@ -200,6 +201,7 @@ export function createProjectAsks(db: Db, store: SessionStore, chatOf: (ownerSub
   };
   const answerProject: ChatTool = {
     name: "answer_project",
+    does: { action: "Answer another project" },
     description: "Answer something another project asked this one, when it's finished or when it can't be done. Without this, the last thing you say about it is the answer.",
     parameters: {
       type: "object",

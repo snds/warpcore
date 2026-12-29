@@ -1,3 +1,4 @@
+import { limitedBy } from "@warpcore/contracts/chat-integration";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { docs, messages, projects, sessions, sessionSuggestions, tasks } from "../db/schema";
@@ -123,6 +124,8 @@ export function createContinue(db: Db, now: () => number = Date.now) {
       const chat = await conversation(ownerSub, sessionId);
       const project = await projectStore.get(ownerSub, projectId);
       if (!chat || !project || chat.kind !== "conversation" || chat.movedToId || project.partition !== chat.partition || project.unsorted) return null;
+      // Its replies may carry what a clear risk said, and the project's chat has no limits.
+      if (limitedBy(chat).length) return null;
       const turns = await turnsOf(sessionId);
       const title = chat.title ?? "A conversation";
       const transcript = turns.map((t) => `${t.role === "user" ? "Person said" : "Reply"}:\n${t.content}`).join("\n\n");

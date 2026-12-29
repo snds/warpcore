@@ -36,6 +36,7 @@ export async function appTools(apps: ConnectedApps, ownerSub: string, session: S
       description: `In ${app}: ${tool.description || tool.title}`,
       parameters: tool.parameters,
       ...(ask ? { ask: { app, action: tool.title } } : {}),
+      does: { app, action: tool.title },
       async run(args, call) {
         let input: unknown;
         try {

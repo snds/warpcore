@@ -358,5 +358,25 @@
     "text": "{…} have a question",
     "job": "state",
     "without": "The count looks like one press for each, when some need reading first."
+  },
+  {
+    "text": "Its copy changed, so it isn't used",
+    "job": "state",
+    "without": "Get a clean copy has no reason, and the part looks like it still works."
+  },
+  {
+    "text": "{…}, line {…}",
+    "job": "state",
+    "without": "The reason reads like an opinion, with nothing to check it against."
+  },
+  {
+    "text": "It unlocks on all your devices.",
+    "job": "consequence",
+    "without": "People think they're unlocking it on the computer in front of them only."
+  },
+  {
+    "text": "The next version is checked again.",
+    "job": "consequence",
+    "without": "Unlocking looks like it trusts everything this maker publishes later."
   }
 ]

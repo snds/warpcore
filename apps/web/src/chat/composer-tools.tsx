@@ -30,7 +30,7 @@ export function ComposerTools({ compact = false }: { compact?: boolean }) {
         <span className="contents short:hidden group-data-[keyboard=open]/frame:hidden">
           <ProjectChip />
           <RepoChip />
-          {session?.integrations?.some((it) => !it.out) && (
+          {session?.integrations?.some((it) => !it.out && it.kinds.length > 0) && (
             <Suspense fallback={null}>
               <LoadedChip />
             </Suspense>

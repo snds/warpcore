@@ -45,6 +45,23 @@ export const PartChange = z.object({
 });
 export type PartChange = z.infer<typeof PartChange>;
 
+/** Why a part starts left out, and where it was seen. `can` is whether the person may add it anyway, and `lock` whether only as a locked copy. */
+export const PartFlag = z.object({ why: z.enum(["hidden", "security"]), seen: z.array(z.string()).default([]), can: z.boolean(), lock: z.boolean().default(false) });
+export type PartFlag = z.infer<typeof PartFlag>;
+/** Clear risk needs proof in its files or a published report; worth a look has none. */
+export const PartRating = z.enum(["no-concern", "worth-a-look", "clear-risk"]);
+export type PartRating = z.infer<typeof PartRating>;
+/** One reason for a rating, with its proof. `what` is open, so a newer engine's reason still shows. */
+export const PartReason = z.object({
+  rating: PartRating,
+  what: z.string(),
+  file: z.string(),
+  lines: z.array(z.object({ line: z.number(), text: z.string(), hit: z.boolean() })).default([]),
+  bytes: z.number().optional(),
+  report: z.string().startsWith("https://").optional(),
+});
+export type PartReason = z.infer<typeof PartReason>;
+
 export const IntegrationPart = z.object({
   id: z.string(),
   kind: PartKind,
@@ -67,6 +84,13 @@ export const IntegrationPart = z.object({
   url: z.string().nullish(),
   /** Copied into the workspace, or read from its source; none for a part that's only pinned. */
   mode: z.enum(["copy", "link"]).nullish(),
+  commit: z.string().optional(),
+  /** A clear risk the person added: `locked` until they unlock it. Then only a chat with limits may read it. */
+  lock: z.enum(["locked", "unlocked"]).optional(),
+  /** Why it is a clear risk, with the lines. */
+  reasons: z.array(PartReason).default([]),
+  /** `changed`: a locked copy that isn't what was added, so nothing uses it. Open, so a newer engine's word still reads. */
+  copy: z.string().nullish(),
 });
 export type IntegrationPart = z.infer<typeof IntegrationPart>;
 
@@ -145,24 +169,10 @@ export type LookCheck = z.infer<typeof LookCheck>;
 export const Phrase = z.object({ text: z.string(), parts: z.array(z.string()).default([]), strength: z.enum(["strong", "weak"]) });
 export type Phrase = z.infer<typeof Phrase>;
 
-/** Why a part starts left out, and where it was seen. `can` is whether the person may add it anyway. */
-export const PartFlag = z.object({ why: z.enum(["hidden", "security"]), seen: z.array(z.string()).default([]), can: z.boolean() });
-export type PartFlag = z.infer<typeof PartFlag>;
-/** Clear risk needs proof in its files or a published report; worth a look has none. */
-export const PartRating = z.enum(["no-concern", "worth-a-look", "clear-risk"]);
-export type PartRating = z.infer<typeof PartRating>;
-/** One reason for a rating, with its proof. `what` is open, so a newer engine's reason still shows. */
-export const PartReason = z.object({
-  rating: PartRating,
-  what: z.string(),
-  file: z.string(),
-  lines: z.array(z.object({ line: z.number(), text: z.string(), hit: z.boolean() })).default([]),
-  bytes: z.number().optional(),
-  report: z.string().startsWith("https://").optional(),
-});
-export type PartReason = z.infer<typeof PartReason>;
 /** The yes for a flagged part, in `consent`. */
 export const anyway = (part: string) => `${part}/anyway`;
+/** The yes that adds a clear risk, as a copy nothing can change. */
+export const lockedCopy = (part: string) => `${part}/locked`;
 
 export const Look = z.object({
   location: z.string(),
@@ -216,6 +226,9 @@ export type IntegrationSettings = z.infer<typeof IntegrationSettings>;
 export const UpdateIntegrationRequest = z.object({ commit: Commit.optional(), choices: z.record(Id, PartChoice).optional(), consent: z.array(z.string().max(500)).max(MOST).optional() }).strict();
 /** Take parts out of use, or bring them back with null. */
 export const HoldPartsRequest = z.object({ parts: z.record(Id, z.enum(["quarantined", "removed"]).nullable()) }).strict();
+
+/** The part a locked copy is of, to unlock it or to get a clean one. */
+export const LockedPartRequest = z.object({ part: Id }).strict();
 
 /** One version the nightly scan read, waiting for the person's approval. */
 export const WaitingSource = z.object({

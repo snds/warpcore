@@ -1,3 +1,4 @@
+import { droppedIn } from "@warpcore/contracts/chat-integration";
 import type { ChatIntegration, Identity, Message, Session } from "@warpcore/contracts";
 import type { NearMiss, NearMissAnswer } from "@warpcore/contracts/near-miss";
 import { SIGN_IN_TOOL, type SignInAsk } from "@warpcore/contracts/question";
@@ -52,7 +53,7 @@ export function integrationsInChat(port: IntegrationsPort, isOwner: (identity: I
     const late = new Promise<null>((done) => setTimeout(done, WAIT_MS, null).unref());
     // Only words right after a choice can correct it, and a reply asked for again corrects nothing.
     const before = earlier && talk.last?.messageId === earlier.id ? { request: earlier.content, led: talk.last.led } : null;
-    const got = await Promise.race([port.fit({ request, project: session.projectId ?? "outside", chat: session.id, employer, can_ask: talk.asked ? "none" : "card", set_aside: [...leftOut, ...talk.setAside], before }), late]);
+    const got = await Promise.race([port.fit({ request, project: session.projectId ?? "outside", chat: session.id, employer, can_ask: talk.asked ? "none" : "card", limits: droppedIn(session).length === 0, set_aside: [...leftOut, ...talk.setAside], before }), late]);
     if (!got) return null;
     const { fit } = got;
     const now: IntegrationTalk = {
@@ -63,7 +64,7 @@ export function integrationsInChat(port: IntegrationsPort, isOwner: (identity: I
     await store.setIntegrationTalk(session.id, now);
     const means = fit?.ask?.how === "card" && !talk.asked ? known.find((i) => i.id === fit.ask!.integrations[0]) : undefined;
     const near: NearMiss | null = means ? { term: fit!.ask!.term, phrase: fit!.ask!.phrase, integration: means.id, name: means.name } : null;
-    const chosen = fit && forChat(fit, port, known);
+    const chosen = fit && forChat(fit, port, known, session.lastSeq);
     const signIn = chosen && connectedTo ? signInTool(chosen.used, known, await connectedTo(identity.sub).catch(() => null), session.projectId) : null;
     return {
       fit: chosen && (signIn ? { ...chosen, tools: [...chosen.tools, signIn] } : chosen),
@@ -90,7 +91,7 @@ export function nearMissAnswers(port: IntegrationsPort, isOwner: (identity: Iden
   };
 }
 
-export function forChat(fit: IntegrationFit, port: Pick<IntegrationsPort, "part">, known: readonly { id: string; name: string }[]): FitForChat | null {
+export function forChat(fit: IntegrationFit, port: Pick<IntegrationsPort, "part">, known: readonly { id: string; name: string }[], since = 0): FitForChat | null {
   const blocks: string[] = [];
   // Several that don't all fit get an even share: enough to say what each is for, and the one that's needed can be opened.
   const skills = fit.parts.flatMap(({ id, kind, text }) => (kind === "skill" && text ? [{ id, text }] : []));
@@ -102,12 +103,15 @@ export function forChat(fit: IntegrationFit, port: Pick<IntegrationsPort, "part"
   }
   if (blocks.length === 0) return null;
   const used = new Map<string, ChatIntegration>();
-  for (const { id: part, kind } of fit.parts) {
+  const locked = new Set(fit.parts.filter((p) => p.locked).map((p) => p.id));
+  for (const { id: part, kind, name } of fit.parts) {
     const id = part.slice(0, part.indexOf(":"));
     const one = used.get(id) ?? { id, name: known.find((i) => i.id === id)?.name ?? id, kinds: [], out: false };
-    used.set(id, one.kinds.includes(kind) ? one : { ...one, kinds: [...one.kinds, kind] });
+    if (!one.kinds.includes(kind)) one.kinds.push(kind);
+    if (locked.has(part)) one.limits = { parts: [...(one.limits?.parts ?? []), name], since, dropped: false };
+    used.set(id, one);
   }
-  return { rule: SKILL_RULE, skills: blocks.join("\n\n"), tools: [readFileTool(port, fit.parts.map((p) => p.id))], used: [...used.values()] };
+  return { rule: SKILL_RULE, skills: blocks.join("\n\n"), tools: [readFileTool(port, fit.parts.map((p) => p.id), locked)], used: [...used.values()] };
 }
 
 /** The ones that bring a connection chats may use here, but no account for it yet. Null: none, or nothing can say. */
@@ -122,6 +126,7 @@ export function signInTool(used: readonly ChatIntegration[], known: readonly Int
     return one && typeof why === "string" && why.trim() ? { integration: one.id, name: one.name, why: why.trim().slice(0, 120) } : null;
   };
   return {
+    here: true,
     name: SIGN_IN_TOOL,
     description:
       "Asks the person to sign in to an integration, when the next step needs its account. Do everything that works without it first. Say in a sentence what's ready and what comes next, then call it, then stop: you go on when they have. If they said \"Not now\" in this conversation, don't ask again unless they bring it up.",
@@ -139,8 +144,9 @@ export function signInTool(used: readonly ChatIntegration[], known: readonly Int
   };
 }
 
-function readFileTool(port: Pick<IntegrationsPort, "part">, parts: string[]): ChatTool {
+function readFileTool(port: Pick<IntegrationsPort, "part">, parts: string[], locked: ReadonlySet<string>): ChatTool {
   return {
+    here: true,
     name: READ_FILE_TOOL,
     description: "Opens a file of an integration picked for this request, such as a reference its skill points to. Without a file, lists the files.",
     parameters: {
@@ -155,7 +161,7 @@ function readFileTool(port: Pick<IntegrationsPort, "part">, parts: string[]): Ch
       const file = typeof asked.file === "string" ? asked.file : undefined;
       const split = part.indexOf(":");
       try {
-        const got = await port.part(part.slice(0, split), part.slice(split + 1), file);
+        const got = await port.part(part.slice(0, split), part.slice(split + 1), file, locked.has(part));
         return quoteData(`${QUOTED_SOURCES.integration} ${file ? "file" : "files"} ${part}`, file ? (got.text ?? "It can't be read as text.") : got.files.join("\n"));
       } catch (error) {
         return quoteData(`${QUOTED_SOURCES.integration} file ${part}`, `It couldn't be read: ${error instanceof Error ? error.message : "unknown"}`);

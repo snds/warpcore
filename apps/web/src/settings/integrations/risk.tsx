@@ -5,12 +5,20 @@ import { OpenLink } from "./shared";
 import { fileSize, onGitHub, reasonGroups, riskOf, type Risk } from "./words";
 
 /** How risky a part is, in a word. No concern has no badge: it says nothing. */
-export const RiskMark = ({ risk }: { risk: Risk }) =>
+export const RiskMark = ({ risk, locked = false }: { risk: Risk; locked?: boolean }) =>
   risk === "clear-risk" ? (
-    <Badge tone="critical">
-      <Icon name="warning--alt" />
-      Clear risk
-    </Badge>
+    <span className="flex flex-wrap items-center gap-2">
+      <Badge tone="critical">
+        <Icon name="warning--alt" />
+        Clear risk
+      </Badge>
+      {locked && (
+        <Badge tone="neutral">
+          <Icon name="locked" />
+          Locked
+        </Badge>
+      )}
+    </span>
   ) : (
     <Badge tone="warning">
       <Icon name="view" />

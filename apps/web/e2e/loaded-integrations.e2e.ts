@@ -56,6 +56,31 @@ for (const [name, viewport] of [["desktop", { width: 1280, height: 800 }], ["pho
       expect(changes).toEqual([{ integration: { id: "form-tools", out: true } }, { integration: { id: "form-tools", out: false } }]);
     });
 
+    test("a chat that read a clear risk says so, shows its limits, and goes on without it", async ({ page }) => {
+      const KIT = { id: "palette-kit", name: "Palette Kit", kinds: ["skill"], out: false, limits: { parts: ["Brand sync"], since: 1, dropped: false } };
+      await open(page, [KIT]);
+      const MADE = "22222222-2222-4222-8222-222222222222";
+      const made = { id: MADE, title: "Server health, continued", projectTag: null, partition: "personal", lastSeq: 1, createdAt: NOW, updatedAt: NOW, integrations: [{ ...KIT, kinds: [], limits: { ...KIT.limits, dropped: true } }] };
+      let started = 0;
+      await page.route(`**/api/sessions/${ID}/continue-without`, (r) => r.fulfill({ status: 201, json: { session: made, waits: true } }));
+      await page.route(`**/api/sessions/${MADE}`, (r) => r.fulfill({ json: { session: made } }));
+      await page.route(`**/api/sessions/${MADE}/messages*`, (r) => r.fulfill({ json: { messages: [{ ...asked, sessionId: MADE }] } }));
+      await page.route(`**/api/sessions/${MADE}/replies/active`, (r) => r.fulfill({ json: { reply: null } }));
+      await page.route(`**/api/sessions/${MADE}/replies`, (r) => (started++, r.fulfill({ json: { reply: null } })));
+      await expect(page.getByText("Extra limits are on, because this chat read Brand sync.")).toBeVisible();
+      await clean(page);
+      await page.getByRole("button", { name: "See them" }).click();
+      await expect(page.getByRole("list", { name: "Limits" }).getByRole("listitem")).toHaveCount(3);
+      await clean(page);
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/limits-${name}.png` });
+      await page.getByRole("button", { name: "Continue in a new chat" }).click();
+      await expect(page).toHaveURL(new RegExp(MADE));
+      await expect(page.getByText("Continued without Brand sync")).toBeVisible();
+      await expect(page.getByRole("button", { name: /^Integration/ })).toHaveCount(0);
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/limits-gone-${name}.png` });
+      expect(started).toBe(1);
+    });
+
     test("asks whether a term meant an integration, and takes one answer", async ({ page }) => {
       const near = { term: "generating UIs", phrase: "generative UI", integration: "openui", name: "OpenUI" };
       const changes = await open(page, null, false, { ...asked, id: "33333333-3333-4333-8333-000000000002", seq: 2, role: "assistant", content: "Here's a page.", toolCalls: [{ id: "c1", name: "integration_near_miss", arguments: JSON.stringify(near) }] });

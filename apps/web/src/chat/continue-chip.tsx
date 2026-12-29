@@ -22,7 +22,7 @@ export function ContinueChip() {
   const [busy, setBusy] = useState(false);
   const undoToast = useUndoToast();
   const sessionId = session?.id ?? null;
-  const looseConversation = Boolean(session && !session.projectId && !session.archivedAt && !session.movedToId && session.kind === "conversation");
+  const looseConversation = Boolean(session && !session.projectId && !session.archivedAt && !session.movedToId && session.kind === "conversation" && !session.integrations?.some((it) => it.limits));
   const answered = messages.at(-1)?.role === "assistant" && messages.at(-1)?.status === "complete";
   const turns = messages.length;
   // Asked only when an answer finishes here, not each time an old conversation opens (B.3: "after each turn").
