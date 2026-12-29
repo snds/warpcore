@@ -7,6 +7,7 @@ import { wordsFor } from "../models/words";
 import { AddIntegration } from "./add";
 import { useApprovals } from "./approvals";
 import { Choice, LastUpdated, notReady, Page, Tile } from "./shared";
+import { type Show, SHOW, SHOW_DOES, startWith } from "./start-with";
 import { loadedIntegrations, readGallery, refreshGallery, useIntegrations } from "./store";
 import { againWords, GOOD_FOR, isGoodFor, licensed, linkFrom, LISTING_KINDS, outWords, shortCount, shortLocation, SOURCES, whyWords, type GoodFor } from "./words";
 
@@ -15,15 +16,12 @@ const PERIODS = { month: { label: "Month", days: 31 }, half: { label: "6 months"
 type Period = keyof typeof PERIODS;
 type Sort = "best" | "stars" | "downloads" | "new";
 type List = "new" | "top";
-type Show = "approved" | "everything";
 type Filters = { show: Show; kind: ListingKind | "all"; from: ListingFrom | "any"; good: GoodFor | "any"; license: "any" | "licensed"; sort: Sort; period: Period | "any" };
 const START: Filters = { show: "approved", kind: "all", from: "any", good: "any", license: "any", sort: "best", period: "any" };
 
 const KINDS = { all: "All", ...Object.fromEntries(ListingKind.options.map((k) => [k, LISTING_KINDS[k].many])) } as Record<Filters["kind"], string>;
 const FROM = { any: "Any source", ...SOURCES } as Record<Filters["from"], string>;
 const GOOD = { any: "Good for anything", ...Object.fromEntries(Object.entries(GOOD_FOR).map(([k, v]) => [k, `Good for ${v.label.toLowerCase()}`])) } as Record<Filters["good"], string>;
-const SHOW: Record<Show, string> = { approved: "Approved", everything: "Everything" };
-const SHOW_DOES: Partial<Record<Show, string>> = { everything: "Includes sources that have not been evaluated for security" };
 const LICENSE: Record<Filters["license"], string> = { any: "Any license", licensed: "Has a license" };
 /** A search comes closest name first; the lists come best known first. Either way that's `best`, the order they arrive in. */
 const SORTS = { lists: { best: "Most starred", downloads: "Most downloaded", new: "Newest" }, results: { best: "Best match", stars: "Most starred", downloads: "Most downloaded", new: "Newest" } };
@@ -185,7 +183,7 @@ export function FindLists({ onFilters, filtersOpen = false }: { onFilters?: (ope
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [words, setWords] = useState("");
-  const [filters, setFilters] = useState<Filters>(START);
+  const [filters, setFilters] = useState<Filters>(() => ({ ...START, show: startWith() }));
   const [list, setList] = useState<List | null>(null);
   const [shown, setShown] = useState(PAGE);
   const [adding, setAdding] = useState<{ location: string; name: string; approved?: string } | null>(null);

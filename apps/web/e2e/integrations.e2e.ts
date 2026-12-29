@@ -96,7 +96,7 @@ const WITH_ISSUES = integration("openui", "OpenUI", {
   ],
 });
 
-type World = { waiting?: object[]; integrations: object[]; gallery: object; look: object; asks: object[]; apps: object[]; found?: object[]; learned: string[]; check: object; asked: { call: string; body: unknown }[]; forgot: string[] };
+type World = { waiting?: object[]; integrations: object[]; gallery: object; look: object; asks: object[]; apps: object[]; found?: object[]; learned: string[]; check: object; safety: object; lessons: object[]; asked: { call: string; body: unknown }[]; forgot: string[] };
 async function open(page: Page, at = "/settings/integrations", more: Partial<World> = {}) {
   const world: World = {
     integrations: [integration("openui", "OpenUI", { description: "Builds apps, chats, and dashboards" }), FORMS, MOTION, integration("page-kit", "Page Kit", { on: false })],
@@ -106,6 +106,8 @@ async function open(page: Page, at = "/settings/integrations", more: Partial<Wor
     apps: [],
     learned: [],
     check: { state: "none", ahead: 0, got: null, noticed: [] },
+    safety: { by: "helper", helper: "on", claude: true },
+    lessons: [],
     asked: [],
     forgot: [],
     ...more,
@@ -118,7 +120,13 @@ async function open(page: Page, at = "/settings/integrations", more: Partial<Wor
     if (path.startsWith("/integrations") && method !== "GET") world.asked.push({ call: `${method} ${path}`, body: r.request().postDataJSON() });
     if (path.startsWith("/lessons/")) {
       world.forgot.push(path);
-      return json({ lessons: [] });
+      world.lessons = world.lessons.filter((it) => !path.endsWith(`/${(it as { id: string }).id}`));
+      return json({ lessons: world.lessons });
+    }
+    if (path === "/lessons") return json({ lessons: world.lessons });
+    if (path === "/integrations/safety") {
+      if (method === "PUT") world.safety = { ...world.safety, ...(r.request().postDataJSON() as object) };
+      return json(world.safety);
     }
     if (path === "/health") return json({ ok: true });
     if (path === "/me") return json({ identity: { email: "owner@example.com", sub: "owner" } });
@@ -599,6 +607,51 @@ test.describe("desktop", () => {
     await expect(page.getByText("Updated Motion Lab to 2.2")).toBeVisible();
   });
 
+  test("Safety picks who does the helper's check, and undoes what was said to be fine", async ({ page }) => {
+    const world = await open(page, "/settings/integrations", {
+      lessons: [
+        { about: "sources", id: "s1", what: "documents", from: "Trace Tool", helped: 2, at: "2026-12-20T12:00:00.000Z" },
+        { about: "names", id: "n1", swap: null, chats: 3, helped: 14, at: "2026-12-20T12:00:00.000Z" },
+      ],
+    });
+    await page.getByRole("button", { name: "Safety" }).click();
+    await expect(page).toHaveURL(/~safety$/);
+    const mine = page.getByRole("region", { name: "Your changes to ratings" });
+    await expect(mine.getByRole("listitem")).toHaveCount(1);
+    await expect(mine).toContainText("You said “Looks through your files” is fine, Dec 20");
+    await clean(page);
+    await page.getByRole("combobox", { name: "Done by" }).click();
+    await expect(page.getByRole("option", { name: "On this computer" })).toContainText("nothing leaves it");
+    await shot(page, "safety");
+    await page.getByRole("option", { name: "Claude" }).click();
+    await expect(page.getByRole("combobox", { name: "Done by" })).toContainText("Claude");
+    await expect.poll(() => world.asked.at(-1)).toEqual({ call: "PUT /integrations/safety", body: { by: "claude" } });
+    await mine.getByRole("button", { name: /^Undo/ }).click();
+    await expect(mine).toHaveCount(0);
+    expect(world.forgot).toEqual(["/lessons/s1"]);
+  });
+
+  test("Safety sets what Find opens on", async ({ page }) => {
+    await open(page, "/settings/integrations/~safety", { gallery: { ...GALLERY, listings: APPROVED }, waiting: WAITING });
+    await page.getByRole("combobox", { name: "Start with" }).click();
+    await page.getByRole("option", { name: "Everything" }).click();
+    await shot(page, "safety-start");
+    await page.goto("/settings/integrations/~find");
+    await expect(page.getByRole("combobox", { name: "Show" })).toContainText("Everything");
+    await expect(page.getByText("Not reviewed").first()).toBeVisible();
+  });
+
+  test("Safety says when whoever was picked can't do it", async ({ page }) => {
+    await open(page, "/settings/integrations/~safety", { safety: { by: "claude", helper: "missing", claude: false } });
+    await expect(page.getByText("Claude isn't connected")).toBeVisible();
+    await page.getByRole("combobox", { name: "Done by" }).click();
+    await expect(page.getByRole("option")).toHaveCount(2);
+    await page.keyboard.press("Escape");
+    await shot(page, "safety-out");
+    await page.getByRole("button", { name: "Connect" }).click();
+    await expect(page).toHaveURL(/settings\/models$/);
+  });
+
   test("with nothing added it opens on the lists; with no lists it says so", async ({ page }) => {
     await open(page, undefined, { integrations: [] });
     await expect(page.getByRole("region", { name: "Most starred" })).toBeVisible();
@@ -612,6 +665,15 @@ test.describe("desktop", () => {
 
 test.describe("phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("Safety is in the top bar and fits a phone", async ({ page }) => {
+    await open(page, "/settings/integrations", { lessons: [{ about: "sources", id: "s1", what: "documents", from: "Trace Tool", helped: 2, at: "2026-12-20T12:00:00.000Z" }] });
+    await shot(page, "phone-list-safety");
+    await page.getByRole("button", { name: "Safety" }).click();
+    await expect(page.getByText("Trace Tool")).toBeVisible();
+    await clean(page);
+    await shot(page, "phone-safety");
+  });
 
   test("issues and the helper's check fit a phone", async ({ page }) => {
     await open(page, "/settings/integrations", { integrations: [WITH_ISSUES] });

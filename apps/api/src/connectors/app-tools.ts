@@ -1,5 +1,6 @@
 import type { Session } from "@warpcore/contracts";
 import type { AbilityRule } from "@warpcore/contracts/connected-apps";
+import { CONNECT_TOOL } from "@warpcore/contracts/question";
 import { QUOTED_SOURCES, quoteData } from "../prompt/quote";
 import type { ChatTool } from "../sessions/replies";
 import { accountTools } from "./account-tools";
@@ -54,7 +55,7 @@ export async function appTools(apps: ConnectedApps, ownerSub: string, session: S
           const id = (await apps.here(call.ownerSub, session)).find((it) => it.url === url)?.account?.id;
           const answer = off || !id ? "off" : await apps.use(call.ownerSub, id, tool.name, input as Record<string, unknown>, ask || (now === "always" && tool.kind !== "delete"), call.signal);
           if (answer === "off") return JSON.stringify({ error: `${app} is turned off for this, or was removed. Tell the person.` });
-          if (answer === "needs_signin") return JSON.stringify({ error: `${app} needs a new sign-in. Tell the person to reconnect it in Settings › Connectors.` });
+          if (answer === "needs_signin") return JSON.stringify({ error: `${app} needs a new sign-in. ${attended ? `Ask for it with ${CONNECT_TOOL}.` : "Tell the person to reconnect it in Settings › Connectors."}` });
           const text = quoteData(`${QUOTED_SOURCES.connectedApp}: ${app}`, answer.text || "(nothing)");
           return answer.failed ? `${app} said this failed:\n${text}` : text;
         } catch (err) {
@@ -63,5 +64,6 @@ export async function appTools(apps: ConnectedApps, ownerSub: string, session: S
         }
       },
     }));
-  return [...accounts, ...abilities];
+  // Asking the person comes last: after what it can do by itself.
+  return [...accounts, ...abilities].sort((a, b) => Number(a.ends ?? false) - Number(b.ends ?? false));
 }

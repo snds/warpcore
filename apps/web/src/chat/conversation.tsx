@@ -87,6 +87,7 @@ function ConversationHeader({ fresh, thread }: { fresh: boolean; thread: boolean
 }
 
 // The Chat sheet loads on its first opening: most visits never open it.
+const RepoAccountAsk = lazy(() => import("./repo-account").then((m) => ({ default: m.RepoAccountAsk })));
 const PausedCard = lazy(() => import("./paused-card").then((m) => ({ default: m.PausedCard })));
 const AppAsk = lazy(() => import("./app-ask").then((m) => ({ default: m.AppAsk })));
 const ChatLimits = lazy(() => import("./chat-limits").then((m) => ({ default: m.ChatLimits })));
@@ -854,7 +855,8 @@ function WaitingLine({ id }: { id: string }) {
  * repository chips in a chat on desktop and medium. One line on a short screen.
  */
 function MessageBox({ stopping, onStop, strip, facts, chips }: { stopping: boolean; onStop: () => void; strip: AccessoryProps | null; facts: boolean; chips?: ReactNode }) {
-  const { alias, draft, setDraft, send, live, waitingToSend, cancelWaiting, putBack, modelCount, replyTo, setReplyTo, session, queue, queueDraft, checklist, answering, setAnswering } = useConversation();
+  const { alias, draft, setDraft, send, live, waitingToSend, cancelWaiting, putBack, modelCount, replyTo, setReplyTo, session, queue, queueDraft, checklist, answering, setAnswering, repo, partition } = useConversation();
+  const here = onThisComputer(useViewer()) && partition !== "work";
   const box = useRef<HTMLTextAreaElement>(null);
   const { short } = useViewport();
   // A message put back to edit: the box takes it, with the caret at the end, ready to change.
@@ -958,7 +960,14 @@ function MessageBox({ stopping, onStop, strip, facts, chips }: { stopping: boole
           <ChatStrip strip={strip} compact />
         </div>
       )}
-      <div className="min-w-0 flex-1">{composer}</div>
+      <div className="min-w-0 flex-1">
+        {here && !short && session && repo && (
+          <Suspense fallback={null}>
+            <RepoAccountAsk key={session.id} repo={repo} />
+          </Suspense>
+        )}
+        {composer}
+      </div>
     </div>
   );
 }

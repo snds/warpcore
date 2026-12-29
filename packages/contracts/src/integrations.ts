@@ -103,7 +103,16 @@ const Says = z.object({ text: z.string(), at: z.object({ file: z.string(), line:
  * Something a part does that it doesn't say (Safer sources, 2026-12-28). `what` is the kind of thing it reaches for, and
  * is open, so a newer engine's still shows. The helper can point one out; it never clears anything.
  */
-export const Noticed = z.object({ part: z.string(), what: z.string(), says: Says.nullable(), file: z.string(), lines: z.array(Proof).default([]) });
+/** Who compares what a part says with what it does: the helper on this computer, Claude, or nobody. */
+export const SourceChecker = z.enum(["helper", "claude", "nobody"]);
+export type SourceChecker = z.infer<typeof SourceChecker>;
+export const CheckerRequest = z.object({ by: SourceChecker }).strict();
+/** Settings › Integrations › Safety. */
+export const SourceSafety = z.object({ by: SourceChecker, /** `missing`: this computer can't have one. */ helper: z.enum(["on", "off", "missing"]), /** Whether Claude is connected. */ claude: z.boolean() });
+export type SourceSafety = z.infer<typeof SourceSafety>;
+
+/** `by`: left out for the helper. */
+export const Noticed = z.object({ by: z.literal("claude").optional(), part: z.string(), what: z.string(), says: Says.nullable(), file: z.string(), lines: z.array(Proof).default([]) });
 export type Noticed = z.infer<typeof Noticed>;
 /**
  * Where a source is with the helper's check. `getting`: the helper is still downloading. `stuck`: its download can't
@@ -115,6 +124,8 @@ export const SourceCheck = z.object({
   ahead: z.number().int().default(0),
   /** How far the helper's download is, 0 to 1. */
   got: z.number().nullable().default(null),
+  /** Who does it here. */
+  by: SourceChecker.default("helper"),
   noticed: z.array(Noticed).default([]),
 });
 export type SourceCheck = z.infer<typeof SourceCheck>;
@@ -122,6 +133,8 @@ export type SourceCheck = z.infer<typeof SourceCheck>;
 /** Something to know about a part that's in use: a reason for its rating, or what the helper noticed. */
 export const Issue = z.object({
   id: z.string(),
+  /** Who noticed it, when it was Claude. */
+  by: z.literal("claude").optional(),
   part: z.string(),
   name: z.string(),
   rating: z.enum(["worth-a-look", "clear-risk"]),

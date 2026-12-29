@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Banner, Button, FloatButton, Icon, ListRow, StatusLabel, Switch, useAppFrame } from "@unicron/ui";
 import type { Integration } from "@warpcore/contracts/integrations";
-import { FIND_INTEGRATIONS, INTEGRATION_APPROVALS, INTEGRATION_UPDATES, settingsPath } from "../../chat/route";
+import { FIND_INTEGRATIONS, INTEGRATION_APPROVALS, INTEGRATION_SAFETY, INTEGRATION_UPDATES, settingsPath } from "../../chat/route";
 import { DetailChrome } from "../../shell/detail-chrome";
 import { counted, meta } from "../../shell/format";
 import { goBack, navigate } from "../../shell/navigation";
@@ -16,6 +16,7 @@ import { wordsFor } from "../models/words";
 import { pausedParts, shortLocation, updatesOf } from "./words";
 
 const FIND = settingsPath("integrations", FIND_INTEGRATIONS);
+const SAFETY = settingsPath("integrations", INTEGRATION_SAFETY);
 
 function IntegrationRow({ i, onProblem }: { i: Integration; onProblem: (words: string | null) => void }) {
   const { phone } = useAppFrame();
@@ -85,14 +86,24 @@ export function IntegrationsList() {
   const questions = sorted(approve).question.length;
   // A phone has it in the top bar.
   const add = phone ? undefined : (
-    <Button size="sm" variant={updates.waiting.length ? "secondary" : "default"} onClick={() => navigate(FIND)}>
-      <Icon name="add" />
-      Add
-    </Button>
+    <span className="flex items-center gap-2">
+      <Button size="sm" variant="secondary" onClick={() => navigate(SAFETY)}>
+        Safety
+      </Button>
+      <Button size="sm" variant={updates.waiting.length ? "secondary" : "default"} onClick={() => navigate(FIND)}>
+        <Icon name="add" />
+        Add
+      </Button>
+    </span>
   );
   return (
     <div className="flex flex-col gap-6">
-      {phone && <DetailChrome title="Integrations" back={{ onBack: () => goBack(settingsPath()), label: "Back to Settings" }} actions={<FloatButton size="l" icon="add" label="Add an integration" onClick={() => navigate(FIND)} />} />}
+      {phone && <DetailChrome title="Integrations" back={{ onBack: () => goBack(settingsPath()), label: "Back to Settings" }} actions={
+            <>
+              <FloatButton size="l" icon="security" label="Safety" onClick={() => navigate(SAFETY)} />
+              <FloatButton size="l" icon="add" label="Add an integration" onClick={() => navigate(FIND)} />
+            </>
+          } />}
       {problem && <Banner tone="critical" size="compact" title="That didn't change" body={problem} />}
       {updates.waiting.length > 0 && (
         <Banner

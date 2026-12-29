@@ -7,11 +7,14 @@ import { useToast } from "../shell/toasts";
 import type { Account } from "../tasks/repo-picker";
 import { repoPath } from "../tasks/task-words";
 import { wordsFor } from "./api";
+import type { App } from "../settings/connectors/store";
 import { standing, standingWords, useBranches } from "./branches";
 import { useConversation } from "./conversation-state";
 
 // The lists load when the chip is first opened, not with the app.
 const RepoAndBranch = lazy(() => import("./repo-and-branch").then((m) => ({ default: m.RepoAndBranch })));
+const AccountMark = lazy(() => import("./repo-account").then((m) => ({ default: m.AccountMark })));
+const AddForChat = lazy(() => import("./repo-account").then((m) => ({ default: m.AddForChat })));
 const NewRepo = lazy(() => import("../tasks/repo-picker").then((m) => ({ default: m.NewRepoDialog })));
 
 /**
@@ -33,6 +36,10 @@ export function RepoChip() {
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const [making, setMaking] = useState<{ startName: string; accounts: Account[] } | null>(null);
+  const [adding, setAdding] = useState<App | null>(null);
+  /** Whose account its changes go in as, once there are several to tell apart. */
+  const [worksAs, setWorksAs] = useState<string | null>(null);
+  const here = onThisComputer(useViewer());
   const branches = useBranches(repo);
   // A work chat's words may not reach the agents that work in repos.
   if (partition === "work") return null;
@@ -43,8 +50,19 @@ export function RepoChip() {
   const mark = repo ? <BranchMark state={standing(repo.baseRef, branches)} size="sm" aria-hidden /> : undefined;
 
   const chip = (
-    <FilterChip kind="trigger" icon={repo ? undefined : "folder"} mark={mark} keepCase={repo !== null} data-repo-chip="" aria-label={full ? `Repo: ${full}, ${repo!.baseRef}` : "Repo: No repo"}>
-      {full ? full.split("/").at(-1) : "No repo"}
+    <FilterChip kind="trigger" icon={repo ? undefined : "folder"} mark={mark} keepCase={repo !== null} data-repo-chip="" aria-label={full ? `Repo: ${full}, ${repo!.baseRef}${worksAs ? `, works as ${worksAs}` : ""}` : "Repo: No repo"}>
+      {full ? (
+        <span className="inline-flex min-w-0 items-center gap-1">
+          <span className="truncate">{full.split("/").at(-1)}</span>
+          {here && (
+            <Suspense fallback={null}>
+              <AccountMark repo={repo!} onName={setWorksAs} />
+            </Suspense>
+          )}
+        </span>
+      ) : (
+        "No repo"
+      )}
     </FilterChip>
   );
   return (
@@ -55,6 +73,11 @@ export function RepoChip() {
             <RepoAndBranch
               repo={repo}
               project={projectId}
+              onDone={() => setOpen(false)}
+              onAddAccount={(app) => {
+                setOpen(false);
+                setAdding(app);
+              }}
               onPick={(next) => {
                 setOpen(false);
                 pick(next);
@@ -69,11 +92,16 @@ export function RepoChip() {
         {repo && (
           <TooltipContent>
             <TooltipDetail title={full} detail={<>{mark}{repo.baseRef}</>}>
-              {(row && standingWords(row)) ?? undefined}
+              {[row && standingWords(row), worksAs && `Works as ${worksAs}`].filter(Boolean).join(" · ") || undefined}
             </TooltipDetail>
           </TooltipContent>
         )}
       </Tooltip>
+      {adding && (
+        <Suspense fallback={null}>
+          <AddForChat app={adding} onClose={() => setAdding(null)} />
+        </Suspense>
+      )}
       {making && (
         <Suspense fallback={null}>
           <NewRepo {...making} work={session?.partition === "work"} onMade={pick} onClose={() => setMaking(null)} />

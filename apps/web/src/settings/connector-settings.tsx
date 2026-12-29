@@ -1,13 +1,13 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { AdaptiveDialog, Banner, Button, ConfirmDialog, DropdownMenuItem, EmptyState, FilterChip, FilterChipGroup, Icon, type IconName, IconTile, ListRow, RadioGroup, RadioRow, SearchField, SecretField, Skeleton, StatusLabel, Switch, TextField, useAppFrame } from "@unicron/ui";
 import { ConnectorsResponse, type ConnectorView, LinearSignInView } from "@warpcore/contracts";
-import { AddAppResponse, ConnectedAppsResponse, LISTED_APPS, listedApp, type ConnectedAppView, type FoundApp } from "@warpcore/contracts/connected-apps";
+import { AddAppResponse, ConnectedAppsResponse, GITHUB_URL, LISTED_APPS, listedApp, type ConnectedAppView, type FoundApp } from "@warpcore/contracts/connected-apps";
 import { z } from "zod";
 import { ApiFailure, apiRequest } from "../chat/api";
 import { AddApp, AddByAddress, changeApp, RemoveApp, WaitForSignIn } from "./connected-apps";
 import { appPath, byApp } from "./connectors/store";
 import { wordsFor } from "./models/words";
-import { WORKSPACE_PATH } from "../chat/route";
+import { settingsPath, WORKSPACE_PATH } from "../chat/route";
 import { meta } from "../shell/format";
 import { connectorsChanged } from "../shell/ftu-setup";
 import { useFieldCheck } from "../layout/field-check";
@@ -256,7 +256,8 @@ export function ConnectorSettings() {
   // Null where they can't be added: someone who isn't an owner, or a server that can't keep a sign-in.
   const readApps = async () => {
     const answer = await apiRequest(ConnectedAppsResponse, "/connectors/apps").catch(() => null);
-    const now = answer?.available ? answer.apps : null;
+    // GitHub has its own row, which also says when git isn't here.
+    const now = answer?.available ? answer.apps.filter((it) => it.url !== GITHUB_URL) : null;
     setApps(now);
     return now ?? [];
   };
@@ -344,7 +345,7 @@ export function ConnectorSettings() {
   }
   if (gitHub) {
     const signIn = () => void apiRequest(GitHubHere, "/this-computer/tools/github/sign-in", {}).then((r) => setGitHub(r.github), () => void readGitHub());
-    rows.push({ id: "github", name: "GitHub", icon: "branch", line: gitHubLine(gitHub), installed: gitHub.state === "ready", act: gitHub.state === "signed-out" && gitHub.canSignIn ? { label: "Sign in", urgent: false, onClick: signIn } : undefined });
+    rows.push({ id: "github", name: "GitHub", icon: "branch", line: gitHubLine(gitHub), installed: gitHub.state === "ready", onOpen: gitHub.state === "ready" ? () => navigate(settingsPath("connectors", "github")) : undefined, act: gitHub.state === "signed-out" && gitHub.canSignIn ? { label: "Sign in", urgent: false, onClick: signIn } : undefined });
   } else if (data.github) {
     rows.push({ id: "github", name: "GitHub", icon: "branch", line: "Repos and pull requests · the server's own sign-in", installed: true });
   }
