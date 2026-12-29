@@ -39,7 +39,6 @@ export function RepoChip() {
   const [adding, setAdding] = useState<App | null>(null);
   /** Whose account its changes go in as, once there are several to tell apart. */
   const [worksAs, setWorksAs] = useState<string | null>(null);
-  const here = onThisComputer(useViewer());
   const branches = useBranches(repo);
   // A work chat's words may not reach the agents that work in repos.
   if (partition === "work") return null;
@@ -54,11 +53,9 @@ export function RepoChip() {
       {full ? (
         <span className="inline-flex min-w-0 items-center gap-1">
           <span className="truncate">{full.split("/").at(-1)}</span>
-          {here && (
-            <Suspense fallback={null}>
-              <AccountMark repo={repo!} onName={setWorksAs} />
-            </Suspense>
-          )}
+          <Suspense fallback={null}>
+            <AccountMark repo={repo!} onName={setWorksAs} />
+          </Suspense>
         </span>
       ) : (
         "No repo"

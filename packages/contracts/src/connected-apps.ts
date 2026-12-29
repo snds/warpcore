@@ -129,8 +129,8 @@ export function pickAccount<A extends PickableAccount>(accounts: readonly A[], c
 }
 
 /** `available` is false when the server can't keep a sign-in (no SOURCES_KEY). */
-export const ConnectedAppsResponse = z.object({ available: z.boolean(), apps: z.array(ConnectedAppView) });
-export type ConnectedAppsResponse = z.infer<typeof ConnectedAppsResponse>;
+export const ConnectedAppsResponse = z.object({ available: z.boolean(), apps: z.array(ConnectedAppView), /** A server that can sign in to GitHub accounts itself. */ gitHub: z.boolean().default(false) });
+export type ConnectedAppsResponse = z.input<typeof ConnectedAppsResponse>;
 
 /** What answers at an address. An app that needs a sign-in tells what it can do only after it. */
 export const FoundApp = z.object({ name: z.string(), url: z.string(), listed: z.boolean(), needsSignIn: z.boolean(), abilities: z.array(AppAbility) });
@@ -141,14 +141,14 @@ export const AddAppResponse = z.union([z.object({ app: ConnectedAppView }), z.ob
 export type AddAppResponse = z.infer<typeof AddAppResponse>;
 
 /** GET /api/connectors/apps/:id/repos: the repos a GitHub account can open, and whether it may change each. */
-export const ReachResponse = z.object({ repos: z.array(z.object({ repo: z.string(), change: z.boolean() })), more: z.boolean() });
+export const ReachResponse = z.object({ repos: z.array(z.object({ repo: z.string(), change: z.boolean() })), more: z.boolean(), /** Where on GitHub the person picks its repos. */ grant: z.url().optional() });
 export type ReachResponse = z.infer<typeof ReachResponse>;
 
 /**
  * GET /api/connectors/apps/works-as: whose GitHub account changes to a repo go in as, from this chat. `picked`: the
  * chat has its own pick. `can`: whether each account may change the repo; one that's missing wasn't asked about, and null means GitHub didn't say.
  */
-export const WorksAsResponse = z.object({ account: z.string().nullable(), picked: z.boolean(), off: z.boolean(), can: z.record(z.string(), z.boolean().nullable()), /** The account that can share the repo with another. */ owner: z.string().nullable() });
+export const WorksAsResponse = z.object({ account: z.string().nullable(), picked: z.boolean(), off: z.boolean(), can: z.record(z.string(), z.boolean().nullable()), /** The account that can share the repo with another. */ owner: z.string().nullable(), /** Where on GitHub the person lets the account change it. */ grant: z.url().nullable().default(null) });
 export type WorksAsResponse = z.infer<typeof WorksAsResponse>;
 /** POST /api/connectors/apps/:id/share: lets this account change a repo another of the person's accounts has. */
 export const ShareRepoRequest = z.object({ repo: z.string().regex(/^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/) }).strict();

@@ -287,7 +287,7 @@ export type GitHub = ReturnType<typeof createGitHub>;
 // Accept
 
 export type Applied = { how: Conduct; branch: string; url: string };
-export type ApplyTask = { id: string; title: string; instructions: string; repoRemote: string | null; repoBaseRef: string | null; /** The chat and project it's for, which may have an account of their own. */ sessionId?: string | null; projectId?: string | null };
+export type ApplyTask = { id: string; ownerSub?: string; title: string; instructions: string; repoRemote: string | null; repoBaseRef: string | null; /** The chat and project it's for, which may have an account of their own. */ sessionId?: string | null; projectId?: string | null };
 
 export const NO_TOKEN = "Accept needs a GitHub token on the server. Save the patch to apply it yourself.";
 export const NO_REPO = "This work has no repo, so its files stay with it. Save them, or mark it done.";

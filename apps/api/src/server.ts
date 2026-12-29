@@ -59,6 +59,7 @@ import { findEngine } from "./skill-sources/engine";
 import { glanceLocal, glanceRemote } from "./workspace/glance";
 import { createGitHubAccounts, MustWait } from "./local/tools/accounts";
 import { createConnectedApps } from "./connectors/apps";
+import { createServerGitHub, WARPCORE_AT_GITHUB } from "./connectors/github-server";
 import { outsideFetch } from "./connectors/reach";
 import { createLinearMirror } from "./linear/mirror";
 import { createLinearHub } from "./linear/connection";
@@ -193,8 +194,10 @@ const taskParts =
     : serverTasks;
 // Accept applies approved changes through GitHub: with a token only the server holds, never the VM, or with the
 // sign-in this computer has for the repo. From one computer it always opens a pull request, since no one said which owners are personal.
-const gitHubSignIn = tools ? tools.signInFor : async () => config.github?.token ?? null;
-const gitHub = tools ? createGitHub({ token: heldBriefly(tools.signInFor) }) : config.github ? createGitHub({ token: config.github.token }) : null;
+// A server's own accounts, once Warpcore is registered at GitHub. Its one token stays for whoever has none here.
+const serverGitHub = !local && config.sourcesKey && WARPCORE_AT_GITHUB ? createServerGitHub({ db, sealer: createSealer(config.sourcesKey), app: WARPCORE_AT_GITHUB }) : null;
+const gitHubSignIn = tools ? tools.signInFor : async (repo: string) => config.github?.token ?? (await serverGitHub?.reads(repo)) ?? null;
+const gitHub = tools || serverGitHub ? createGitHub({ token: heldBriefly(gitHubSignIn) }) : config.github ? createGitHub({ token: config.github.token }) : null;
 const gitHubAccounts = local?.folder && tools ? createGitHubAccounts({ file: join(local.folder, "github-accounts.json"), tools }) : null;
 const applier = createApplier({
   github: gitHub,
@@ -204,6 +207,17 @@ const applier = createApplier({
       const token = await gitHubAccounts.signInFor(`${owner}/${repo}`, { id: task.sessionId ?? "", projectId: task.projectId ?? null }).catch((err: unknown) => {
         throw err instanceof MustWait ? new GitHubError(0, err.message) : err;
       });
+      if (!token) throw new GitHubError(0, NO_SIGN_IN);
+      return createGitHub({ token });
+    },
+  }),
+  ...(serverGitHub && {
+    as: async (task, { owner, repo }) => {
+      const sub = task.ownerSub;
+      const own = sub ? await connectedApps.choices(sub).then((choices) => serverGitHub.signInFor(sub, `${owner}/${repo}`, { id: task.sessionId ?? "", projectId: task.projectId ?? null }, choices)).catch((err: unknown) => {
+        throw err instanceof MustWait ? new GitHubError(0, err.message) : err;
+      }) : null;
+      const token = own ?? config.github?.token;
       if (!token) throw new GitHubError(0, NO_SIGN_IN);
       return createGitHub({ token });
     },
@@ -330,6 +344,7 @@ const connectedApps = createConnectedApps({
   redirectUrl: appSignedIn,
   fetchFn: outsideFetch(),
   gitHub: gitHubAccounts,
+  serverGitHub,
 });
 /** Linear's comes back to the same place as the other apps'. */
 const finishSignIn = async (back: URLSearchParams, sub: string) => (await linearPort.signIn?.finish(back, sub)) || (await connectedApps.finish(back, sub));

@@ -5,7 +5,8 @@ import { AddAppResponse, ConnectedAppsResponse, GITHUB_URL, LISTED_APPS, listedA
 import { z } from "zod";
 import { ApiFailure, apiRequest } from "../chat/api";
 import { AddApp, AddByAddress, changeApp, RemoveApp, WaitForSignIn } from "./connected-apps";
-import { appPath, byApp } from "./connectors/store";
+import { useAccountSignIn } from "./connectors/parts";
+import { type App, appPath, byApp } from "./connectors/store";
 import { wordsFor } from "./models/words";
 import { settingsPath, WORKSPACE_PATH } from "../chat/route";
 import { meta } from "../shell/format";
@@ -248,6 +249,8 @@ export function ConnectorSettings() {
   const [problem, setProblem] = useState<string | null>(null);
   const [connecting, setConnecting] = useState<null | "sign-in" | "manual" | LinearTeams>(null);
   const [confirming, setConfirming] = useState(false);
+  /** The GitHub accounts of a server that signs in to them itself. */
+  const [hubs, setHubs] = useState<App | null>(null);
   const [apps, setApps] = useState<ConnectedAppView[] | null>(null);
   const [doing, setDoing] = useState<Doing | null>(null);
   const [appProblem, setAppProblem] = useState<string | null>(null);
@@ -259,6 +262,7 @@ export function ConnectorSettings() {
     // GitHub has its own row, which also says when git isn't here.
     const now = answer?.available ? answer.apps.filter((it) => it.url !== GITHUB_URL) : null;
     setApps(now);
+    setHubs(answer?.gitHub ? { key: "github", url: GITHUB_URL, name: "GitHub", accounts: answer.apps.filter((it) => it.url === GITHUB_URL) } : null);
     return now ?? [];
   };
   const read = () =>
@@ -286,6 +290,7 @@ export function ConnectorSettings() {
   useEffect(() => {
     if (canSignIn) void apiRequest(LinearSignInView, "/connectors/linear/sign-in").then((now) => now.state === "choose" && setConnecting(now.teams), () => {});
   }, [canSignIn]);
+  const hubSignIn = useAccountSignIn(() => void readApps());
   const waiting = gitHub?.state === "waiting";
   useEffect(() => {
     if (!waiting) return;
@@ -346,6 +351,11 @@ export function ConnectorSettings() {
   if (gitHub) {
     const signIn = () => void apiRequest(GitHubHere, "/this-computer/tools/github/sign-in", {}).then((r) => setGitHub(r.github), () => void readGitHub());
     rows.push({ id: "github", name: "GitHub", icon: "branch", line: gitHubLine(gitHub), installed: gitHub.state === "ready", onOpen: gitHub.state === "ready" ? () => navigate(settingsPath("connectors", "github")) : undefined, act: gitHub.state === "signed-out" && gitHub.canSignIn ? { label: "Sign in", urgent: false, onClick: signIn } : undefined });
+  } else if (hubs?.accounts.length) {
+    const out = hubs.accounts.find((it) => it.state === "needs_signin");
+    rows.push({ id: "github", name: "GitHub", icon: "branch", line: out ? <StatusLabel state="needs-you">{hubs.accounts.length > 1 ? `${out.account} is signed out` : "Signed out"}</StatusLabel> : meta("Repos and pull requests", hubs.accounts.length > 1 ? `${hubs.accounts.length} accounts` : hubs.accounts[0]!.account), installed: true, onOpen: () => navigate(settingsPath("connectors", "github")), act: out ? { label: "Reconnect", urgent: true, busy: hubSignIn.busy, onClick: () => void hubSignIn.start(hubs, out) } : undefined });
+  } else if (hubs) {
+    rows.push({ id: "github", name: "GitHub", icon: "branch", line: data.github ? "Repos and pull requests · the server's own sign-in" : "Repos and pull requests", installed: data.github, act: { label: "Sign in", urgent: false, busy: hubSignIn.busy, onClick: () => void hubSignIn.start(hubs) } });
   } else if (data.github) {
     rows.push({ id: "github", name: "GitHub", icon: "branch", line: "Repos and pull requests · the server's own sign-in", installed: true });
   }
@@ -485,6 +495,8 @@ export function ConnectorSettings() {
       {rows.length > 0 && matching.length === 0 && <EmptyState size="sm" icon="search" title="Nothing matches" body="If the app has an MCP address, add it by address." />}
       {group("Installed", true)}
       {group("Not installed", false)}
+      {hubSignIn.problem && <Banner tone="critical" size="compact" title="GitHub didn't connect" body={hubSignIn.problem} />}
+      {hubSignIn.waiting}
       {doing?.at === "address" && <AddByAddress onClose={() => setDoing(null)} onFound={(found) => setDoing({ at: "add", found })} />}
       {doing?.at === "add" && <AddApp found={doing.found} onClose={() => setDoing(null)} onAdded={added} onSignIn={(at) => signIn(doing.found.name, doing.found.url, at)} />}
       {doing?.at === "wait" && (

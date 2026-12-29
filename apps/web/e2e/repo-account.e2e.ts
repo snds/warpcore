@@ -10,7 +10,7 @@ const account = (more: object) => ({ id: "55555555-5555-4555-8555-555555555555",
 const ana = account({});
 const bots = account({ id: "66666666-6666-4666-8666-666666666666", account: "ana-bots", usedBy: "agents" });
 
-async function open(page: Page, { apps = [ana, bots], can = { [ana.id]: true, [bots.id]: true } as Record<string, boolean>, by = bots.id } = {}) {
+async function open(page: Page, { apps = [ana, bots], can = { [ana.id]: true, [bots.id]: true } as Record<string, boolean>, by = bots.id, here = true, grant = null as string | null } = {}) {
   const session = { id: ID, title: "Shop menu", projectTag: null, projectId: GARDEN, partition: "personal", lastSeq: 1, createdAt: NOW, updatedAt: NOW, integrations: null, repo: { remote: "https://github.com/ana/site.git", baseRef: "main" } };
   const world = { chat: null as string | null, project: null as string | null, can, sent: [] as unknown[] };
   await page.route("**/api/**", (r) => {
@@ -18,14 +18,14 @@ async function open(page: Page, { apps = [ana, bots], can = { [ana.id]: true, [b
     const method = r.request().method();
     const body = r.request().postDataJSON() as { place?: { in: "chat" | "project" }; account?: string } | null;
     const json = (it: unknown, code = 200) => r.fulfill({ status: code, json: it });
-    if (path === "/me") return json({ identity: { email: "you@this-computer.local", sub: "u1" } });
+    if (path === "/me") return json({ identity: { email: here ? "you@this-computer.local" : "viewer@example.com", sub: "u1" } });
     if (path === "/aliases") return json({ aliases: [{ alias: "draft", description: "Everyday", model: "ollama_chat/a", fallback: "anthropic/b" }] });
     if (path === "/sessions") return json({ sessions: [session] });
     if (path === "/projects") return json({ projects: [{ id: GARDEN, name: "Garden", folder: "garden", partition: "personal", archived: false, unsorted: false, createdAt: NOW, updatedAt: NOW }] });
     if (path === `/sessions/${ID}`) return json({ session });
     if (path === `/sessions/${ID}/messages`) return json({ messages: [{ id: "33333333-3333-4333-8333-000000000001", sessionId: ID, seq: 1, role: "user", content: "Fix the menu.", status: "complete", toolCalls: null, toolCallId: null, alias: "draft", model: null, routing: null, inputTokens: null, outputTokens: null, costUsd: null, createdAt: NOW }] });
     if (path === `/sessions/${ID}/replies/active`) return json({ reply: null });
-    if (path === "/connectors/apps/works-as") return json({ account: world.chat ?? world.project ?? by, picked: world.chat !== null, off: false, can: world.can, owner: ana.id });
+    if (path === "/connectors/apps/works-as") return json({ account: world.chat ?? world.project ?? by, picked: world.chat !== null, off: false, can: world.can, owner: here ? ana.id : null, grant });
     if (path === "/connectors/apps/choices" && method === "PUT") {
       world.sent.push(body);
       world[body!.place!.in] = body!.account ?? null;
@@ -102,4 +102,20 @@ test("not now puts the card away, and the chip still says so", async ({ page }) 
 test("with one account the chip says nothing about it", async ({ page }) => {
   await open(page, { apps: [ana] });
   await expect(chip(page)).toHaveAccessibleName("Repo: ana/site, main");
+});
+
+test("on a server, access is given on GitHub, and the card goes once it's there", async ({ page, context }) => {
+  await context.route("https://github.com/**", (r) => r.fulfill({ contentType: "text/html", body: "GitHub" }));
+  const at = "https://github.com/ana/site/settings/access";
+  const world = await open(page, { can: { [ana.id]: true, [bots.id]: false }, here: false, grant: at });
+  await shot(page, "ask-server");
+  await expect(page.getByRole("button", { name: "Share it with ana-bots" })).toHaveCount(0);
+  const [tab] = await Promise.all([context.waitForEvent("page"), page.getByRole("button", { name: "Give it access on GitHub" }).click()]);
+  expect(tab.url()).toBe(at);
+  await tab.close();
+  world.can = { [ana.id]: true, [bots.id]: true };
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page.getByText("ana-bots can't change ana/site")).toHaveCount(0);
+  await chip(page).click();
+  await expect(page.getByRole("option", { name: "Works as ana-bots" })).toBeVisible();
 });

@@ -131,9 +131,9 @@ describe("this computer's GitHub accounts", () => {
     // Nothing here says whose it is, so gh's own sign-in would be used and nobody is named.
     expect(await accounts.worksOn("ann/site", inChat, false)).toMatchObject({ account: null, owner: ann });
     await tools.link({ repo: "ann/site", login: "ann" });
-    expect(await accounts.worksOn("ann/site", inChat, false)).toEqual({ account: ann, picked: false, off: false, can: { [ann]: true }, owner: ann });
+    expect(await accounts.worksOn("ann/site", inChat, false)).toEqual({ account: ann, picked: false, off: false, can: { [ann]: true }, owner: ann, grant: null });
     await accounts.choose({ in: "chat", id: CHAT }, bots);
-    expect(await accounts.worksOn("ann/site", inChat, true)).toEqual({ account: bots, picked: true, off: false, can: { [ann]: true, [bots]: false }, owner: ann });
+    expect(await accounts.worksOn("ann/site", inChat, true)).toEqual({ account: bots, picked: true, off: false, can: { [ann]: true, [bots]: false }, owner: ann, grant: null });
     expect(await accounts.share(bots, "ann/other")).toBe(false);
     expect(await accounts.share(idOf("nobody"), "ann/site")).toBeNull();
     expect(await accounts.share(bots, "ann/site")).toBe(true);

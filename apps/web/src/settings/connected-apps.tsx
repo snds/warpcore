@@ -179,7 +179,7 @@ export function AddApp({ found, onClose, onAdded, onSignIn }: { found: FoundApp;
 const WAIT_MS = 2_000;
 
 /** The desktop app's sign-ins happen in the person's browser: this waits here for them, and closes itself. */
-export function WaitForSignIn({ name, code, done, onClose, onDone, onAgain }: { name: string; /** To type on the page. */ code?: string; done: () => Promise<boolean>; onClose: () => void; onDone: () => void; onAgain: () => void }) {
+export function WaitForSignIn({ name, code, page, done, onClose, onDone, onAgain }: { name: string; /** To type on the page. */ code?: string; /** Where to type it, when nothing has opened it yet. */ page?: string; done: () => Promise<boolean>; onClose: () => void; onDone: () => void; onAgain: () => void }) {
   const latest = useRef({ done, onDone });
   latest.current = { done, onDone };
   useEffect(() => {
@@ -211,9 +211,13 @@ export function WaitForSignIn({ name, code, done, onClose, onDone, onAgain }: { 
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="secondary" onClick={onAgain}>
-            Open it again
-          </Button>
+          {page ? (
+            <Button onClick={() => window.open(page, "_blank", "noopener")}>{`Open ${name}`}</Button>
+          ) : (
+            <Button variant="secondary" onClick={onAgain}>
+              Open it again
+            </Button>
+          )}
         </>
       }
     >

@@ -267,7 +267,7 @@ it("lists this computer's GitHub accounts with the rest, and never signs out of 
   expect(said).toEqual([[{ in: "default" }, id]]);
   // It gives chats nothing to do. They can only ask for it.
   expect((await appTools(apps, "ann", chat(), true)).map((t) => t.name)).toEqual([CONNECT_TOOL]);
-  await expect(apps.reach(id)).rejects.toMatchObject({ code: "no_answer" });
+  await expect(apps.reach("ann", id)).rejects.toMatchObject({ code: "no_answer" });
   await expect(apps.change("ann", CHAT!, {})).rejects.toMatchObject({ code: "not_found" });
   await apps.remove("ann", id);
 });
