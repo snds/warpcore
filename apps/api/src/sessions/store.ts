@@ -9,6 +9,7 @@ import { OPEN_ASK_STATES } from "@warpcore/contracts/project-asks";
 import { questionIn, type AnswerQuestionRequest } from "@warpcore/contracts/question";
 import type { Db } from "../db/client";
 import { asks, docs, messageSummaries, messages, projectAsks, projects, queuedMessages, replyDrafts, searchVector, sessions, tasks } from "../db/schema";
+import type { Lessons } from "../learning/lessons";
 import type { Summary } from "./compactor";
 import { createProjectStore } from "../projects/store";
 
@@ -116,7 +117,7 @@ export function snippetFor(content: string, words: string[]): string {
  * Sessions and messages, always through their owner. Someone else's session looks exactly like one
  * that doesn't exist: every call that takes a session id returns null for both.
  */
-export function createSessionStore(db: Db) {
+export function createSessionStore(db: Db, lessons: Pick<Lessons, "renamed" | "named"> | null = null) {
   const owned = (ownerSub: string, id: string) => and(eq(sessions.id, id), eq(sessions.ownerSub, ownerSub));
   const projectStore = createProjectStore(db);
 
@@ -190,7 +191,7 @@ export function createSessionStore(db: Db) {
 
     /** Leaves `updatedAt` alone: this isn't anything new being said. */
     async update(ownerSub: string, id: string, change: UpdateSessionRequest): Promise<Session | null> {
-      const [before] = await db.select({ projectId: sessions.projectId, integrations: sessions.integrations, talk: sessions.integrationTalk }).from(sessions).where(owned(ownerSub, id));
+      const [before] = await db.select({ projectId: sessions.projectId, title: sessions.title, namedBy: sessions.namedBy, project: sessions.projectTag, integrations: sessions.integrations, talk: sessions.integrationTalk }).from(sessions).where(owned(ownerSub, id));
       if (!before) return null;
       // Where it moves (D17): by id, or by name through its tag (T1.1, A4). Null takes it out of every project.
       let moving = false;
@@ -229,6 +230,7 @@ export function createSessionStore(db: Db) {
         })
         .where(owned(ownerSub, id))
         .returning();
+      if (row && change.title && before.namedBy === "auto" && before.title) await lessons?.renamed(ownerSub, id, before.title, change.title, before.project);
       return row ? toSession(row) : null;
     },
 
@@ -237,8 +239,13 @@ export function createSessionStore(db: Db) {
      * named itself: a person's name is never replaced. True if it was set.
      */
     async autoName(ownerSub: string, id: string, title: string): Promise<boolean> {
-      const clean = title.trim().slice(0, 200);
+      let clean = title.trim().slice(0, 200);
       if (!clean) return false;
+      if (lessons) {
+        const [chat] = await db.select({ project: sessions.projectTag, namedBy: sessions.namedBy }).from(sessions).where(owned(ownerSub, id));
+        if (!chat || chat.namedBy === "person") return false;
+        clean = await lessons.named(ownerSub, clean, chat.project);
+      }
       const rows = await db
         .update(sessions)
         .set({ title: clean, namedBy: "auto" })

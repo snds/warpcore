@@ -1,5 +1,5 @@
 import type { IconName } from "@unicron/ui";
-import type { GalleryResponse, Integration, IntegrationPart, Listing, ListingFrom, ListingKind, Look, LookCheck, OnInProjects, PartChange, PartChoice, PartGroup, PartFlag, PartKind, PartRating, PartReason, PartRule, ReviewWhen, SourcePin } from "@warpcore/contracts/integrations";
+import type { GalleryResponse, Integration, IntegrationPart, Issue, Listing, ListingFrom, ListingKind, Look, LookCheck, Noticed, OnInProjects, PartChange, PartChoice, PartFlag, PartGroup, PartKind, PartRating, PartReason, PartRule, ReviewWhen, SourcePin } from "@warpcore/contracts/integrations";
 import { clockTime, counted } from "../../shell/format";
 
 /** The words and small sums of Integrations, in one place, so the list, the pages, and the tests say the same. */
@@ -171,6 +171,41 @@ const STOPS: Partial<Record<LookCheck["id"], string>> = {
 export const whyBlocked = (look: Look) => problems(look).filter((c) => c.state === "stop").map((c) => ({ why: STOPS[c.id] ?? `${c.bad}.`, places: c.seen.map(place) }));
 /** The report behind known malware: nothing from its maker can be added. */
 export const malware = (look: Look) => look.parts.flatMap((p) => p.reasons).find((r) => r.what === "malware");
+
+/** What the helper noticed, on a look: it comes after the look itself. */
+export type Looked = Look & { noticed?: Noticed[] };
+export const noticedIn = (look: Pick<Looked, "noticed">, part: string) => look.noticed?.filter((n) => n.part === part) ?? [];
+/** A look with what the helper noticed: each of those parts is at least worth a look. */
+export const withNoticed = (look: Look, noticed: Noticed[]): Looked => ({
+  ...look,
+  noticed,
+  parts: look.parts.map((p) => (riskOf(p) || !noticed.some((n) => n.part === p.id) ? p : { ...p, rating: "worth-a-look" })),
+});
+/** What a part can reach for that it may not mention, after its name: "Contrast checker looks at your browser history". */
+export const REACHES: Record<string, string> = {
+  conceal: "Tells agents to keep something from you",
+  typing: "Records what you type",
+  wallet: "Looks for your crypto wallet",
+  browser: "Looks at your browser history or cookies",
+  personal: "Looks at your messages, mail, or contacts",
+  screen: "Records your screen, camera, or microphone",
+  clipboard: "Looks at what you copied",
+  environment: "Collects your saved settings and keys",
+  documents: "Looks through your files",
+  delete: "Deletes your files",
+  agent: "Changes your agents' settings",
+  startup: "Can start by itself later",
+  publish: "Publishes things as you",
+  computer: "Collects details about your computer",
+  send: "Sends something online",
+};
+const HAS: Record<string, string> = { unread: "has a file that can't be read", "known-problem": "has a known security problem", malware: "is known malware" };
+const lower = (words: string) => words[0]!.toLowerCase() + words.slice(1);
+/** One issue in a line, with the part it's in. */
+export const issueWords = (it: Issue) => `${it.name} ${HAS[it.what] ?? lower(REACHES[it.what] ?? REASONS[it.what] ?? "does something that looks unsafe")}`;
+export const openIssues = (i: Integration) => i.issues.filter((it) => !it.hidden);
+/** How many a hover lists. */
+export const SHOWN_ISSUES = 6;
 
 export type Risk = Exclude<PartRating, "no-concern">;
 /** How risky a part is, or null when nothing is. An older engine only says whether it may be added. */

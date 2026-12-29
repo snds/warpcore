@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AdaptiveDialog, Banner, Button, buttonVariants, Checkbox, Collapsible, CollapsibleContent, CollapsibleTrigger, FilterChip, FilterChipGroup, Icon, ListRow, SectionHeader, StatusLabel } from "@unicron/ui";
 import { anyway, lockedCopy, type Look, type PartAsk, type ReviewWhen } from "@warpcore/contracts/integrations";
 import { settingsPath } from "../../chat/route";
@@ -9,9 +9,10 @@ import { useToast } from "../../shell/toasts";
 import { wordsFor } from "../models/words";
 import { hosted } from "./accounts";
 import { Choice, OpenLink } from "./shared";
-import { addIntegration, changeIntegration, loadedIntegrations, lookInside } from "./store";
+import { addIntegration, changeIntegration, forgetLesson, loadedIntegrations, lookInside } from "./store";
+import { CheckRow, goingOn, useSourceCheck } from "./checks";
 import { RiskMark, Why } from "./risk";
-import { blocked, goodToKnow, insideRows, licensed, licenseWords, malware, PART_KINDS, reasonGroups, REVIEW_WORDS, risky, riskOf, whyBlocked } from "./words";
+import { blocked, goodToKnow, insideRows, licensed, licenseWords, malware, noticedIn, PART_KINDS, reasonGroups, REVIEW_WORDS, risky, riskOf, whyBlocked, withNoticed } from "./words";
 
 const PLACES = 20;
 /** A repository of hundreds of skills offers a phrase for each. */
@@ -41,7 +42,13 @@ function Places({ label, places }: { label: string; places: string[] }) {
  */
 export function AddIntegration({ location, name, approved, onClose }: { location: string; name: string; /** The version that was approved: that one is looked at and added, and it stays there. */ approved?: string; onClose: () => void }) {
   const toast = useToast();
-  const [look, setLook] = useState<Look | null>(null);
+  const [first, setLook] = useState<Look | null>(null);
+  const { check, first: checkNow } = useSourceCheck(first);
+  const look = first && withNoticed(first, check?.noticed ?? []);
+  /** The parts the helper has already taken out once: ticking one again holds. */
+  const taken = useRef(new Set<string>());
+  /** Whether the helper's check was still going while this was open. */
+  const seen = useRef(false);
   const [tries, setTries] = useState(0);
   const [problem, setProblem] = useState<string | null>(null);
   const [off, setOff] = useState<ReadonlySet<string>>(new Set());
@@ -69,7 +76,15 @@ export function AddIntegration({ location, name, approved, onClose }: { location
     return () => void (live = false);
   }, [location, approved, tries]);
 
+  useEffect(() => {
+    const found = (check?.noticed ?? []).map((n) => n.part).filter((id) => !taken.current.has(id));
+    if (!found.length) return;
+    found.forEach((id) => taken.current.add(id));
+    setOff((now) => new Set([...now, ...found]));
+  }, [check]);
+
   const title = look?.name ?? name;
+  if (goingOn(check)) seen.current = true;
   const close = (open: boolean) => !open && !busy && onClose();
   if (!look)
     return (
@@ -115,6 +130,7 @@ export function AddIntegration({ location, name, approved, onClose }: { location
     );
   }
   const found = goodToKnow(look);
+  const checked = seen.current;
   const flagged = risky(look);
 
   const picked = look.parts.filter((p) => !off.has(p.id)).map((p) => p.id);
@@ -125,7 +141,7 @@ export function AddIntegration({ location, name, approved, onClose }: { location
     setBusy(true);
     setProblem(null);
     try {
-      const answer = await addIntegration({ location: look.location, commit: look.commit, approved: approved ? true : undefined, parts: picked, consent: [...asks.map((a) => a.id), ...flagged.filter((p) => !off.has(p.id)).map((p) => (riskOf(p) === "clear-risk" ? lockedCopy(p.id) : anyway(p.id)))], phrases });
+      const answer = await addIntegration({ location: look.location, commit: look.commit, approved: approved ? true : undefined, parts: picked, consent: [...asks.map((a) => a.id), ...flagged.filter((p) => p.flag && !off.has(p.id)).map((p) => (riskOf(p) === "clear-risk" ? lockedCopy(p.id) : anyway(p.id)))], phrases });
       if (answer.asks.length) {
         setAsks([...asks, ...answer.asks]);
         setBusy(false);
@@ -133,11 +149,15 @@ export function AddIntegration({ location, name, approved, onClose }: { location
       }
       const added = loadedIntegrations().find((i) => i.location === look.location);
       if (added && review !== added.review) void changeIntegration(added.id, { review }).catch((err: unknown) => toast(wordsFor(err)));
+      const learned = answer.learned ?? [];
+      // Said after the rest, so it doesn't take the place of Open.
+      const remembers = () => learned.length > 0 && toast("The helper will remember your choice", { action: { label: "Don't remember", onClick: () => void Promise.all(learned.map(forgetLesson)).catch((err: unknown) => toast(wordsFor(err))) } });
       // It isn't much use before its account is connected, so that comes next.
       if (added && hosted(added).length) {
         toast(`Added ${title}`);
         navigate(settingsPath("integrations", added.id));
       } else toast(`Added ${title}`, added && { action: { label: "Open", onClick: () => navigate(settingsPath("integrations", added.id)) } });
+      remembers();
       onClose();
     } catch (err) {
       setProblem(wordsFor(err));
@@ -261,7 +281,7 @@ export function AddIntegration({ location, name, approved, onClose }: { location
                   </span>
                 }
                 title={p.name}
-                meta={reasonGroups(p)[0]?.title}
+                meta={reasonGroups(p)[0]?.title ?? (noticedIn(look, p.id).length > 0 ? "Does more than it says" : undefined)}
                 status={<RiskMark risk={risk} locked={risk === "clear-risk" && !off.has(p.id)} />}
                 action={
                   <Button size="sm" variant="secondary" disabled={busy} aria-label={`See why: ${p.name}`} onClick={() => setWhy(p.id)}>
@@ -272,6 +292,12 @@ export function AddIntegration({ location, name, approved, onClose }: { location
             );
           })}
         </RowGroup>
+        {check && check.state !== "none" && !(check.state === "done" && (check.noticed.length > 0 || !checked)) && (
+          <RowGroup label="Checks" title="Checks">
+            {flagged.length === 0 && <ListRow role="listitem" size="compact" metaStyle="plain" leading={<Icon name="checkmark" tone="muted" />} title="Nothing hidden or known to be unsafe" />}
+            <CheckRow check={check} onFirst={checkNow} />
+          </RowGroup>
+        )}
         {offered.length > 0 && (
           <div className="flex flex-col gap-2">
             <SectionHeader

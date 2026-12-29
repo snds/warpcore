@@ -218,9 +218,14 @@ const FIRST_CHECK = 60_000;
 const CHECK_EVERY = 24 * 60 * 60_000;
 
 /** Starts the daily check, a minute after the server is up so it never slows a start. */
-export function checkDaily(port: IntegrationsPort): void {
+export function checkDaily(port: IntegrationsPort, then: (all: Integration[]) => Promise<void> = async () => {}): void {
   // The scan is Warpcore's to start with either engine: approving happens here.
-  const run = () => void port.daily().catch(() => undefined).then(() => port.scan());
+  const run = () =>
+    void port
+      .daily()
+      .then(async () => then((await port.list()).integrations))
+      .catch(() => undefined)
+      .then(() => port.scan());
   setTimeout(() => {
     run();
     setInterval(run, CHECK_EVERY).unref();

@@ -127,7 +127,7 @@ export function LockedRow({ i, part }: { i: Integration; part: IntegrationPart }
       )}
       {view === "why" && (
         <AdaptiveDialog open size="form" title={part.name} onOpenChange={close} footer={back}>
-          <Why look={{ location: i.location ?? "", commit: part.commit }} part={rated(part)} />
+          <Why look={{ location: i.location ?? "", commit: part.commit ?? undefined }} part={{ ...rated(part), id: part.id }} />
         </AdaptiveDialog>
       )}
       {view === "limits" && (

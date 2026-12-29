@@ -37,6 +37,8 @@ export const ROUTES: Record<string, RouteRule> = {
   // Other apps: an owner's own, by the sign-in. Adding one makes this server call an address they typed.
   "GET /api/connectors/apps": owner,
   "GET /api/connectors/apps/signed-in": owner,
+  "GET /api/connectors/apps/choices": owner,
+  "PUT /api/connectors/apps/choices": owner,
   "POST /api/connectors/apps/look": owner,
   "POST /api/connectors/apps": owner,
   "POST /api/connectors/apps/:id/sign-in": owner,
@@ -230,6 +232,8 @@ export const ROUTES: Record<string, RouteRule> = {
   "POST /api/skill-sources/proposals/:id/apply": hidden,
   "POST /api/skill-sources/proposals/:id/undo": hidden,
 
+  "GET /api/lessons": viewer,
+  "DELETE /api/lessons/:id": viewer,
   "GET /api/integrations": hidden,
   "POST /api/integrations": hidden,
   "POST /api/integrations/check": hidden,
@@ -239,6 +243,9 @@ export const ROUTES: Record<string, RouteRule> = {
   "POST /api/integrations/approvals": hidden,
   "POST /api/integrations/approvals/scan": hidden,
   "POST /api/integrations/look": hidden,
+  "POST /api/integrations/source-check": hidden,
+  "POST /api/integrations/:id/check-now": hidden,
+  "POST /api/integrations/:id/issues": hidden,
   "PATCH /api/integrations/:id": hidden,
   "POST /api/integrations/:id/update": hidden,
   "POST /api/integrations/:id/hold": hidden,

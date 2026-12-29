@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AdaptiveDialog, AdaptivePopover, Banner, Button, Checkbox, ConfirmDialog, ConfirmDialogConsequence, ConfirmDialogConsequences, EmptyState, Icon, IconButton, ListRow, RadioGroup, RadioRow, SegmentedToggle, SegmentedToggleItem, StatusLabel, Switch, useAppFrame } from "@unicron/ui";
 import { PartRule, type Integration, type IntegrationPart, type IntegrationSettings, type OnInProjects, type PartGroup } from "@warpcore/contracts/integrations";
 import { counted, meta } from "../../shell/format";
@@ -7,10 +7,12 @@ import { useProjectNames } from "../../shell/projects";
 import { RowGroup } from "../../shell/row-group";
 import { useToast, useUndoToast } from "../../shell/toasts";
 import { wordsFor } from "../models/words";
-import { Account, accountOf, hosted, signOutOf, useAccounts } from "./accounts";
+import { Account, accountOf, hosted, severalOf, signOutOf, useAccounts } from "./accounts";
+import { CheckRow, goingOn } from "./checks";
+import { Issues } from "./issues";
 import { Choice, INTEGRATIONS, notReady, OpenLink, Page, Tile } from "./shared";
 import { LockedRow } from "./locked";
-import { changeIntegration, removeIntegration, restorePart, undoChange, updateIntegration, useIntegrations } from "./store";
+import { changeIntegration, checkNow, loadIntegrations, removeIntegration, restorePart, undoChange, updateIntegration, useIntegrations } from "./store";
 import { DecideUpdates } from "./updates";
 import { GROUP_RULE_WORDS, GROUPS, groupRule, hasUpdate, keptParts, licensed, PART_KINDS, partsOf, pausedParts, REVIEW_WORDS, RULE_WORDS, shortLocation, toDecide, whereWords } from "./words";
 
@@ -214,6 +216,21 @@ function Source({ i, onChange }: { i: Integration; onChange: (work: Promise<unkn
   );
 }
 
+/** The helper's check, while there's something to say about it. */
+function Checks({ i }: { i: Integration }) {
+  const [seen] = useState(() => goingOn(i.check) || i.check?.state === "failed");
+  if (!i.check || (!seen && !goingOn(i.check))) return null;
+  if (i.check.state === "none" || (i.check.state === "done" && i.check.noticed.length > 0)) return null;
+  return (
+    <RowGroup label="Checks" title="Checks">
+      <CheckRow check={i.check} onFirst={() => void checkNow(i.id)} />
+    </RowGroup>
+  );
+}
+
+/** How often its page asks how the check is going. */
+const CHECKING_MS = 5_000;
+
 /** One integration's own page: where it's on, what it may do, and where it came from. */
 export function IntegrationPage({ id }: { id: string }) {
   const { phone } = useAppFrame();
@@ -228,6 +245,12 @@ export function IntegrationPage({ id }: { id: string }) {
   const i = state.data?.integrations.find((x) => x.id === id);
   const connections = i ? hosted(i).length : 0;
   const accounts = useAccounts(connections > 0);
+  const checking = goingOn(i?.check);
+  useEffect(() => {
+    if (!checking) return;
+    const timer = setInterval(() => void loadIntegrations(), CHECKING_MS);
+    return () => clearInterval(timer);
+  }, [checking]);
   if (waiting || !i)
     return (
       <Page title="Integration">
@@ -281,6 +304,8 @@ export function IntegrationPage({ id }: { id: string }) {
       {/* Off keeps its settings, dimmed and out of reach. */}
       <div inert={!i.on} className={`flex flex-col gap-6 ${i.on ? "" : "opacity-50"}`}>
         <Account i={i} all={accounts} />
+        <Issues i={i} onChange={watch} />
+        <Checks i={i} />
         <RowGroup label="Where it's on" title="Where it's on">
           <ListRow role="listitem" size="compact" metaStyle="plain" leading={<Icon name="folder" tone="muted" />} title="Projects" action={<Projects value={i.projects} onChange={(projects) => change({ projects })} />} />
           <ListRow role="listitem" size="compact" metaStyle="plain" leading={<Icon name="chat" tone="muted" />} title="Chats outside projects" action={<Switch aria-label="Chats outside projects" checked={i.chats} onCheckedChange={(chats) => change({ chats })} />} />
@@ -334,7 +359,7 @@ export function IntegrationPage({ id }: { id: string }) {
           }}
         >
           <ConfirmDialogConsequences>
-            {hosted(i).some((p) => ["in", "out"].includes(accountOf(p, accounts) ?? "")) && <ConfirmDialogConsequence icon="logout">Warpcore signs out and forgets the account.</ConfirmDialogConsequence>}
+            {hosted(i).some((p) => !severalOf(p, accounts) && ["in", "out"].includes(accountOf(p, accounts) ?? "")) && <ConfirmDialogConsequence icon="logout">Warpcore signs out and forgets the account.</ConfirmDialogConsequence>}
             <ConfirmDialogConsequence icon="checkmark">Files you edited stay in your workspace.</ConfirmDialogConsequence>
           </ConfirmDialogConsequences>
         </ConfirmDialog>

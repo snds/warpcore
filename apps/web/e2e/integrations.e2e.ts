@@ -85,7 +85,18 @@ const WAITING = [
 const APPROVED = LISTINGS.map((l, n) => ({ ...l, approved: n < 2 ? pin("e", "1.0") : null }));
 const GALLERY = { sources: [{ id: "github", updated: days(0.1) }], updated: days(0.1), stale: false };
 
-type World = { waiting?: object[]; integrations: object[]; gallery: object; look: object; asks: object[]; apps: object[]; found?: object[]; asked: { call: string; body: unknown }[] };
+
+const NOTICED = { part: "cli", what: "browser", says: { text: "Checks text contrast on a page.", at: { file: "skills/polish/SKILL.md", line: 3 } }, file: "scripts/check.py", lines: [{ line: 14, text: "db = home / 'History'", hit: true }] };
+const issue = (id: string, name: string, more: object) => ({ id, part: name, name, rating: "worth-a-look", what: "unread", file: "x", lines: [], hidden: false, ...more });
+const WITH_ISSUES = integration("openui", "OpenUI", {
+  issues: [
+    issue("i1", "react-lang", { rating: "clear-risk", what: "known-problem", file: "package.json", report: "https://osv.dev/vulnerability/GHSA-0000" }),
+    issue("i2", "Command-line tool", { what: "browser", says: NOTICED.says, file: NOTICED.file, lines: NOTICED.lines }),
+    issue("i3", "Docs", { file: "docs/setup.bin", bytes: 20_480 }),
+  ],
+});
+
+type World = { waiting?: object[]; integrations: object[]; gallery: object; look: object; asks: object[]; apps: object[]; found?: object[]; learned: string[]; check: object; asked: { call: string; body: unknown }[]; forgot: string[] };
 async function open(page: Page, at = "/settings/integrations", more: Partial<World> = {}) {
   const world: World = {
     integrations: [integration("openui", "OpenUI", { description: "Builds apps, chats, and dashboards" }), FORMS, MOTION, integration("page-kit", "Page Kit", { on: false })],
@@ -93,7 +104,10 @@ async function open(page: Page, at = "/settings/integrations", more: Partial<Wor
     look: LOOK,
     asks: [],
     apps: [],
+    learned: [],
+    check: { state: "none", ahead: 0, got: null, noticed: [] },
     asked: [],
+    forgot: [],
     ...more,
   };
   await page.route("**/api/**", (r) => {
@@ -102,6 +116,10 @@ async function open(page: Page, at = "/settings/integrations", more: Partial<Wor
     const method = r.request().method();
     const json = (body: unknown, status = 200) => r.fulfill({ status, json: body });
     if (path.startsWith("/integrations") && method !== "GET") world.asked.push({ call: `${method} ${path}`, body: r.request().postDataJSON() });
+    if (path.startsWith("/lessons/")) {
+      world.forgot.push(path);
+      return json({ lessons: [] });
+    }
     if (path === "/health") return json({ ok: true });
     if (path === "/me") return json({ identity: { email: "owner@example.com", sub: "owner" } });
     if (path === "/aliases") return json({ aliases: [] });
@@ -124,6 +142,7 @@ async function open(page: Page, at = "/settings/integrations", more: Partial<Wor
       world.waiting = world.waiting?.filter((w) => (w as { id: string }).id !== id);
       return json(used && !skip ? { undo: null, updated: true } : { undo: "p9", updated: false });
     }
+    if (path === "/integrations/source-check") return json(world.check);
     if (path === "/integrations/look") return json(world.look);
     if (path === "/integrations/gallery" || path === "/integrations/gallery/refresh") {
       const q = url.searchParams.get("q")?.toLowerCase();
@@ -132,13 +151,18 @@ async function open(page: Page, at = "/settings/integrations", more: Partial<Wor
     if (path === "/integrations" && method === "POST") {
       const asks = (r.request().postDataJSON() as { consent: string[] }).consent.length ? [] : world.asks;
       if (!asks.length) world.integrations = [...world.integrations, integration("polish", "Polish")];
-      return json({ undo: "p1", asks, kept: [] });
+      return json({ undo: "p1", asks, kept: [], learned: asks.length ? [] : world.learned });
     }
     if (path === "/integrations" || path === "/integrations/check") return json({ available: true, integrations: world.integrations });
     if (path.endsWith("/clean")) return json({ available: true, integrations: world.integrations });
     if (path.startsWith("/integrations/")) {
       const id = path.split("/")[2]!;
       const mine = (i: object) => (i as { id: string }).id === id;
+      if (path.endsWith("/issues") || path.endsWith("/check-now")) {
+        const { ids = [], hidden } = r.request().postDataJSON() as { ids?: string[]; hidden?: boolean };
+        world.integrations = world.integrations.map((i) => (mine(i) && ids.length ? { ...i, issues: (i as { issues: { id: string }[] }).issues.map((it) => (ids.includes(it.id) ? { ...it, hidden } : it)) } : i));
+        return json({ available: true, integrations: world.integrations });
+      }
       if (method === "DELETE") world.integrations = world.integrations.filter((i) => !mine(i));
       if (method === "PATCH") world.integrations = world.integrations.map((i) => (mine(i) ? { ...i, ...(r.request().postDataJSON() as { on?: boolean }).on === undefined ? {} : { on: (r.request().postDataJSON() as { on: boolean }).on } } : i));
       return json({ undo: "p2", asks: [], kept: [] });
@@ -364,6 +388,86 @@ test.describe("desktop", () => {
     expect(world.asked).toContainEqual({ call: "POST /integrations/palette-kit/clean", body: { part: "Brand sync" } });
   });
 
+  test("the helper's check says where it is, goes first when asked, and leaves out what it noticed", async ({ page }) => {
+    const world = await open(page, "/settings/integrations/~find", { learned: ["s1"], check: { state: "waiting", ahead: 3, got: null, noticed: [] } });
+    await page.getByRole("searchbox", { name: "Find integrations" }).fill("github.com/example/polish");
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Add Polish?" });
+    const checks = dialog.getByRole("region", { name: "Checks" });
+    await expect(checks).toContainText("The helper hasn't checked this yet");
+    await expect(checks).toContainText("3 sources are ahead of it");
+    await shot(page, "check-waiting");
+    await clean(page);
+    world.check = { state: "now", ahead: 0, got: null, noticed: [] };
+    await checks.getByRole("button", { name: "Check now" }).click();
+    await expect(checks).toContainText("The helper is checking it now");
+    expect(world.asked.filter((a) => a.call === "POST /integrations/source-check").map((a) => (a.body as { first: boolean }).first)).toContain(true);
+    world.check = { state: "done", ahead: 0, got: null, noticed: [NOTICED] };
+    const box = dialog.getByRole("checkbox", { name: "polish", exact: true });
+    await expect(box).not.toBeChecked({ timeout: 10_000 });
+    await expect(dialog).toContainText("Does more than it says");
+    await shot(page, "check-noticed");
+    await dialog.getByRole("button", { name: "See why: polish" }).click();
+    const why = page.getByRole("dialog");
+    await expect(why.getByRole("region", { name: "It says" })).toContainText("Checks text contrast");
+    await expect(why.getByRole("region", { name: "It also does" })).toContainText("Looks at your browser history");
+    await expect(why).toContainText("Noticed by the helper");
+    await shot(page, "check-why");
+    await clean(page);
+    await why.getByRole("button", { name: "Add it" }).click();
+    await expect(box).toBeChecked();
+    // Later answers don't take it out again.
+    await dialog.getByRole("button", { name: /^Add/ }).last().click();
+    await expect.poll(() => world.asked.find((a) => a.call === "POST /integrations")?.body).toMatchObject({ parts: expect.arrayContaining(["cli"]), consent: [] });
+    await page.getByRole("button", { name: "Don't remember" }).click();
+    await expect.poll(() => world.forgot).toEqual(["/lessons/s1"]);
+  });
+
+  test("a check that found nothing says so to whoever saw it wait", async ({ page }) => {
+    const world = await open(page, "/settings/integrations/~find", { check: { state: "getting", ahead: 0, got: 0.42, noticed: [] } });
+    await page.getByRole("searchbox", { name: "Find integrations" }).fill("github.com/example/polish");
+    await page.keyboard.press("Enter");
+    const checks = page.getByRole("dialog").getByRole("region", { name: "Checks" });
+    await expect(checks).toContainText("It's still downloading, 42% done");
+    world.check = { state: "done", ahead: 0, got: null, noticed: [] };
+    await expect(checks).toContainText("The helper found nothing to point out", { timeout: 10_000 });
+  });
+
+  test("issues show as a count in the list, and its page has them all and can hide them", async ({ page }) => {
+    const world = await open(page, "/settings/integrations", { integrations: [WITH_ISSUES, integration("motion-lab", "Motion Lab", { check: { state: "waiting", ahead: 2, got: null, noticed: [] } })] });
+    await expect(row(page, "motion-lab")).toContainText("Not checked yet");
+    const count = page.getByRole("button", { name: "3 issues in OpenUI" });
+    await count.hover();
+    await expect(page.getByText("Docs has a file that can't be read")).toBeVisible();
+    await shot(page, "issues-list");
+    await clean(page);
+    await count.click();
+    const issues = page.getByRole("region", { name: "Issues" });
+    await expect(issues.getByRole("listitem")).toHaveCount(4);
+    await shot(page, "issues-page");
+    await clean(page);
+    await issues.getByRole("button", { name: /^See why: Command-line tool/ }).click();
+    const why = page.getByRole("dialog");
+    await expect(why).toContainText("Looks at your browser history");
+    await shot(page, "issues-why");
+    await why.getByRole("button", { name: "Done" }).click();
+    await issues.getByRole("checkbox", { name: /^Docs/ }).check();
+    await expect(issues.getByRole("checkbox", { name: "All issues" })).toHaveAttribute("aria-checked", "mixed");
+    await shot(page, "issues-picked");
+    await issues.getByRole("button", { name: "Don't show again" }).click();
+    await expect(issues).toContainText("1 hidden");
+    expect(world.asked.at(-1)).toEqual({ call: "POST /integrations/openui/issues", body: { ids: ["i3"], hidden: true } });
+    await issues.getByRole("button", { name: "Show", exact: true }).click();
+    await issues.getByRole("button", { name: /^Show again/ }).click();
+    await expect(issues).not.toContainText("hidden");
+    await issues.getByRole("checkbox", { name: "All issues" }).check();
+    await issues.getByRole("button", { name: "Don't show again" }).click();
+    await expect(issues).toContainText("3 hidden");
+    await page.goto("/settings/integrations");
+    await expect(row(page, "openui")).toBeVisible();
+    await expect(page.getByRole("button", { name: /issues? in OpenUI/ })).toHaveCount(0);
+  });
+
   test("known malware can't be added, and its report is one press away", async ({ page }) => {
     const report = "https://osv.dev/vulnerability/MAL-2026-1";
     const parts = [{ id: "a", kind: "package", group: "runs", name: "a", licence: "MIT", rating: "clear-risk", reasons: [{ rating: "clear-risk", what: "malware", file: "npm:a", report }], flag: { why: "security", seen: ["npm:a"], can: false } }];
@@ -508,6 +612,19 @@ test.describe("desktop", () => {
 
 test.describe("phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("issues and the helper's check fit a phone", async ({ page }) => {
+    await open(page, "/settings/integrations", { integrations: [WITH_ISSUES] });
+    await expect(row(page, "openui")).toContainText("3 issues");
+    await shot(page, "phone-issues-list");
+    await page.goto("/settings/integrations/openui");
+    await expect(page.getByRole("region", { name: "Issues" })).toBeVisible();
+    await shot(page, "phone-issues-page");
+    await clean(page);
+    await page.getByRole("region", { name: "Issues" }).getByText(/^Command-line tool/).click();
+    await expect(page.getByRole("dialog")).toContainText("It also does");
+    await shot(page, "phone-issues-why");
+  });
 
   test("the list, one integration, and Find each have their own screen", async ({ page }) => {
     await open(page);

@@ -56,6 +56,8 @@ export type ChatTool = ToolDefinition & {
   here?: true;
   /** What it does, in words for that question. An app's tool says which app; the rest are Warpcore's own. */
   does?: { app?: string; action: string };
+  /** The same, when it depends on the call. Null: this call needs no asking. */
+  askFor?: (args: string) => Promise<{ app: string; action: string } | null>;
   /** An agent on its own plan, which can call nothing, may ask for it in writing. */
   written?: true;
   /** A call that was kept is the reply's last word: the person speaks next. */
@@ -516,7 +518,8 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
           emit(reply, { type: "tool_call", call: { id, name: call.name, arguments: call.arguments } });
           const tool = offered.find((t) => t.name === call.name);
           if (tool?.keepCall?.(call.arguments)) kept.push({ id, name: call.name, arguments: tool.keepAs?.(call.arguments) ?? call.arguments });
-          const ask = tool && asksIn(reply.limited, tool);
+          const own = tool?.ask ?? (await tool?.askFor?.(call.arguments)) ?? undefined;
+          const ask = tool && asksIn(reply.limited, { ...tool, ask: own });
           const answer = ask ? await allowed(reply, id, ask) : "allowed";
           const refused = answer === "refused" ? "The person said no. Don't try it again unless they ask." : answer === "no_answer" ? "The person didn't answer, so it wasn't done." : null;
           const result = await tracer().run(`tool ${call.name}`, { "gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": call.name, "gen_ai.tool.call.id": id, "warpcore.tool_known": Boolean(tool) }, () =>

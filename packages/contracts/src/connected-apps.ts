@@ -40,9 +40,16 @@ export const AppAddress = z
   }, "must be an https address outside this server, with no login or query in it");
 
 export const LookAtAppRequest = z.object({ url: AppAddress }).strict();
+/** Who an account works for: agents pick from theirs by themselves, and use the person's own only with a yes. */
+export const AccountUse = z.enum(["agents", "you"]);
+export type AccountUse = z.infer<typeof AccountUse>;
+export const AccountKind = z.enum(["personal", "work"]);
+export type AccountKind = z.infer<typeof AccountKind>;
+const AccountName = z.string().trim().min(1).max(80);
+
 /** `integration` or `chat` is where the sign-in was started from, so a server's sign-in page goes back there. */
-export const AddAppRequest = z.object({ url: AppAddress, rules: AbilityRules.optional(), integration: z.string().regex(/^[a-z0-9-]{1,64}$/).optional(), chat: z.uuid().optional() }).strict();
-export const ChangeAppRequest = z.object({ enabled: z.boolean().optional(), rules: AbilityRules.optional() }).strict();
+export const AddAppRequest = z.object({ url: AppAddress, rules: AbilityRules.optional(), integration: z.string().regex(/^[a-z0-9-]{1,64}$/).optional(), chat: z.uuid().optional(), /** A second account of an app that has one already, instead of signing in to that one again. */ another: z.boolean().optional(), /** Only for this project, which uses it from then on. */ project: z.uuid().optional() }).strict();
+export const ChangeAppRequest = z.object({ enabled: z.boolean().optional(), rules: AbilityRules.optional(), account: AccountName.optional(), usedBy: AccountUse.optional(), kind: AccountKind.nullable().optional(), /** Null: every project. */ onlyProject: z.uuid().nullable().optional() }).strict();
 
 export const AppAbility = z.object({ name: z.string(), title: z.string(), kind: AbilityKind });
 export type AppAbility = z.infer<typeof AppAbility>;
@@ -51,6 +58,12 @@ export const ConnectedAppView = z.object({
   id: z.string().uuid(),
   name: z.string(),
   url: z.string(),
+  /** Whose it is, in the app's words or the person's. Empty: nobody has said. */
+  account: z.string().default(""),
+  usedBy: AccountUse.default("agents"),
+  kind: AccountKind.nullable().default(null),
+  /** The one project it was added for. Null: every project. */
+  onlyProject: z.uuid().nullable().default(null),
   /** In Warpcore's own list, so its address was checked. */
   listed: z.boolean(),
   enabled: z.boolean(),
@@ -62,6 +75,53 @@ export const ConnectedAppView = z.object({
   changedAt: z.string().datetime(),
 });
 export type ConnectedAppView = z.infer<typeof ConnectedAppView>;
+
+/**
+ * Which account of an app is used where (accounts canvas, approved 2026-12-28). The nearest answer wins: this chat's,
+ * its project's, then the default. A project's `null` means the app isn't used there.
+ */
+export const AccountPlace = z.discriminatedUnion("in", [z.object({ in: z.literal("chat"), id: z.uuid() }).strict(), z.object({ in: z.literal("project"), id: z.uuid() }).strict(), z.object({ in: z.literal("default") }).strict()]);
+export type AccountPlace = z.infer<typeof AccountPlace>;
+export const AccountChoice = z.object({ place: AccountPlace, app: z.string().max(2048), account: z.uuid().nullable() }).strict();
+export type AccountChoice = z.infer<typeof AccountChoice>;
+/** Without `account`, the choice is dropped and the next place decides. */
+export const ChooseAccountRequest = AccountChoice.partial({ account: true }).strict().refine((it) => it.account !== null || it.place.in === "project", "Only a project can leave an app out.");
+export const AccountChoicesResponse = z.object({ choices: z.array(AccountChoice) });
+export type AccountChoicesResponse = z.infer<typeof AccountChoicesResponse>;
+
+/** An app's part of an address: `notion`, or for one added by address `tools-example-com-mcp`. */
+export const appKey = (url: string): string => listedApp(url)?.id ?? url.replace(/^https:\/\//i, "").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase();
+
+/** What to call an account nobody has named yet. */
+export const nameOfAccount = (account: Pick<ConnectedAppView, "id" | "account">, all: readonly Pick<ConnectedAppView, "id">[]): string => account.account || `Account ${all.findIndex((it) => it.id === account.id) + 1}`;
+
+export type AccountWhere = { id: string; projectId: string | null };
+export type PickableAccount = Pick<ConnectedAppView, "id" | "account" | "usedBy" | "kind" | "onlyProject" | "enabled" | "state">;
+
+export const placeKey = (place: AccountPlace): string => (place.in === "default" ? "default" : `${place.in}:${place.id}`);
+export function placeOf(key: string): AccountPlace {
+  const [kind, id] = key.split(":");
+  return kind === "chat" || kind === "project" ? { in: kind, id: id! } : { in: "default" };
+}
+
+/** `account` is null when none is settled on. `off`: the project leaves this app out. */
+export type PickedAccount<A extends PickableAccount> = { off: boolean; account: A | null; /** The agent may switch to these by itself. */ free: A[]; /** It may use these once the person says yes. */ ask: A[] };
+
+/**
+ * Which account of one app a chat uses (accounts canvas, approved 2026-12-28): its own pick, then its project's, then
+ * the default, then the first the agents have. A signed-out one stays the answer: work waits for it, since going on
+ * as somebody else is never a fallback.
+ */
+export function pickAccount<A extends PickableAccount>(accounts: readonly A[], choices: readonly AccountChoice[], app: string, where: AccountWhere): PickedAccount<A> {
+  const choice = (key: string) => choices.find((it) => it.app === app && placeKey(it.place) === key);
+  const project = where.projectId ? choice(`project:${where.projectId}`) : undefined;
+  if (project?.account === null) return { off: true, account: null, free: [], ask: [] };
+  const here = accounts.filter((it) => it.enabled && (it.onlyProject === null || it.onlyProject === where.projectId || it.id === project?.account));
+  const chosen = [choice(`chat:${where.id}`), project, choice("default")].map((it) => here.find((a) => a.id === it?.account));
+  // Work accounts and the person's own need a yes, unless the person put them in this place themselves.
+  const free = here.filter((it) => chosen.includes(it) || (it.usedBy === "agents" && it.kind !== "work"));
+  return { off: false, account: chosen.find((it) => it !== undefined) ?? free[0] ?? null, free, ask: here.filter((it) => !free.includes(it)) };
+}
 
 /** `available` is false when the server can't keep a sign-in (no SOURCES_KEY). */
 export const ConnectedAppsResponse = z.object({ available: z.boolean(), apps: z.array(ConnectedAppView) });

@@ -9,6 +9,7 @@ import { RowChevron, RowGroup } from "../../shell/row-group";
 import { sorted, useApprovals } from "./approvals";
 import { FindLists } from "./find";
 import { accountOf, hosted, useAccounts, useSignIn } from "./accounts";
+import { IssueCount } from "./issues";
 import { notReady, Tile } from "./shared";
 import { changeIntegration, useIntegrations } from "./store";
 import { wordsFor } from "../models/words";
@@ -38,9 +39,13 @@ function IntegrationRow({ i, onProblem }: { i: Integration; onProblem: (words: s
       href={settingsPath("integrations", i.id)}
       action={
         phone ? (
-          <RowChevron />
+          <span className="flex items-center gap-2">
+            <IssueCount i={i} />
+            <RowChevron />
+          </span>
         ) : (
           <span className="flex items-center gap-3">
+            <IssueCount i={i} />
             {out && (
               <Button size="sm" aria-label={`Reconnect ${i.name}`} loading={busy !== null} onClick={() => void start(out)}>
                 Reconnect

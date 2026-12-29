@@ -60,13 +60,15 @@ export const ThisComputer = z.object({
   apps: z.array(z.object({ id: z.enum(["ollama", "lmstudio"]), state: z.enum(["ready", "off", "missing"]), models: z.number().int() })),
   /** The small model Warpcore keeps here for its own background jobs. It comes by itself and never answers a chat. */
   helper: z.object({
-    /** `missing`: none is made for this kind of computer. `paused`: no internet, and it goes on by itself. */
-    state: z.enum(["waiting", "getting", "paused", "no-space", "ready", "missing"]),
+    /** `missing`: none is made for this kind of computer. `paused`: no internet, and it goes on by itself. `off`: the person turned it off. */
+    state: z.enum(["waiting", "getting", "paused", "no-space", "ready", "missing", "off"]),
     /** Bytes downloaded, of `size`. */
     got: z.number(),
     size: z.number(),
     /** Bytes to free up first, with `no-space`. */
     short: z.number(),
+    /** Bytes of memory it takes while it works, and what this computer has. */
+    memory: z.object({ takes: z.number(), of: z.number() }).optional(),
   }),
   /** Something can answer a chat now. */
   answers: z.boolean(),
@@ -74,6 +76,9 @@ export const ThisComputer = z.object({
   canKeepKeys: z.boolean(),
 });
 export type ThisComputer = z.infer<typeof ThisComputer>;
+
+/** The helper: turns it on or off. Without `on`, tries its download again now. */
+export const HelperRequest = z.object({ on: z.boolean().optional() });
 
 export const AccountKind = z.enum(["personal", "work"]);
 export type AccountKind = z.infer<typeof AccountKind>;
@@ -173,3 +178,17 @@ export type YourServer = z.infer<typeof YourServer>;
 /** POST /api/this-computer/server/sign-in */
 export const ServerSignInRequest = z.object({ address: z.string().max(300) }).strict();
 export type ServerSignInRequest = z.infer<typeof ServerSignInRequest>;
+
+/**
+ * What Warpcore keeps from the person's corrections (Safer sources, "A helper that learns", approved 2026-12-28). Each is
+ * a small fact, so the screen can say it in words and the person can take it back.
+ */
+export const Lesson = z.discriminatedUnion("about", [
+  /** Chat names: the project's name is left out, or one word stands for another. */
+  z.object({ about: z.literal("names"), id: z.string(), /** Null: the project's name is left out. */ swap: z.object({ from: z.string(), to: z.string() }).nullable(), chats: z.number().int(), helped: z.number().int(), at: z.string() }),
+  /** Sources: something the helper pointed out that the person said is fine. */
+  z.object({ about: z.literal("sources"), id: z.string(), /** What it reaches for, one of the kinds an issue has. */ what: z.string(), from: z.string(), helped: z.number().int(), at: z.string() }),
+]);
+export type Lesson = z.infer<typeof Lesson>;
+export const LessonsResponse = z.object({ lessons: z.array(Lesson) });
+export type LessonsResponse = z.infer<typeof LessonsResponse>;

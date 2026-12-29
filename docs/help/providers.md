@@ -106,3 +106,17 @@ needs billing turned on). Resellers, shared-credit gateways, trial-only or non-c
 needing Chinese real-name verification are left out on purpose, and keys are never pooled across accounts.
 
 FreeLLMAPI (MIT) was a cross-check; see `NOTICE`.
+
+## The helper
+
+Warpcore's own small model. It names chats, sorts imports, and checks integrations, on your computer. Open **Helper
+model** in Providers to turn it off, or to see what it learned.
+
+It learns from what you correct:
+
+- **Chat names.** Rename two chats the same way, such as leaving the project's name out or changing "variables" to
+  "tokens", and new names follow. If you change one back, the lesson goes.
+- **Integrations.** Add a part the helper pointed out, and it stops pointing out the same thing in tools like it. It
+  never learns to accept a tool that takes your keys, looks for a wallet, or records what you type.
+
+**Forget** removes a lesson. Lessons stay on the computer or server where you made the correction.

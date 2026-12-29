@@ -1,8 +1,9 @@
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import type { ApiError, Identity } from "@warpcore/contracts";
-import { AddIntegrationRequest, ApproveRequest, HoldPartsRequest, LockedPartRequest, type IntegrationChanged, IntegrationSettings, type IntegrationsResponse, LookRequest, UpdateIntegrationRequest } from "@warpcore/contracts/integrations";
+import { AddIntegrationRequest, ApproveRequest, HoldPartsRequest, type Integration, type IntegrationChanged, IntegrationSettings, type IntegrationsResponse, IssuesRequest, LockedPartRequest, LookRequest, type SourceCheck, SourceCheckRequest, UpdateIntegrationRequest } from "@warpcore/contracts/integrations";
 import type { AccessVariables } from "../access";
+import type { Checks } from "./checks";
 import { checkDaily, type IntegrationsPort } from "./integrations";
 
 /** /api/integrations. They live in the server owner's workspace, so only owners reach them. */
@@ -15,9 +16,10 @@ const notFound = (c: Context) => c.json<ApiError>({ error: { code: "not_found", 
 const invalid = (c: Context, message: string) => c.json<ApiError>({ error: { code: "invalid_request", message } }, 400);
 const readBody = (c: Context): Promise<unknown> => c.req.json().catch(() => undefined);
 
-export function integrationRoutes(port: IntegrationsPort | null, isOwner: (identity: Identity) => boolean) {
+export function integrationRoutes(port: IntegrationsPort | null, isOwner: (identity: Identity) => boolean, checks: Checks | null = null) {
   const app = new Hono<{ Variables: AccessVariables }>();
-  if (port) checkDaily(port);
+  if (port) checkDaily(port, async (all) => void (await checks?.around(all)));
+  const listed = async (list: IntegrationsResponse): Promise<IntegrationsResponse> => (checks ? { ...list, integrations: await checks.around(list.integrations) } : list);
   app.use("*", async (c, next) => (isOwner(c.get("identity")) ? next() : notFound(c)));
 
   /** The engine's own words say what to do, except for an answer this server can't read. */
@@ -35,8 +37,8 @@ export function integrationRoutes(port: IntegrationsPort | null, isOwner: (ident
     return id.success ? answer(c, (p) => work(p, id.data)) : notFound(c);
   };
 
-  app.get("/", (c) => (port ? answer(c, (p) => p.list()) : c.json<IntegrationsResponse>({ available: false, integrations: [] })));
-  app.post("/check", (c) => answer(c, (p) => p.check()));
+  app.get("/", (c) => (port ? answer(c, async (p) => listed(await p.list())) : c.json<IntegrationsResponse>({ available: false, integrations: [] })));
+  app.post("/check", (c) => answer(c, async (p) => listed(await p.check())));
   app.get("/gallery", (c) => {
     const text = Search.safeParse(c.req.query("q"));
     return answer(c, (p) => p.gallery(text.success ? { text: text.data } : {}));
@@ -61,7 +63,33 @@ export function integrationRoutes(port: IntegrationsPort | null, isOwner: (ident
   });
   app.post("/", async (c) => {
     const body = AddIntegrationRequest.safeParse(await readBody(c));
-    return body.success ? answer(c, (p) => p.add(body.data)) : invalid(c, "Paste a link to a repository, starting with https.");
+    if (!body.success) return invalid(c, "Paste a link to a repository, starting with https.");
+    return answer(c, async (p) => {
+      const change = await p.add(body.data);
+      if (!checks || change.asks.length) return change;
+      const added = (await p.list()).integrations.find((it) => it.location === body.data.location);
+      return { ...change, learned: added ? await checks.added(added, body.data.parts ?? []) : [] };
+    });
+  });
+  /** How the helper's check of a source is going, for one that isn't added yet. */
+  app.post("/source-check", async (c) => {
+    const body = SourceCheckRequest.safeParse(await readBody(c));
+    if (!body.success) return invalid(c, "Paste a link to a repository, starting with https.");
+    if (!checks) return c.json<SourceCheck>({ state: "none", ahead: 0, got: null, noticed: [] });
+    checks.ask(body.data.location, body.data.commit, body.data.first);
+    return c.json<SourceCheck>(checks.state(body.data.location, body.data.commit));
+  });
+  const withOne = (c: Context, work: (checks: Checks, i: Integration) => unknown) =>
+    answer(c, async (p) => {
+      const list = await p.list();
+      const i = list.integrations.find((it) => it.id === c.req.param("id"));
+      if (checks && i) await work(checks, i);
+      return listed(list);
+    });
+  app.post("/:id/check-now", (c) => withOne(c, (it, i) => it.first(i)));
+  app.post("/:id/issues", async (c) => {
+    const body = IssuesRequest.safeParse(await readBody(c));
+    return body.success ? withOne(c, (it, i) => it.hide(i, body.data.ids, body.data.hidden)) : invalid(c, "Choose which issues.");
   });
   app.get("/:id/parts/:part", (c) => {
     const [id, part, file] = [IntegrationId.safeParse(c.req.param("id")), PartId.safeParse(c.req.param("part")), PartPath.optional().safeParse(c.req.query("file"))];

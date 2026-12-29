@@ -895,6 +895,22 @@ describe("tools", () => {
       await later.stopAndWait(ALICE, session.id);
     });
 
+    it("asks once for a call that has its own question, and still asks when it has none", async () => {
+      const fake = fakeGateway();
+      const picks: ChatTool = { name: "use_account", description: "Picks.", parameters: {}, does: { action: "Change the account" }, askFor: async (args) => (args.includes("work") ? { app: "Mail", action: "Use Work in this chat" } : null), run: async () => "ok" };
+      const replies = createReplies(store, fake.gateway, null, [picks], null, null, null, null, fits);
+      const session = await store.create(ALICE, { title: "x", partition: "personal" });
+      await store.append(ALICE, session.id, { role: "user", content: "Switch" });
+      const started = await replies.start(ALICE, session.id, "draft", who);
+      if (!("reply" in started)) throw new Error("refused");
+      const asks = () => replies.follow(ALICE, session.id, started.reply.id)!.eventsAfter(0).filter((e) => e.type === "ask");
+      fake.feed({ toolCalls: [{ id: "a", name: "use_account", arguments: '{"account":"work"}' }, { id: "b", name: "use_account", arguments: "{}" }] }, "end");
+      await expect.poll(asks, { timeout: 5_000 }).toEqual([{ type: "ask", toolCallId: "a", app: "Mail", action: "Use Work in this chat", limited: true }]);
+      replies.answerAsk(ALICE, session.id, started.reply.id, "a", true);
+      await expect.poll(asks, { timeout: 5_000 }).toContainEqual({ type: "ask", toolCallId: "b", app: "Warpcore", action: "Change the account", limited: true });
+      await replies.stopAndWait(ALICE, session.id);
+    });
+
     it("never gets the person's notes", async () => {
       const fake = fakeGateway();
       const context = vi.fn(async () => ({ sources: [] }));

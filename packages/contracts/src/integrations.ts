@@ -84,7 +84,9 @@ export const IntegrationPart = z.object({
   url: z.string().nullish(),
   /** Copied into the workspace, or read from its source; none for a part that's only pinned. */
   mode: z.enum(["copy", "link"]).nullish(),
-  commit: z.string().optional(),
+  /** The source it's in, and the commit it was read at. */
+  source: z.string().optional(),
+  commit: z.string().nullish(),
   /** A clear risk the person added: `locked` until they unlock it. Then only a chat with limits may read it. */
   lock: z.enum(["locked", "unlocked"]).optional(),
   /** Why it is a clear risk, with the lines. */
@@ -93,6 +95,47 @@ export const IntegrationPart = z.object({
   copy: z.string().nullish(),
 });
 export type IntegrationPart = z.infer<typeof IntegrationPart>;
+
+const Proof = z.object({ line: z.number(), text: z.string(), hit: z.boolean() });
+/** What the helper compared: what a part says it does, and where it says so. */
+const Says = z.object({ text: z.string(), at: z.object({ file: z.string(), line: z.number() }).optional() });
+/**
+ * Something a part does that it doesn't say (Safer sources, 2026-12-28). `what` is the kind of thing it reaches for, and
+ * is open, so a newer engine's still shows. The helper can point one out; it never clears anything.
+ */
+export const Noticed = z.object({ part: z.string(), what: z.string(), says: Says.nullable(), file: z.string(), lines: z.array(Proof).default([]) });
+export type Noticed = z.infer<typeof Noticed>;
+/**
+ * Where a source is with the helper's check. `getting`: the helper is still downloading. `stuck`: its download can't
+ * go on. `failed`: the source couldn't be read. `none`: nothing checks here, so there's nothing to say.
+ */
+export const SourceCheck = z.object({
+  state: z.enum(["waiting", "now", "done", "getting", "stuck", "failed", "none"]),
+  /** How many sources go before it. */
+  ahead: z.number().int().default(0),
+  /** How far the helper's download is, 0 to 1. */
+  got: z.number().nullable().default(null),
+  noticed: z.array(Noticed).default([]),
+});
+export type SourceCheck = z.infer<typeof SourceCheck>;
+
+/** Something to know about a part that's in use: a reason for its rating, or what the helper noticed. */
+export const Issue = z.object({
+  id: z.string(),
+  part: z.string(),
+  name: z.string(),
+  rating: z.enum(["worth-a-look", "clear-risk"]),
+  what: z.string(),
+  file: z.string(),
+  lines: z.array(Proof).default([]),
+  bytes: z.number().optional(),
+  report: z.string().startsWith("https://").optional(),
+  /** Set when the helper noticed it. Null when it needed no comparing. */
+  says: Says.nullish(),
+  /** The person said not to show it again. It comes back when a new version changes its part. */
+  hidden: z.boolean(),
+});
+export type Issue = z.infer<typeof Issue>;
 
 export const Integration = z.object({
   id: z.string(),
@@ -109,6 +152,8 @@ export const Integration = z.object({
   phrases: z.array(z.object({ text: z.string() })).default([]),
   location: z.string().nullish(),
   update: z.object({ checked: z.string().nullish(), commit: z.string().nullish(), changes: z.array(PartChange), failed: z.string().nullish() }).optional(),
+  issues: z.array(Issue).default([]),
+  check: SourceCheck.optional(),
 });
 export type Integration = z.infer<typeof Integration>;
 
@@ -191,7 +236,7 @@ export const PartAsk = z.object({ id: z.string(), part: z.string(), tool: z.obje
 export type PartAsk = z.infer<typeof PartAsk>;
 
 /** A change that was made, and what undoes it. `asks` says what needs a yes first: then nothing changed. */
-export const IntegrationChanged = z.object({ undo: z.string().nullable(), asks: z.array(PartAsk), kept: z.array(z.string()) });
+export const IntegrationChanged = z.object({ undo: z.string().nullable(), asks: z.array(PartAsk), kept: z.array(z.string()), /** Lessons the helper keeps from what was added. */ learned: z.array(z.string()).optional() });
 export type IntegrationChanged = z.infer<typeof IntegrationChanged>;
 
 /** An address on the internet over https. A server never reads its own files for whoever asks. */
@@ -210,6 +255,9 @@ const Whole = z.string().regex(/^([0-9a-f]{40}|[0-9a-f]{64})$/);
 /** `commit` looks at that version; without it, the newest. */
 export const LookRequest = z.object({ location: Location, commit: Whole.optional() }).strict();
 export const AddIntegrationRequest = z.object({ location: Location, commit: Commit.optional(), /** Stays at `commit` until a newer version is approved. */ approved: z.boolean().optional(), parts: z.array(Id).max(MOST).optional(), consent: z.array(z.string().max(500)).max(MOST).optional(), phrases: z.array(z.object({ text: z.string().min(1).max(200), parts: z.array(Id).max(MOST) }).strict()).max(MOST).optional() }).strict();
+/** Asks how the helper's check of a source is going. `first` moves it to the front. */
+export const SourceCheckRequest = z.object({ location: Location, commit: z.string().regex(/^[0-9a-f]{7,64}$/).optional(), first: z.boolean().default(false) }).strict();
+export const IssuesRequest = z.object({ ids: z.array(z.string().regex(/^[0-9a-f]{16}$/)).min(1).max(MOST), hidden: z.boolean() }).strict();
 export type AddIntegrationRequest = z.infer<typeof AddIntegrationRequest>;
 export const IntegrationSettings = z
   .object({

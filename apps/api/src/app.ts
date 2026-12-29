@@ -47,7 +47,10 @@ import { sourceRoutes } from "./sources/routes";
 import { connectionRules } from "./integrations/connections";
 import { integrationsInChat, nearMissAnswers } from "./integrations/in-chat";
 import { IntegrationsPort } from "./integrations/integrations";
+import type { Checks } from "./integrations/checks";
 import { integrationRoutes } from "./integrations/routes";
+import type { Lessons } from "./learning/lessons";
+import { lessonRoutes } from "./learning/routes";
 import type { SourcesEngine } from "./skill-sources/engine";
 import { skillSourceRoutes } from "./skill-sources/routes";
 import type { SourceStore } from "./sources/store";
@@ -150,6 +153,10 @@ export function createApp(
   threads: Threads | null = null,
   /** The server's own copy of the person's workspace repo. */
   workspaceRepo: WorkspaceRepoSync | null = null,
+  /** Settings › Integrations: the check each source gets after the first look. */
+  integrationChecks: Checks | null = null,
+  /** What Warpcore keeps from the person's corrections. */
+  lessons: Lessons | null = null,
 ) {
   const app = new Hono<{ Variables: AccessVariables }>().basePath("/api");
 
@@ -250,7 +257,8 @@ export function createApp(
   if (docs) app.route("/recent", recentRoutes(docs, projects, brains));
   if (sources) app.route("/sources", sourceRoutes(sources));
   app.route("/skill-sources", skillSourceRoutes(skillSources, isOwner));
-  app.route("/integrations", integrationRoutes(integrations, isOwner));
+  if (lessons) app.route("/lessons", lessonRoutes(lessons, isOwner));
+  app.route("/integrations", integrationRoutes(integrations, isOwner, integrationChecks));
   app.route("/workspace-repo", workspaceRepoRoutes(workspaceRepo, isOwner));
   if (updates) app.route("/updates", updateRoutes(updates.service, updates.isOwner));
   if (monitor) app.route("/monitor", monitorRoutes(monitor.service, monitor.ledger, monitor.pauser ?? null, monitor.appUrl ?? "", { workLedger: monitor.workLedger ?? null, weekly: monitor.weekly ?? null }));
