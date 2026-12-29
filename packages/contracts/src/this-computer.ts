@@ -7,6 +7,12 @@ import { WorkspaceFolder } from "./projects";
 export const OpenAtLogin = z.object({ on: z.boolean() }).strict();
 export type OpenAtLogin = z.infer<typeof OpenAtLogin>;
 
+/** GET and PUT /api/this-computer/upkeep: what the workspace's nightly upkeep may reach from this computer. */
+export const UpkeepNetwork = z.object({ github: z.boolean(), trackers: z.boolean() }).strict();
+export type UpkeepNetwork = z.infer<typeof UpkeepNetwork>;
+export const ChangeUpkeepNetwork = UpkeepNetwork.partial().strict();
+export type ChangeUpkeepNetwork = z.infer<typeof ChangeUpkeepNetwork>;
+
 /** What Warpcore knows of the Claude Code on this computer. It never sees the sign-in itself, only whether there is one. */
 export const ClaudeCodeState = z.enum(["ready", "off", "signed-out", "expired", "signing-in", "missing", "installing"]);
 export type ClaudeCodeState = z.infer<typeof ClaudeCodeState>;
