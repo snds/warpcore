@@ -115,7 +115,7 @@ describe("using an app", () => {
     app.end();
     expect(await apps.use("ann", added.id, "find_pages", {}, true)).toBe("needs_signin");
     expect(await apps.list("ann")).toMatchObject([{ state: "needs_signin" }]);
-    expect(await apps.usable("ann")).toEqual([]);
+    expect(await apps.usable("ann", chat)).toEqual([]);
     expect(app.seen.registered).toBe(1);
   });
 

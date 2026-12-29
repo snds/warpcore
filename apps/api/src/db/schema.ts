@@ -5,7 +5,7 @@ import { bigint, boolean, customType, index, integer, jsonb, numeric, pgEnum, pg
 import type { Budgets } from "@warpcore/contracts/budgets";
 import type { AskEachOther, ProjectAskState } from "@warpcore/contracts/project-asks";
 import type { Answered, ChatIntegration, MessageSource, LineNote, Session, ThreadLink, Schedule, TaskAutonomy, TaskPolicy, ToolCall } from "@warpcore/contracts";
-import type { AbilityRules, AppAbility } from "@warpcore/contracts/connected-apps";
+import type { AbilityRules, AccountKind, AccountUse, AppAbility } from "@warpcore/contracts/connected-apps";
 import type { NotificationAction, NotificationKind, NotificationTone } from "@warpcore/contracts/notifications";
 
 export const partition = pgEnum("partition", ["personal", "work"]);
@@ -790,8 +790,28 @@ export const connectedApps = pgTable(
     /** What the app said it can do, when last asked. */
     tools: jsonb("tools").$type<StoredTool[]>().notNull(),
     signInSealed: bytes("sign_in_sealed"),
+    /** Whose it is, in the app's words or the person's. Empty: nobody has said. */
+    account: text("account").notNull().default(""),
+    /** The app's own name for the account, to tell when the same one comes back. */
+    who: text("who"),
+    usedBy: text("used_by").$type<AccountUse>().notNull().default("agents"),
+    kind: text("kind").$type<AccountKind>(),
+    /** The one project it was added for. No reference: a deleted project mustn't open it to every other. */
+    onlyProject: uuid("only_project"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [unique("connected_apps_url").on(t.ownerSub, t.url)],
+  (t) => [index("connected_apps_url").on(t.ownerSub, t.url)],
+);
+
+/** Which account of an app is used where. `place` is `chat:<id>`, `project:<id>` or `default`. A null account: not used there. */
+export const accountChoices = pgTable(
+  "account_choices",
+  {
+    ownerSub: text("owner_sub").notNull(),
+    place: text("place").notNull(),
+    app: text("app").notNull(),
+    accountId: uuid("account_id").references(() => connectedApps.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.ownerSub, t.place, t.app] })],
 );

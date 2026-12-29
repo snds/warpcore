@@ -1,10 +1,13 @@
 import { randomBytes } from "node:crypto";
 import { and, asc, eq } from "drizzle-orm";
-import { listedApp, startingRules, type AbilityRules, type ConnectedAppView, type FoundApp } from "@warpcore/contracts/connected-apps";
+import { listedApp, startingRules, type AbilityRules, type AccountChoice, type ChangeAppRequest, type ConnectedAppView, type FoundApp } from "@warpcore/contracts/connected-apps";
+import type { z } from "zod";
 import type { Db } from "../db/client";
-import { connectedApps, type StoredTool } from "../db/schema";
+import { accountChoices, connectedApps, type StoredTool } from "../db/schema";
 import type { Sealer } from "../sources/seal";
 import { call, endSignIn, look, NeedsSignIn, signInProvider, startSignIn, type Seen, type SignIn } from "./mcp";
+import { pick, placeKey, placeOf, type Picked, type Where } from "./pick";
+import { whoIn, whoTool } from "./who";
 
 type Row = typeof connectedApps.$inferSelect;
 
@@ -20,12 +23,18 @@ export class AppError extends Error {
   }
 }
 
-type Waiting = { ownerSub: string; url: string; rules: AbilityRules; back: string | undefined; until: number; finish: (back: URLSearchParams) => Promise<{ signIn: SignIn; seen: Seen }> };
+/** What a sign-in is for: an account that's there, or a new one, maybe for one project only. */
+type For = { id: string | null; project: string | null };
+type Waiting = For & { ownerSub: string; url: string; rules: AbilityRules; back: string | undefined; until: number; finish: (back: URLSearchParams) => Promise<{ signIn: SignIn; seen: Seen }> };
 
 const view = (row: Row): ConnectedAppView => ({
   id: row.id,
   name: row.name,
   url: row.url,
+  account: row.account,
+  usedBy: row.usedBy,
+  kind: row.kind,
+  onlyProject: row.onlyProject,
   listed: listedApp(row.url) !== null,
   enabled: row.enabled,
   state: row.needsSignIn ? "needs_signin" : "connected",
@@ -49,10 +58,19 @@ export function createConnectedApps(options: { db: Db; sealer: Sealer | null; re
   const turns = new Map<string, Promise<unknown>>();
 
   const mine = async (ownerSub: string, id: string) => (await db.select().from(connectedApps).where(and(eq(connectedApps.ownerSub, ownerSub), eq(connectedApps.id, id))))[0] ?? null;
-  const at = async (ownerSub: string, url: string) => (await db.select().from(connectedApps).where(and(eq(connectedApps.ownerSub, ownerSub), eq(connectedApps.url, url))))[0] ?? null;
+  const at = (ownerSub: string, url: string) => db.select().from(connectedApps).where(and(eq(connectedApps.ownerSub, ownerSub), eq(connectedApps.url, url))).orderBy(asc(connectedApps.createdAt));
   const binding = (ownerSub: string, url: string) => `connected-app:${ownerSub}:${url}`;
   const seal = (row: Pick<Row, "ownerSub" | "url">, signIn: SignIn) => sealer!.seal(JSON.stringify(signIn), binding(row.ownerSub, row.url));
   const open = (row: Row): SignIn | null => (row.signInSealed && sealer ? (JSON.parse(sealer.open(row.signInSealed, binding(row.ownerSub, row.url))) as SignIn) : null);
+
+  /** The same registration for each account, so the app doesn't list Warpcore twice. */
+  const registration = (row: Row): SignIn["client"] => {
+    try {
+      return open(row)?.client;
+    } catch {
+      return undefined;
+    }
+  };
 
   async function inTurn<T>(id: string, work: () => Promise<T>): Promise<T> {
     const before = turns.get(id) ?? Promise.resolve();
@@ -63,15 +81,37 @@ export function createConnectedApps(options: { db: Db; sealer: Sealer | null; re
     return mineNow;
   }
 
-  async function keep(ownerSub: string, url: string, rules: AbilityRules, seen: Seen, signIn: SignIn | null): Promise<ConnectedAppView> {
-    const values = { name: nameOf(url, seen), tools: seen.tools, needsSignIn: false, signInSealed: signIn ? seal({ ownerSub, url }, signIn) : null, updatedAt: new Date(now()) };
-    const [row] = await db
-      .insert(connectedApps)
-      .values({ ownerSub, url, rules, ...values })
-      // Signing in again keeps what the person chose: on or off, and what it may do.
-      .onConflictDoUpdate({ target: [connectedApps.ownerSub, connectedApps.url], set: values })
-      .returning();
-    return view(row!);
+  /** Whose account it is, when the app can say. Not knowing never stops a sign-in. */
+  async function whose(url: string, seen: Seen, signIn: SignIn | null): Promise<string | null> {
+    const tool = signIn && whoTool(seen.tools);
+    if (!tool) return null;
+    const provider = signInProvider({ signIn, redirectUrl });
+    const said = await call({ url, fetchFn, provider }, tool, {}).catch(() => null);
+    return said && !said.failed ? whoIn(said.text) : null;
+  }
+
+  const choose = async (ownerSub: string, { place, app, account }: Omit<AccountChoice, "account"> & { account?: string | null | undefined }) => {
+    const key = { ownerSub, place: placeKey(place), app };
+    if (account === undefined) return void (await db.delete(accountChoices).where(and(eq(accountChoices.ownerSub, ownerSub), eq(accountChoices.place, key.place), eq(accountChoices.app, app))));
+    if (account !== null && !(await at(ownerSub, app)).some((it) => it.id === account)) throw new AppError("not_found");
+    await db.insert(accountChoices).values({ ...key, accountId: account }).onConflictDoUpdate({ target: [accountChoices.ownerSub, accountChoices.place, accountChoices.app], set: { accountId: account } });
+  };
+  const choices = async (ownerSub: string): Promise<AccountChoice[]> => (await db.select().from(accountChoices).where(eq(accountChoices.ownerSub, ownerSub))).map((it) => ({ place: placeOf(it.place), app: it.app, account: it.accountId }));
+
+  async function keep(ownerSub: string, url: string, rules: AbilityRules, seen: Seen, signIn: SignIn | null, { id, project }: For): Promise<ConnectedAppView> {
+    const who = await whose(url, seen, signIn);
+    const had = await at(ownerSub, url);
+    // The browser may have picked an account that's here already. That one is signed in to again, and nothing is added.
+    const same = who === null ? undefined : had.find((it) => it.who === who);
+    const row = same ?? had.find((it) => it.id === id && (it.who === null || who === null));
+    const values = { name: nameOf(url, seen), tools: seen.tools, needsSignIn: false, signInSealed: signIn ? seal({ ownerSub, url }, signIn) : null, ...(who ? { who } : {}), updatedAt: new Date(now()) };
+    // Signing in again keeps what the person chose: on or off, what it may do, and what they call it.
+    const [kept] = row
+      ? await db.update(connectedApps).set({ ...values, ...(row.account || !who ? {} : { account: who }) }).where(eq(connectedApps.id, row.id)).returning()
+      : await db.insert(connectedApps).values({ ownerSub, url, rules, onlyProject: project, account: who ?? "", ...values }).returning();
+    if (!kept) throw new AppError("not_found");
+    if (project) await choose(ownerSub, { place: { in: "project", id: project }, app: url, account: kept.id });
+    return view(kept);
   }
 
   const answers = async <T>(work: Promise<T>): Promise<T> => {
@@ -85,14 +125,14 @@ export function createConnectedApps(options: { db: Db; sealer: Sealer | null; re
   };
 
   /** Adds it, or says where to sign in. */
-  async function connect(ownerSub: string, url: string, rules: AbilityRules, client?: SignIn["client"], back?: string): Promise<{ app: ConnectedAppView } | { signIn: string }> {
+  async function connect(ownerSub: string, url: string, rules: AbilityRules, to: For, client?: SignIn["client"], back?: string): Promise<{ app: ConnectedAppView } | { signIn: string }> {
     if (!sealer) throw new AppError("unavailable");
     for (const [state, one] of waiting) if (one.until < now()) waiting.delete(state);
     if (waiting.size >= MAX_WAITING) throw new AppError("too_many");
     const state = randomBytes(24).toString("base64url");
     const started = await answers(startSignIn({ url, fetchFn, redirectUrl, state, client }));
-    if (!started) return { app: await keep(ownerSub, url, rules, await answers(look({ url, fetchFn })), null) };
-    waiting.set(state, { ownerSub, url, rules, back, until: now() + SIGN_IN_MS, finish: started.finish });
+    if (!started) return { app: await keep(ownerSub, url, rules, await answers(look({ url, fetchFn })), null, to) };
+    waiting.set(state, { ownerSub, url, rules, back, ...to, until: now() + SIGN_IN_MS, finish: started.finish });
     return { signIn: started.at };
   }
 
@@ -112,17 +152,19 @@ export function createConnectedApps(options: { db: Db; sealer: Sealer | null; re
       return { name: nameOf(url, seen), url, listed: listedApp(url) !== null, needsSignIn: seen === null, abilities: (seen?.tools ?? []).map(({ name, title, kind }) => ({ name, title, kind })) };
     },
 
-    async add(ownerSub: string, url: string, rules?: AbilityRules, back?: string) {
-      const had = await at(ownerSub, url);
+    /** Signs in to the app's account, or with `another` to one more. */
+    async add(ownerSub: string, url: string, rules?: AbilityRules, back?: string, more: { another?: boolean | undefined; project?: string | undefined } = {}) {
+      const [first] = await at(ownerSub, url);
+      const had = more.another ? undefined : first;
       if (!had && (await db.$count(connectedApps, eq(connectedApps.ownerSub, ownerSub))) >= MAX_APPS) throw new AppError("too_many");
-      return connect(ownerSub, url, rules ?? startingRules(listedApp(url) !== null), had ? open(had)?.client : undefined, back);
+      return connect(ownerSub, url, rules ?? first?.rules ?? startingRules(listedApp(url) !== null), { id: had?.id ?? null, project: more.project ?? null }, first ? registration(first) : undefined, back);
     },
 
     async signInAgain(ownerSub: string, id: string) {
       const row = await mine(ownerSub, id);
       if (!row) throw new AppError("not_found");
       // The same registration, so the app doesn't list Warpcore twice.
-      return connect(ownerSub, row.url, row.rules, open(row)?.client);
+      return connect(ownerSub, row.url, row.rules, { id: row.id, project: null }, registration(row));
     },
 
     /** The page a sign-in was started from, while it waits. */
@@ -136,10 +178,10 @@ export function createConnectedApps(options: { db: Db; sealer: Sealer | null; re
       waiting.delete(state);
       if (one.until < now()) throw new AppError("not_found");
       const { signIn, seen } = await answers(one.finish(back));
-      return keep(one.ownerSub, one.url, one.rules, seen, signIn);
+      return keep(one.ownerSub, one.url, one.rules, seen, signIn, one);
     },
 
-    async change(ownerSub: string, id: string, change: { enabled?: boolean; rules?: AbilityRules }): Promise<ConnectedAppView> {
+    async change(ownerSub: string, id: string, change: z.infer<typeof ChangeAppRequest>): Promise<ConnectedAppView> {
       const [row] = await db
         .update(connectedApps)
         .set({ ...change, updatedAt: new Date(now()) })
@@ -161,10 +203,35 @@ export function createConnectedApps(options: { db: Db; sealer: Sealer | null; re
       if (signIn) await endSignIn(signIn, fetchFn).catch(() => undefined);
     },
 
-    /** The abilities a person's chats may use now. */
-    async usable(ownerSub: string): Promise<{ id: string; url: string; app: string; tool: StoredTool; ask: boolean }[]> {
+    choices,
+    choose,
+
+    /** Each app's accounts, and the one this chat uses now. */
+    async here(ownerSub: string, where: Where): Promise<({ url: string; app: string; accounts: ConnectedAppView[] } & Picked<ConnectedAppView>)[]> {
+      const [all, chosen] = await Promise.all([this.list(ownerSub), choices(ownerSub)]);
+      return [...new Set(all.map((it) => it.url))].map((url) => {
+        const accounts = all.filter((it) => it.url === url);
+        return { url, app: accounts[0]!.name, accounts, ...pick(accounts, chosen, url, where) };
+      });
+    },
+
+    /** The abilities a chat may use now: those of the accounts it can turn to without asking, the one in use first. */
+    async usable(ownerSub: string, where: Where): Promise<{ url: string; app: string; tool: StoredTool; ask: boolean }[]> {
+      const here = await this.here(ownerSub, where);
       const rows = await db.select().from(connectedApps).where(and(eq(connectedApps.ownerSub, ownerSub), eq(connectedApps.enabled, true), eq(connectedApps.needsSignIn, false))).orderBy(asc(connectedApps.createdAt));
-      return rows.flatMap((row) => row.tools.filter((tool) => row.rules[tool.kind] !== "never").map((tool) => ({ id: row.id, url: row.url, app: row.name, tool, ask: row.rules[tool.kind] === "ask" })));
+      return here.flatMap(({ url, account, free }) => {
+        const found = new Map<string, { url: string; app: string; tool: StoredTool; ask: boolean }>();
+        for (const id of new Set([...(account ? [account.id] : []), ...free.map((it) => it.id)])) {
+          const row = rows.find((it) => it.id === id);
+          for (const tool of row?.tools ?? []) {
+            const rule = row!.rules[tool.kind];
+            const had = found.get(tool.name);
+            // One account that asks is enough to ask: the chat may turn to it before the ability is used.
+            if (rule !== "never") found.set(tool.name, had ? { ...had, ask: had.ask || rule === "ask" } : { url, app: row!.name, tool, ask: rule === "ask" });
+          }
+        }
+        return [...found.values()];
+      });
     },
 
     /** Uses one ability. The rule is read again here, since the person may have changed it while the chat ran. */
