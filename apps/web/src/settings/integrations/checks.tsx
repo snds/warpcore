@@ -51,10 +51,11 @@ export function CheckRow({ check, onFirst }: { check: SourceCheck; onFirst: () =
   const row = (icon: "time" | "checkmark" | "warning--alt" | "renew", title: string, meta?: string, action?: ReturnType<typeof now>) => (
     <ListRow role="listitem" size="compact" metaStyle="plain" leading={<Icon name={icon} tone="muted" />} title={title} meta={meta} action={action} />
   );
-  const yet = "The helper hasn't checked this yet";
+  const who = check.by === "claude" ? "Claude" : "The helper";
+  const yet = `${who} hasn't checked this yet`;
   switch (check.state) {
     case "now":
-      return row("renew", "The helper is checking it now");
+      return row("renew", `${who} is checking it now`);
     case "waiting":
       return row("time", yet, check.ahead ? `${counted(check.ahead, "source")} ${check.ahead === 1 ? "is" : "are"} ahead of it` : "It's next", check.ahead ? now("Check now") : undefined);
     case "getting":
@@ -62,9 +63,9 @@ export function CheckRow({ check, onFirst }: { check: SourceCheck; onFirst: () =
     case "stuck":
       return row("time", yet, "There isn't enough free space to download it");
     case "failed":
-      return row("warning--alt", "The helper couldn't check this", undefined, now("Try again"));
+      return row("warning--alt", `${who} couldn't check this`, undefined, now("Try again"));
     case "done":
-      return waited.current && !check.noticed.length ? row("checkmark", "The helper found nothing to point out") : null;
+      return waited.current && !check.noticed.length ? row("checkmark", `${who} found nothing to point out`) : null;
     default:
       return null;
   }
@@ -73,7 +74,7 @@ export function CheckRow({ check, onFirst }: { check: SourceCheck; onFirst: () =
 const place = (file: string, line: number | undefined) => (line === undefined ? file : `${file}, line ${line}`);
 
 /** What a part says it does, beside what else it does. */
-export function Compared({ found }: { found: Pick<Noticed | Issue, "what" | "says" | "file" | "lines"> }) {
+export function Compared({ found }: { found: Pick<Noticed | Issue, "by" | "what" | "says" | "file" | "lines"> }) {
   const title = REACHES[found.what] ?? "Does something it doesn't mention";
   const hit = found.lines.find((l) => l.hit)?.line;
   if (!found.says) return <CodeBlock label={place(found.file, hit)} codeLabel={`${title}, in ${found.file}`} code={found.lines.map((l) => `${l.line}  ${l.text}`).join("\n")} copy={false} wrap />;
@@ -89,7 +90,7 @@ export function Compared({ found }: { found: Pick<Noticed | Issue, "what" | "say
       </div>
       <p className="flex items-center gap-2 type-caption text-text-secondary">
         <Icon name="machine-learning-model" />
-        Noticed by the helper. It can be wrong.
+        {`Noticed by ${found.by === "claude" ? "Claude" : "the helper"}. It can be wrong.`}
       </p>
     </div>
   );

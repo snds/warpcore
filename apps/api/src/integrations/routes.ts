@@ -1,7 +1,7 @@
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import type { ApiError, Identity } from "@warpcore/contracts";
-import { AddIntegrationRequest, HoldPartsRequest, type Integration, type IntegrationChanged, IntegrationSettings, type IntegrationsResponse, IssuesRequest, LookRequest, type SourceCheck, SourceCheckRequest, UpdateIntegrationRequest } from "@warpcore/contracts/integrations";
+import { AddIntegrationRequest, HoldPartsRequest, type Integration, type IntegrationChanged, IntegrationSettings, type IntegrationsResponse, IssuesRequest, CheckerRequest, LookRequest, type SourceCheck, SourceCheckRequest, type SourceSafety, UpdateIntegrationRequest } from "@warpcore/contracts/integrations";
 import type { AccessVariables } from "../access";
 import type { Checks } from "./checks";
 import { checkDaily, type IntegrationsPort } from "./integrations";
@@ -63,9 +63,18 @@ export function integrationRoutes(port: IntegrationsPort | null, isOwner: (ident
   app.post("/source-check", async (c) => {
     const body = SourceCheckRequest.safeParse(await readBody(c));
     if (!body.success) return invalid(c, "Paste a link to a repository, starting with https.");
-    if (!checks) return c.json<SourceCheck>({ state: "none", ahead: 0, got: null, noticed: [] });
+    if (!checks) return c.json<SourceCheck>({ state: "none", ahead: 0, got: null, by: "nobody", noticed: [] });
     checks.ask(body.data.location, body.data.commit, body.data.first);
     return c.json<SourceCheck>(checks.state(body.data.location, body.data.commit));
+  });
+  /** Settings › Integrations › Safety: who does that check. */
+  app.get("/safety", async (c) => (checks ? c.json<SourceSafety>(await checks.safety()) : notFound(c)));
+  app.put("/safety", async (c) => {
+    if (!checks) return notFound(c);
+    const body = CheckerRequest.safeParse(await readBody(c));
+    if (!body.success) return invalid(c, "Choose who does the check.");
+    await checks.choose(body.data.by);
+    return c.json<SourceSafety>(await checks.safety());
   });
   const withOne = (c: Context, work: (checks: Checks, i: Integration) => unknown) =>
     answer(c, async (p) => {

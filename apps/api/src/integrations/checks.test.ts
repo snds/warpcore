@@ -25,7 +25,7 @@ const integration = (commit = A) =>
   ({ id: "kit", name: "Kit", on: true, location: KIT, parts: [{ id: "skill-contrast", name: "contrast", on: true, source: "kit", commit }] }) as unknown as Integration;
 
 /** `sure`: how sure the helper is that what it's asked about fits. */
-function setUp({ parts = [reached()] as object[], sure = 0.1, state = "ready", file = null as string | null } = {}) {
+function setUp({ parts = [reached()] as object[], sure = 0.1, state = "ready", file = null as string | null, claude = null as Parameters<typeof createChecks>[0]["claude"] } = {}) {
   const world = { parts, sure, state, broken: false, reads: [] as unknown[], asked: [] as ChatMessage[][] };
   const engine: SourcesEngine = {
     kind: "standalone",
@@ -45,7 +45,7 @@ function setUp({ parts = [reached()] as object[], sure = 0.1, state = "ready", f
   };
   let time = 1_000_000;
   const lessons = createLessons({ file: null });
-  const checks = createChecks({ engine, helper, lessons, file, now: () => time, again: 5 });
+  const checks = createChecks({ engine, helper, claude, lessons, file, now: () => time, again: 5 });
   return { world, checks, lessons, later: (ms: number) => (time += ms) };
 }
 const done = (checks: ReturnType<typeof setUp>["checks"], commit = A) => vi.waitFor(() => expect(checks.state(KIT, commit).state).toBe("done"));
@@ -145,6 +145,72 @@ describe("the helper's check", () => {
     expect(checks.state(KIT, B).noticed).toHaveLength(2);
     world.sure = 0.7;
     expect((await lessons.list("sean"))[0]).toMatchObject({ about: "sources", what: "browser", from: "Kit", helped: 0 });
+  });
+
+  it("puts back what a lesson took away, once it's undone", async () => {
+    const { checks, lessons } = setUp();
+    checks.ask(KIT, A);
+    await done(checks);
+    const [id] = await checks.added(integration(), ["skill-contrast"]);
+    expect((await checks.around([integration()]))[0]!.issues).toMatchObject([{ hidden: true }]);
+    await lessons.forget("me", id!);
+    await checks.forgot(id!);
+    expect((await checks.around([integration()]))[0]!.issues).toMatchObject([{ hidden: false }]);
+  });
+
+  describe("done by Claude", () => {
+    const claude = (answer: string) => {
+      const asked: ChatMessage[][] = [];
+      return { asked, answer, on: true, can() { return this.on; }, async ask(messages: ChatMessage[]) { asked.push(messages); return this.answer; } };
+    };
+    const two = [reached(), reached({ part: "skill-notes", name: "notes", says: "Reads your notes.", reaches: [{ kind: "personal", file: "n.js", lines }, { kind: "conceal", file: "SKILL.md", lines }] })];
+
+    it("asks once for the whole source, without its code, and never the helper", async () => {
+      const ai = claude("1");
+      const { checks, world } = setUp({ parts: two, claude: ai });
+      await checks.choose("claude");
+      checks.ask(KIT, A);
+      await done(checks);
+      expect(world.asked).toEqual([]);
+      expect(ai.asked).toHaveLength(1);
+      expect(ai.asked[0]!.at(-1)!.content).toContain('2. Description: "notes: Reads your notes."');
+      expect(JSON.stringify(ai.asked)).not.toContain("History");
+      expect(checks.state(KIT, A)).toMatchObject({ by: "claude", noticed: [{ what: "conceal" }, { part: "skill-contrast", what: "browser", by: "claude" }] });
+    });
+
+    it("takes an answer it can't read as no answer", async () => {
+      const ai = claude("All of these are fine, 1 to 9");
+      const { checks } = setUp({ claude: ai });
+      await checks.choose("claude");
+      checks.ask(KIT, A);
+      await vi.waitFor(() => expect(checks.state(KIT, A).state).toBe("failed"));
+      ai.answer = "none";
+      checks.ask(KIT, A, true);
+      await done(checks);
+      expect(checks.state(KIT, A).noticed).toEqual([]);
+    });
+
+    it("compares nothing for nobody, or while Claude is signed out, and keeps the choice", async () => {
+      const file = join(mkdtempSync(join(tmpdir(), "checks-")), "checks.json");
+      const ai = claude("1");
+      ai.on = false;
+      const { checks, world } = setUp({ claude: ai, file });
+      expect(await checks.safety()).toEqual({ by: "helper", helper: "on", claude: false });
+      await checks.choose("claude");
+      await checks.around([integration()]);
+      await vi.waitFor(() => expect(world.reads).toHaveLength(1));
+      expect(checks.state(KIT, A).state).toBe("none");
+      await checks.choose("nobody");
+      await checks.saved();
+      expect(ai.asked).toEqual([]);
+      expect(world.asked).toEqual([]);
+      const again = setUp({ claude: ai, file });
+      expect((await again.checks.safety()).by).toBe("nobody");
+    });
+
+    it("isn't asked by a server until someone picks it", async () => {
+      expect((await setUp({ state: "missing", claude: claude("1") }).checks.safety()).by).toBe("nobody");
+    });
   });
 
   it("gives up on a source it can't read, until asked", async () => {

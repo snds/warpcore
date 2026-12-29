@@ -21,6 +21,7 @@ import { COPILOT, createCopilot } from "./local/models/copilot";
 import { createGrok, GROK } from "./local/models/grok";
 import { createClaudeCode } from "./local/models/claude-code";
 import { createChecks } from "./integrations/checks";
+import { createClaude } from "./integrations/claude";
 import { createLessons } from "./learning/lessons";
 import { createHelper, noHelper } from "./local/models/helper";
 import { createLocalModels, OPENROUTER } from "./local/models/models";
@@ -377,7 +378,7 @@ const app = createApp(
     return project && createContinue(db).projectChat(ownerSub, project);
   }),
   workspaceRepo,
-  engineForChanges && createChecks({ engine: engineForChanges, helper, lessons, file: kept ? join(kept, "integration-checks.json") : null }),
+  engineForChanges && createChecks({ engine: engineForChanges, helper, claude: createClaude(chatGateway, localModels && { asked: localModels.asked, can: localModels.can, budgets, owner: LOCAL_IDENTITY.sub }), lessons, file: kept ? join(kept, "integration-checks.json") : null }),
   lessons,
 );
 // After createApp, which fills in what runs check-ins.
