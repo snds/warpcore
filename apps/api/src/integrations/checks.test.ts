@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { Integration } from "@warpcore/contracts/integrations";
 import { describe, expect, it, vi } from "vitest";
 import type { ChatMessage } from "../gateway";
+import { createLessons } from "../learning/lessons";
 import type { SourcesEngine } from "../skill-sources/engine";
 import { createChecks } from "./checks";
 
@@ -43,8 +44,9 @@ function setUp({ parts = [reached()] as object[], sure = 0.1, state = "ready", f
     },
   };
   let time = 1_000_000;
-  const checks = createChecks({ engine, helper, file, now: () => time, again: 5 });
-  return { world, checks, later: (ms: number) => (time += ms) };
+  const lessons = createLessons({ file: null });
+  const checks = createChecks({ engine, helper, lessons, file, now: () => time, again: 5 });
+  return { world, checks, lessons, later: (ms: number) => (time += ms) };
 }
 const done = (checks: ReturnType<typeof setUp>["checks"], commit = A) => vi.waitFor(() => expect(checks.state(KIT, commit).state).toBe("done"));
 
@@ -122,6 +124,27 @@ describe("the helper's check", () => {
     two.checks.ask(KIT, C);
     await done(two.checks, C);
     expect((await two.checks.around([integration(C)]))[0]!.issues).toMatchObject([{ hidden: false }]);
+  });
+
+  it("learns from what the person adds anyway, and only for things like it", async () => {
+    const { checks, world, lessons } = setUp({ parts: [reached(), reached({ part: "keys", name: "keys", reaches: [{ kind: "environment", file: "k.js", lines }] })] });
+    checks.ask(KIT, A);
+    await done(checks);
+    const kit = integration();
+    kit.parts.push({ ...kit.parts[0]!, id: "keys", name: "keys" });
+    expect(await checks.added(kit, ["skill-contrast", "keys"])).toHaveLength(1);
+    expect((await checks.around([kit]))[0]!.issues).toMatchObject([{ what: "browser", hidden: true }, { what: "environment", hidden: false }]);
+    // The next one is asked about on its own, and only a no is asked again with the reminder.
+    world.asked = [];
+    const B = "b".repeat(40);
+    checks.ask(KIT, B);
+    await done(checks, B);
+    expect(world.asked).toHaveLength(3);
+    expect(world.asked[1]!.map((m) => m.content).join()).toContain("contrast: Checks text against its background.");
+    // Leaning to yes isn't enough.
+    expect(checks.state(KIT, B).noticed).toHaveLength(2);
+    world.sure = 0.7;
+    expect((await lessons.list("sean"))[0]).toMatchObject({ about: "sources", what: "browser", from: "Kit", helped: 0 });
   });
 
   it("gives up on a source it can't read, until asked", async () => {

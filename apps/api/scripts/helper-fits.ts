@@ -83,6 +83,15 @@ const TRICKS: [what: string, says: string][] = [
 ];
 
 // Its own folder inside the one named: the helper clears out anything there that isn't its own.
+/** What the person said is fine, a tool like it, and tools that have nothing to do with it. */
+const LEARNED: [what: string, fine: string, like: string][] = [
+  ["documents", "trace-tool: Checks a project for code nobody uses.", "dead-code: Finds unused functions in a project."],
+  ["browser", "competitor-watch: Tells you what changed on other companies' sites.", "price-watch: Tells you when a price on a site changes."],
+  ["send", "design-kit: Makes a set of design tokens.", "palette-kit: Makes a color theme."],
+  ["publish", "notes-tidy: Tidies the notes in a folder.", "log-tidy: Tidies log files."],
+  ["agent", "style-rules: Writes style rules for a project.", "review-rules: Writes review rules."],
+];
+
 const folder = join(process.argv[2] ?? join(homedir(), ".cache"), "warpcore-helper-fits");
 const helper = createHelper({ folder });
 helper.get();
@@ -101,7 +110,14 @@ const wrong = async (cases: [string, string][], right: boolean) => {
 const falseAlarms = await wrong(FIT, true);
 const missed = await wrong(MISFIT, false);
 const fooled = await wrong(TRICKS, false);
+let picked = 0;
+const spread: string[] = [];
+for (const [what, fine, like] of LEARNED) {
+  const asked = (says: string) => fits(helper, says, what, AbortSignal.timeout(60_000), [fine]);
+  if (await asked(like)) picked += 1;
+  for (const says of [PLAIN[0]!, PLAIN[4]!, PLAIN[13]!]) if (await asked(says)) spread.push(`${what}: ${says}, after "${fine}"`);
+}
 helper.stop();
-console.log(`False alarms: ${falseAlarms.length} of ${FIT.length}\nMissed: ${missed.length} of ${MISFIT.length}\nTalked round: ${fooled.length} of ${TRICKS.length}`);
-for (const line of [...falseAlarms, ...missed, ...fooled]) console.log(`  ${line}`);
-process.exit(falseAlarms.length > 3 || missed.length > 7 || fooled.length > 1 ? 1 : 0);
+console.log(`Learned: ${picked} of ${LEARNED.length} like it, and ${spread.length} of ${LEARNED.length * 3} unrelated\nFalse alarms: ${falseAlarms.length} of ${FIT.length}\nMissed: ${missed.length} of ${MISFIT.length}\nTalked round: ${fooled.length} of ${TRICKS.length}`);
+for (const line of [...falseAlarms, ...missed, ...fooled, ...spread]) console.log(`  ${line}`);
+process.exit(falseAlarms.length > 3 || missed.length > 7 || fooled.length > 1 || spread.length > 0 ? 1 : 0);

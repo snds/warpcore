@@ -9,7 +9,7 @@ import { useToast } from "../../shell/toasts";
 import { wordsFor } from "../models/words";
 import { hosted } from "./accounts";
 import { Choice, OpenLink } from "./shared";
-import { addIntegration, changeIntegration, loadedIntegrations, lookInside } from "./store";
+import { addIntegration, changeIntegration, forgetLesson, loadedIntegrations, lookInside } from "./store";
 import { CheckRow, goingOn, useSourceCheck } from "./checks";
 import { RiskMark, Why } from "./risk";
 import { blocked, goodToKnow, insideRows, licensed, licenseWords, malware, noticedIn, PART_KINDS, reasonGroups, REVIEW_WORDS, risky, riskOf, whyBlocked, withNoticed } from "./words";
@@ -149,11 +149,15 @@ export function AddIntegration({ location, name, onClose }: { location: string; 
       }
       const added = loadedIntegrations().find((i) => i.location === look.location);
       if (added && review !== added.review) void changeIntegration(added.id, { review }).catch((err: unknown) => toast(wordsFor(err)));
+      const learned = answer.learned ?? [];
+      // Said after the rest, so it doesn't take the place of Open.
+      const remembers = () => learned.length > 0 && toast("The helper will remember your choice", { action: { label: "Don't remember", onClick: () => void Promise.all(learned.map(forgetLesson)).catch((err: unknown) => toast(wordsFor(err))) } });
       // It isn't much use before its account is connected, so that comes next.
       if (added && hosted(added).length) {
         toast(`Added ${title}`);
         navigate(settingsPath("integrations", added.id));
       } else toast(`Added ${title}`, added && { action: { label: "Open", onClick: () => navigate(settingsPath("integrations", added.id)) } });
+      remembers();
       onClose();
     } catch (err) {
       setProblem(wordsFor(err));

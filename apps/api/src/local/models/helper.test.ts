@@ -89,6 +89,19 @@ describe.skipIf(process.platform === "win32")("the helper model", () => {
     expect(await say(helper, "hello")).toBe("Named: hello");
   });
 
+  it("stays off once turned off, also after a restart, and comes back", async () => {
+    const { helper, folder } = setUp();
+    helper.get();
+    await ready(helper);
+    await helper.turn(false);
+    expect([helper.ready(), helper.status().state]).toEqual([false, "off"]);
+    const again = createHelper({ folder });
+    await again.start();
+    expect(again.status().state).toBe("off");
+    await helper.turn(true);
+    expect(await say(helper, "back")).toBe("Named: back");
+  });
+
   it("clears out the model an older Warpcore brought", async () => {
     const { helper, folder } = setUp();
     mkdirSync(join(folder, "engine-old"), { recursive: true });

@@ -1,8 +1,9 @@
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
-import { access, mkdir, readdir, rename, rm, stat, statfs } from "node:fs/promises";
+import { access, mkdir, readdir, rename, rm, stat, statfs, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
+import { totalmem } from "node:os";
 import { basename, join } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -42,6 +43,8 @@ const FULL_RETRY_MS = 10 * 60_000;
 /** A download with no word for this long has lost its connection. */
 const QUIET_MS = 45_000;
 const START_MS = 60_000;
+/** What it was measured to hold while it works (2026-12-28), rounded up. */
+const MEMORY = 3e9;
 /** It holds about 3 GB of memory, so it goes once there's nothing more to do. */
 const IDLE_MS = 3 * 60_000;
 /** Long enough for any job it's given, and it stops a small model that repeats itself. */
@@ -173,6 +176,9 @@ export function createHelper({ folder, fetchFn = fetch, parts = usual(), waits =
   let got = 0;
   let short = 0;
   let stopped = false;
+  /** Turned off by the person. The mark sits beside its folder, which only holds what was downloaded. */
+  let off = false;
+  const offMark = `${folder}.off`;
   let getting: Promise<void> | null = null;
   let wake: (() => void) | null = null;
   const over = new AbortController();
@@ -295,13 +301,29 @@ export function createHelper({ folder, fetchFn = fetch, parts = usual(), waits =
   };
 
   return {
-    ready: () => state === "ready",
-    status: (): ThisComputer["helper"] => ({ state, got, size, short }),
+    ready: () => state === "ready" && !off,
+    status: (): ThisComputer["helper"] => ({ state: off && state !== "missing" ? "off" : state, got, size, short, memory: { takes: MEMORY, of: totalmem() } }),
     /** Gets it, now or after what's already under way. Asked again, it stops waiting for the next try. */
     get(): void {
-      if (!engine || stopped || state === "ready") return;
+      if (!engine || stopped || off || state === "ready") return;
       if (wake) wake();
       else getting ??= get().finally(() => (getting = null));
+    },
+    /** What the person chose the last time. Before the first `get`. */
+    async start(): Promise<void> {
+      off = await there(offMark);
+      this.get();
+    },
+    /** Off: what it's doing ends, and nothing more is asked of it. A download under way finishes. */
+    async turn(on: boolean): Promise<void> {
+      off = !on;
+      if (on) await rm(offMark, { force: true });
+      else {
+        await mkdir(folder, { recursive: true });
+        await writeFile(offMark, "");
+        end();
+      }
+      this.get();
     },
     stop(): void {
       stopped = true;
@@ -372,6 +394,8 @@ export const noHelper = (): Helper => ({
   ready: () => false,
   status: () => ({ state: "missing", got: 0, size: 0, short: 0 }),
   get: () => undefined,
+  start: async () => undefined,
+  turn: async () => undefined,
   stop: () => undefined,
   stream: () => Promise.reject(new GatewayError("unreachable")),
   yes: () => Promise.reject(new GatewayError("unreachable")),

@@ -4,7 +4,7 @@ import { ChatSection } from "../chat/chat-section";
 import { ConversationProvider, useAppStatus, useConversation } from "../chat/conversation-state";
 import { useChatTitleMenu } from "../chat/chat-title-menu";
 import { ChatPanelsProvider, useConversationPanel, useListPanel } from "../chat/panel-state";
-import { SEARCH_PATH, SETTINGS_PATH_ROOT, settingsPath } from "../chat/route";
+import { HELPER_PAGE, SEARCH_PATH, SETTINGS_PATH_ROOT, settingsPath } from "../chat/route";
 import { scopeFor } from "../search/hits";
 import { MonitorProvider } from "../monitor/monitor-state";
 import { Bell } from "../notifications/bell";
@@ -206,7 +206,7 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
             openSettings={openSettings}
           />
           <TitleRow
-            kind={(route.kind === "settings" && !((route.section === "integrations" || route.section === "connectors") && route.item)) || route.kind === "project-settings" ? "settings" : "breadcrumb"}
+            kind={(route.kind === "settings" && !((route.section === "integrations" || route.section === "connectors" || route.item === HELPER_PAGE) && route.item)) || route.kind === "project-settings" ? "settings" : "breadcrumb"}
             parent={parent}
             current={title.current}
             currentMenu={titleMenu?.items}

@@ -383,5 +383,20 @@
     "text": "Warpcore signs out and forgets all {…} accounts.",
     "job": "consequence",
     "without": "The row names one app, so signing out of several accounts at once would come as a surprise."
+  },
+  {
+    "text": "Rename a couple of chats, and new ones follow how you name them.",
+    "job": "next-step",
+    "without": "An empty list doesn't say what would ever fill it."
+  },
+  {
+    "text": "Your agents name chats instead, and new sources aren't compared.",
+    "job": "consequence",
+    "without": "Turning it off sends chat names to an agent and drops a safety check, and nothing shows either."
+  },
+  {
+    "text": "Up to {…} of {…} GB of memory while it works",
+    "job": "limit",
+    "without": "What it costs the computer is the reason to turn it off, and shows nowhere else."
   }
 ]
