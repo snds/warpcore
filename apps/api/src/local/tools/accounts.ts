@@ -161,7 +161,7 @@ export function createGitHubAccounts({ file, tools, now = Date.now }: { file: st
       const by = off ? null : (account ?? usual ?? (accounts.length === 1 ? accounts[0]! : null));
       const asked = all ? accounts : accounts.filter((it) => it === by);
       const can = Object.fromEntries(await Promise.all(asked.filter((it) => it.state === "connected").map(async (it) => [it.id, await mayChange(repo, it.account)] as const)));
-      return { account: by?.id ?? null, picked: chosen.some((it) => it.place.in === "chat" && it.place.id === where.id), off, can, owner: owner?.state === "connected" ? owner.id : null };
+      return { account: by?.id ?? null, picked: chosen.some((it) => it.place.in === "chat" && it.place.id === where.id), off, can, owner: owner?.state === "connected" ? owner.id : null, grant: null };
     },
     /** Lets an account change a repo that another account here owns. Null: no such account. */
     async share(id: string, repo: string): Promise<boolean | null> {

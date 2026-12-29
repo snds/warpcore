@@ -42,7 +42,7 @@ export function connectedAppRoutes(apps: ConnectedApps | null, isOwner: (identit
   const body = (c: C) => c.req.json().catch(() => null);
   const BAD_ADDRESS = "An https address outside this server, with no login or query in it.";
 
-  app.get("/", async (c) => c.json<ConnectedAppsResponse>(apps ? { available: apps.available, apps: await apps.list(c.get("identity").sub) } : { available: false, apps: [] }));
+  app.get("/", async (c) => c.json<ConnectedAppsResponse>(apps ? { available: apps.available, apps: await apps.list(c.get("identity").sub), gitHub: apps.signsInToGitHub } : { available: false, apps: [] }));
   // Before `/:id`. Where an app's sign-in sends the person's browser back to, on a server.
   app.get("/signed-in", async (c) => {
     c.header("Cache-Control", "no-store");
@@ -64,11 +64,11 @@ export function connectedAppRoutes(apps: ConnectedApps | null, isOwner: (identit
     await all.choose(sub, asked.data);
     return c.json<AccountChoicesResponse>({ choices: await all.choices(sub) });
   }));
-  app.get("/works-as", with_(async (c, all) => {
+  app.get("/works-as", with_(async (c, all, sub) => {
     const repo = ShareRepoRequest.shape.repo.safeParse(c.req.query("repo"));
     const [chat, project] = [c.req.query("chat") ?? "", c.req.query("project") ?? null];
     if (!repo.success) return says(c, 400, "invalid_request", "That isn't a GitHub repo.");
-    return c.json<WorksAsResponse>(await all.worksOn(repo.data, { id: chat, projectId: project }, c.req.query("all") === "1"));
+    return c.json<WorksAsResponse>(await all.worksOn(sub, repo.data, { id: chat, projectId: project }, c.req.query("all") === "1"));
   }));
   app.post("/look", with_(async (c, all) => {
     const asked = LookAtAppRequest.safeParse(await body(c));
@@ -81,7 +81,7 @@ export function connectedAppRoutes(apps: ConnectedApps | null, isOwner: (identit
     const back = chat ? `/c/${chat}` : project ? `/projects/${project}?view=context` : integration ? `/settings/integrations/${integration}` : another ? `/settings/connectors/${appKey(url)}` : undefined;
     return c.json<AddAppResponse>(await all.add(sub, url, rules, back, { another, project }));
   }));
-  app.get("/:id/repos", with_(async (c, all) => c.json<ReachResponse>(await all.reach(c.req.param("id")!))));
+  app.get("/:id/repos", with_(async (c, all, sub) => c.json<ReachResponse>(await all.reach(sub, c.req.param("id")!))));
   app.post("/:id/share", with_(async (c, all) => {
     const asked = ShareRepoRequest.safeParse(await body(c));
     if (!asked.success) return says(c, 400, "invalid_request", "That isn't a GitHub repo.");

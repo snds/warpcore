@@ -4,7 +4,8 @@ import { AccountUse, GITHUB_URL, nameOfAccount, type AccountChoice, type Connect
 import { settingsPath } from "../../chat/route";
 import { counted, meta } from "../../shell/format";
 import { navigate } from "../../shell/navigation";
-import { useProjectNames } from "../../shell/projects";
+import { onThisComputer, useProjectNames } from "../../shell/projects";
+import { useViewer } from "../../shell/status";
 import { RowChevron, RowGroup } from "../../shell/row-group";
 import { RemoveApp, Rules } from "../connected-apps";
 import { Choice, Page } from "../integrations/shared";
@@ -130,6 +131,8 @@ function AppPage({ app, choices }: { app: App; choices: readonly AccountChoice[]
 
 /** One account: what it's called, who uses it, and where. */
 function AccountPage({ app, account, choices }: { app: App; account: ConnectedAppView; choices: readonly AccountChoice[] }) {
+  // One GitHub account on this computer is git's own, so there's nothing to remove.
+  const here = onThisComputer(useViewer());
   const projects = useProjectNames();
   const several = app.accounts.length > 1;
   const hub = app.url === GITHUB_URL;
@@ -196,7 +199,7 @@ function AccountPage({ app, account, choices }: { app: App; account: ConnectedAp
           />
         </RowGroup>
       )}
-      {(!hub || several) && (
+      {(!hub || several || !here) && (
         <div className="flex">
           <Button variant="ghost-destructive" onClick={() => setOpen("remove")}>
             Remove account…

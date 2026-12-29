@@ -855,7 +855,6 @@ function WaitingLine({ id }: { id: string }) {
  */
 function MessageBox({ stopping, onStop, strip, facts, chips }: { stopping: boolean; onStop: () => void; strip: AccessoryProps | null; facts: boolean; chips?: ReactNode }) {
   const { alias, draft, setDraft, send, live, waitingToSend, cancelWaiting, putBack, modelCount, replyTo, setReplyTo, session, queue, queueDraft, checklist, answering, setAnswering, repo, partition } = useConversation();
-  const here = onThisComputer(useViewer()) && partition !== "work";
   const box = useRef<HTMLTextAreaElement>(null);
   const { short } = useViewport();
   // A message put back to edit: the box takes it, with the caret at the end, ready to change.
@@ -960,7 +959,7 @@ function MessageBox({ stopping, onStop, strip, facts, chips }: { stopping: boole
         </div>
       )}
       <div className="min-w-0 flex-1">
-        {here && !short && session && repo && (
+        {partition !== "work" && !short && session && repo && (
           <Suspense fallback={null}>
             <RepoAccountAsk key={session.id} repo={repo} />
           </Suspense>
