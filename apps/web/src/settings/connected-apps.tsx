@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { AdaptiveDialog, Banner, Button, ConfirmDialog, ConfirmDialogConsequence, ConfirmDialogConsequences, type IconName, Icon, ListRow, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, StatusLabel, TextField, ToggleRow, useAppFrame } from "@unicron/ui";
+import { AdaptiveDialog, Banner, Button, ConfirmDialog, ConfirmDialogConsequence, ConfirmDialogConsequences, type IconName, Icon, ListRow, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, StatusLabel, TextField } from "@unicron/ui";
 import { AbilityRule, AddAppResponse, AppAddress, ConnectedAppView, FoundApp, listedApp, startingRules, type AbilityKind, type AbilityRules, type AppAbility } from "@warpcore/contracts/connected-apps";
 import { z } from "zod";
 import { apiRequest } from "../chat/api";
@@ -29,7 +29,7 @@ export function abilityLine(abilities: readonly AppAbility[], kind: AbilityKind)
 }
 
 /** Each kind of thing it can do, with the person's rule. Before a sign-in nobody knows which it has, so all three show. */
-function Rules({ title, abilities, rules, onChange }: { title: string; abilities: readonly AppAbility[]; rules: AbilityRules; onChange: (rules: AbilityRules) => void }) {
+export function Rules({ title, abilities, rules, onChange }: { title: string; abilities: readonly AppAbility[]; rules: AbilityRules; onChange: (rules: AbilityRules) => void }) {
   const shown = abilities.length ? KINDS.filter((k) => abilities.some((a) => a.kind === k.kind)) : KINDS;
   return (
     <RowGroup label={title} title={title}>
@@ -222,71 +222,14 @@ export function WaitForSignIn({ name, done, onClose, onDone, onAgain }: { name: 
   );
 }
 
-/** An installed one: its sign-in, and what chats may do with it. A rule applies as it's picked. */
-export function ManageApp({ app, onClose, onChanged, onReconnect, onRemove }: { app: ConnectedAppView; onClose: () => void; onChanged: (app: ConnectedAppView) => void; onReconnect: () => void; onRemove: () => void }) {
-  const [error, setError] = useState<string | null>(null);
-  const { phone } = useAppFrame();
-  const change = async (next: { enabled?: boolean; rules?: AbilityRules }) => {
-    const before = app;
-    setError(null);
-    onChanged({ ...app, ...next });
-    try {
-      onChanged(await changeApp(app.id, next));
-    } catch (err) {
-      onChanged(before);
-      setError(wordsFor(err));
-    }
-  };
-  const out = app.state === "needs_signin";
-  return (
-    <AdaptiveDialog
-      open
-      size="form"
-      title={app.name}
-      description={listedApp(app.url)?.does ?? new URL(app.url).host}
-      onOpenChange={(open) => !open && onClose()}
-      footer={
-        <>
-          <div className="flex flex-1">
-            <Button variant="ghost-destructive" onClick={onRemove}>
-              Remove…
-            </Button>
-          </div>
-          <Button onClick={onClose}>Done</Button>
-        </>
-      }
-    >
-      <div className="flex flex-col gap-4">
-        {/* A phone's rows carry no controls, so its switch is here. */}
-        {phone && !out && <ToggleRow label="On" checked={app.enabled} onCheckedChange={(enabled) => void change({ enabled })} />}
-        <RowGroup label="Account" title="Account">
-          <ListRow
-            role="listitem"
-            metaStyle="plain"
-            leading={<Icon name="user" tone="muted" />}
-            title={out ? "Signed out" : "Connected"}
-            meta={out ? <StatusLabel state="needs-you">Chats can't use it</StatusLabel> : `Since ${new Date(app.addedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`}
-            action={
-              <Button size="sm" variant={out ? "default" : "secondary"} onClick={onReconnect}>
-                Reconnect
-              </Button>
-            }
-          />
-        </RowGroup>
-        <Rules title="Chats may" abilities={app.abilities} rules={app.rules} onChange={(rules) => void change({ rules })} />
-        {error && <Banner tone="critical" title="That didn't change" body={error} />}
-      </div>
-    </AdaptiveDialog>
-  );
-}
-
-export function RemoveApp({ app, onClose, onRemoved }: { app: ConnectedAppView; onClose: () => void; onRemoved: () => void }) {
+/** Signs out of each of its accounts. */
+export function RemoveApp({ name, accounts, onClose, onRemoved }: { name: string; accounts: readonly Pick<ConnectedAppView, "id">[]; onClose: () => void; onRemoved: () => void }) {
   const [error, setError] = useState<string | null>(null);
   return (
     <ConfirmDialog
       open
       onOpenChange={(open) => !open && onClose()}
-      title={`Remove ${app.name}?`}
+      title={`Remove ${name}?`}
       description="To pause it, turn it off instead."
       confirmLabel="Remove"
       tone="destructive"
@@ -294,7 +237,7 @@ export function RemoveApp({ app, onClose, onRemoved }: { app: ConnectedAppView; 
       onConfirm={async () => {
         setError(null);
         try {
-          await apiRequest(Ok, `/connectors/apps/${app.id}`, undefined, "DELETE");
+          for (const { id } of accounts) await apiRequest(Ok, `/connectors/apps/${id}`, undefined, "DELETE");
         } catch (err) {
           setError(wordsFor(err));
           throw err;
@@ -304,8 +247,8 @@ export function RemoveApp({ app, onClose, onRemoved }: { app: ConnectedAppView; 
     >
       <ConfirmDialogConsequences>
         <ConfirmDialogConsequence icon="chat">Chats stop using it.</ConfirmDialogConsequence>
-        <ConfirmDialogConsequence icon="logout">Warpcore signs out and forgets the account.</ConfirmDialogConsequence>
-        <ConfirmDialogConsequence icon="checkmark">{`What's in ${app.name} stays.`}</ConfirmDialogConsequence>
+        <ConfirmDialogConsequence icon="logout">{accounts.length > 1 ? `Warpcore signs out and forgets all ${accounts.length} accounts.` : "Warpcore signs out and forgets the account."}</ConfirmDialogConsequence>
+        <ConfirmDialogConsequence icon="checkmark">{`What's in ${name} stays.`}</ConfirmDialogConsequence>
       </ConfirmDialogConsequences>
     </ConfirmDialog>
   );

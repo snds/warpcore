@@ -363,5 +363,25 @@
     "text": "{…}, line {…}",
     "job": "state",
     "without": "There's no way to tell where to look, or which of two like issues this is."
+  },
+  {
+    "text": "For the work they do in chats, threads, and automations",
+    "job": "consequence",
+    "without": "An account given to agents is used without asking, and nothing else says where."
+  },
+  {
+    "text": "Only for what you need to approve yourself",
+    "job": "consequence",
+    "without": "People expect agents to use every account they add, and this one makes them ask."
+  },
+  {
+    "text": "On {…}'s page, pick or add the other account.",
+    "job": "next-step",
+    "without": "Try again opens the same page, which signs in the same account unless they change it there."
+  },
+  {
+    "text": "Warpcore signs out and forgets all {…} accounts.",
+    "job": "consequence",
+    "without": "The row names one app, so signing out of several accounts at once would come as a surprise."
   }
 ]

@@ -223,6 +223,7 @@ async function withApps(page: Page, apps: App[], more: Partial<World> = {}) {
     const body = r.request().postDataJSON() as Record<string, unknown> | null;
     if (method !== "GET") sent.push({ method, path, body });
     const one = kept.apps.find((it) => path.startsWith(`/${it.id}`));
+    if (path === "/choices") return r.fulfill({ json: { choices: [] } });
     if (method === "GET") return r.fulfill({ json: { available: kept.available, apps: kept.apps } });
     if (path === "/look") return String(body!.url).includes("nothing") ? r.fulfill({ status: 422, json: { error: { code: "conflict", message: "No app Warpcore can use answers there." } } }) : r.fulfill({ json: { name: "Example Tools", url: body!.url, listed: false, needsSignIn: false, abilities: [{ name: "find", title: "Find things", kind: "read" }] } });
     if (path === "" || path.endsWith("/sign-in")) {
@@ -273,7 +274,7 @@ test.describe("other apps, desktop", () => {
     await clean(page);
     kept.apps = [app()];
     await expect(waiting).toBeHidden();
-    await expect(group(page, "Installed").locator(`[data-connector="${app().id}"]`)).toContainText("Notion");
+    await expect(group(page, "Installed").locator('[data-connector="notion"]')).toContainText("Notion");
   });
 
   test("by address: a wrong one says so at the field, and one nobody checked says that", async ({ page }) => {
@@ -302,28 +303,29 @@ test.describe("other apps, desktop", () => {
   test("an installed one turns off, changes its rules, and is removed; one signed out asks for that alone", async ({ page }) => {
     const { sent, kept } = await withApps(page, [app()]);
     const path = `/${app().id}`;
-    await row(page, app().id).getByRole("switch", { name: "Notion" }).click();
-    await expect(row(page, app().id)).toContainText("off");
-    await row(page, app().id).getByRole("button", { name: /^Notion/ }).click();
-    const dialog = page.getByRole("dialog", { name: "Notion" });
-    await expect(dialog).toContainText("Search, Open a page");
+    await row(page, "notion").getByRole("switch", { name: "Notion" }).click();
+    await expect(row(page, "notion")).toContainText("off");
+    await row(page, "notion").getByRole("button", { name: /^Notion/ }).click();
+    await expect(page).toHaveURL(/\/settings\/connectors\/notion$/);
+    const its = page.getByRole("region", { name: "Chats may" });
+    await expect(its).toContainText("Search, Open a page");
     await clean(page);
-    await dialog.getByRole("combobox", { name: "Add and change" }).click();
+    await its.getByRole("combobox", { name: "Add and change" }).click();
     await page.getByRole("option", { name: "Never" }).click();
     await expect.poll(() => sent).toEqual([
       { method: "PATCH", path, body: { enabled: false } },
       { method: "PATCH", path, body: { rules: { read: "always", change: "never", delete: "never" } } },
     ]);
-    await dialog.getByRole("button", { name: "Remove…" }).click();
+    await page.getByRole("button", { name: "Remove Notion…" }).click();
     const sure = page.getByRole("alertdialog", { name: "Remove Notion?" }).or(page.getByRole("dialog", { name: "Remove Notion?" }));
     await expect(sure).toContainText("Chats stop using it.");
     await clean(page);
     await sure.getByRole("button", { name: "Remove", exact: true }).click();
     await expect(group(page, "Not installed").locator('[data-connector="notion"]')).toBeVisible();
     kept.apps = [app({ state: "needs_signin" })];
-    await page.reload();
-    await expect(row(page, app().id)).toContainText("Signed out");
-    await expect(row(page, app().id).getByRole("switch")).toHaveCount(0);
+    await page.goto("/settings/connectors");
+    await expect(row(page, "notion")).toContainText("Signed out");
+    await expect(row(page, "notion").getByRole("switch")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Reconnect Notion" })).toBeVisible();
   });
 
@@ -347,13 +349,12 @@ test.describe("other apps, desktop", () => {
 test.describe("other apps, phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-  test("a row opens its sheet, with everything it can do there", async ({ page }) => {
+  test("a row opens its page, with everything it can do there", async ({ page }) => {
     await withApps(page, [app()], { here: false });
     await clean(page);
-    await row(page, app().id).getByRole("button", { name: /^Notion/ }).tap();
-    const sheet = page.getByRole("dialog", { name: "Notion" });
-    await expect(sheet.getByRole("switch", { name: "On" })).toBeChecked();
-    await expect(sheet.getByRole("button", { name: "Remove…" })).toBeVisible();
+    await row(page, "notion").getByRole("button", { name: /^Notion/ }).tap();
+    await expect(page.getByRole("switch", { name: "On" })).toBeChecked();
+    await expect(page.getByRole("button", { name: "Remove Notion…" })).toBeVisible();
     await clean(page);
   });
 });

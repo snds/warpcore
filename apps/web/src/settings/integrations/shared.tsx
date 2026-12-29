@@ -36,12 +36,12 @@ export function Choice<T extends string>({ label, value, words, onChange, disabl
   );
 }
 
-/** A page of its own under Integrations: its name in the title row on a desktop, the top bar's Back on a phone. */
-export function Page({ title, actions, wide = false, children }: { title: string; actions?: ReactNode; wide?: boolean; children: ReactNode }) {
+/** A page of its own under a settings list, Integrations unless it says: its name in the title row on a desktop, the top bar's Back on a phone. */
+export function Page({ title, back = { href: INTEGRATIONS, label: "Integrations" }, actions, wide = false, children }: { title: string; back?: { href: string; label: string }; actions?: ReactNode; wide?: boolean; children: ReactNode }) {
   const { phone } = useAppFrame();
   return (
     <>
-      {phone && <DetailChrome title={title} back={{ onBack: () => goBack(INTEGRATIONS), label: "Back to Integrations" }} actions={actions} />}
+      {phone && <DetailChrome title={title} back={{ onBack: () => goBack(back.href), label: `Back to ${back.label}` }} actions={actions} />}
       <AppFrameColumn aria-label={title} list={!phone}>
         <AppFrameInset>
           <div className={`flex flex-col gap-6 pb-8 ${wide ? "" : "mx-auto w-full max-w-(--c-app-frame-reading)"}`}>{children}</div>
