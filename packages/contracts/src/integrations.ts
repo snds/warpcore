@@ -167,9 +167,11 @@ const Location = z
   .regex(/^https:\/\/[^\s/@?#]+\/[^\s?#]+$/, "must be an https link to a repository");
 const Commit = z.string().max(100);
 const Id = z.string().min(1).max(200);
+/** The most parts one repository can bring. The biggest seen has 566, and a phrase for nearly each. */
+const MOST = 2_000;
 
 export const LookRequest = z.object({ location: Location }).strict();
-export const AddIntegrationRequest = z.object({ location: Location, commit: Commit.optional(), parts: z.array(Id).max(500).optional(), consent: z.array(z.string().max(500)).max(200).optional(), phrases: z.array(z.object({ text: z.string().min(1).max(200), parts: z.array(Id).max(500) }).strict()).max(50).optional() }).strict();
+export const AddIntegrationRequest = z.object({ location: Location, commit: Commit.optional(), parts: z.array(Id).max(MOST).optional(), consent: z.array(z.string().max(500)).max(MOST).optional(), phrases: z.array(z.object({ text: z.string().min(1).max(200), parts: z.array(Id).max(MOST) }).strict()).max(MOST).optional() }).strict();
 export type AddIntegrationRequest = z.infer<typeof AddIntegrationRequest>;
 export const IntegrationSettings = z
   .object({
@@ -183,6 +185,6 @@ export const IntegrationSettings = z
   .partial()
   .strict();
 export type IntegrationSettings = z.infer<typeof IntegrationSettings>;
-export const UpdateIntegrationRequest = z.object({ commit: Commit.optional(), choices: z.record(Id, PartChoice).optional(), consent: z.array(z.string().max(500)).max(200).optional() }).strict();
+export const UpdateIntegrationRequest = z.object({ commit: Commit.optional(), choices: z.record(Id, PartChoice).optional(), consent: z.array(z.string().max(500)).max(MOST).optional() }).strict();
 /** Take parts out of use, or bring them back with null. */
 export const HoldPartsRequest = z.object({ parts: z.record(Id, z.enum(["quarantined", "removed"]).nullable()) }).strict();

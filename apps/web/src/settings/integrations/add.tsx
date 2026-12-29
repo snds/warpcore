@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AdaptiveDialog, Banner, Button, Checkbox, FilterChip, FilterChipGroup, Icon, ListRow, SectionHeader, StatusLabel } from "@unicron/ui";
+import { AdaptiveDialog, Banner, Button, buttonVariants, Checkbox, Collapsible, CollapsibleContent, CollapsibleTrigger, FilterChip, FilterChipGroup, Icon, ListRow, SectionHeader, StatusLabel } from "@unicron/ui";
 import type { Look, PartAsk, ReviewWhen } from "@warpcore/contracts/integrations";
 import { settingsPath } from "../../chat/route";
 import { meta } from "../../shell/format";
@@ -10,9 +10,29 @@ import { wordsFor } from "../models/words";
 import { hosted } from "./accounts";
 import { Choice, OpenLink } from "./shared";
 import { addIntegration, changeIntegration, loadedIntegrations, lookInside } from "./store";
-import { blocked, insideRows, licensed, licenseWords, problems, REVIEW_WORDS } from "./words";
+import { blocked, goodToKnow, insideRows, licensed, licenseWords, REVIEW_WORDS, whyBlocked } from "./words";
 
-const SEEN = 2;
+const PLACES = 20;
+/** A repository of hundreds of skills offers a phrase for each. */
+const PHRASES = 12;
+
+/** The files behind what was found, folded: for whoever wants to check it. */
+function Places({ label, places }: { label: string; places: string[] }) {
+  if (places.length === 0) return null;
+  return (
+    <Collapsible>
+      <CollapsibleTrigger render={<Button variant="ghost" size="sm" />}>{label}</CollapsibleTrigger>
+      <CollapsibleContent>
+        <ul role="list" aria-label={label} className="flex flex-col gap-1 px-3 pt-2 type-caption break-words text-text-secondary">
+          {places.slice(0, PLACES).map((p) => (
+            <li key={p}>{p}</li>
+          ))}
+          {places.length > PLACES && <li>{`and ${places.length - PLACES} more`}</li>}
+        </ul>
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
 
 /**
  * Looking inside a repository, then adding it: what's in it, what the checks found, and a yes for anything that would
@@ -28,6 +48,7 @@ export function AddIntegration({ location, name, onClose }: { location: string; 
   const [review, setReview] = useState<ReviewWhen>("once-per-project");
   const [asks, setAsks] = useState<PartAsk[]>([]);
   const [busy, setBusy] = useState(false);
+  const [allPhrases, setAllPhrases] = useState(false);
   useEffect(() => {
     let live = true;
     setProblem(null);
@@ -67,23 +88,29 @@ export function AddIntegration({ location, name, onClose }: { location: string; 
       </AdaptiveDialog>
     );
 
-  const found = problems(look);
-  if (blocked(look))
+  if (blocked(look)) {
+    const stops = whyBlocked(look);
     return (
       <AdaptiveDialog
         open
         size="form"
         title={`Can't add ${title}`}
+        description={stops.map((s) => s.why).join(" ")}
         onOpenChange={close}
-        footer={<Button onClick={onClose}>Close</Button>}
+        footer={
+          <>
+            <a className={buttonVariants({ variant: "secondary" })} href={look.location} target="_blank" rel="noreferrer noopener">
+              Open the repo
+            </a>
+            <Button onClick={onClose}>Close</Button>
+          </>
+        }
       >
-        <RowGroup label="What was found">
-          {found.map((c) => (
-            <ListRow key={c.id} role="listitem" size="compact" metaStyle="plain" leading={<Icon name={c.icon} tone="muted" />} title={c.bad} meta={c.seen.slice(0, SEEN).join(", ") || undefined} />
-          ))}
-        </RowGroup>
+        <Places label="See where" places={stops.flatMap((s) => s.places)} />
       </AdaptiveDialog>
     );
+  }
+  const found = goodToKnow(look);
 
   const picked = look.parts.filter((p) => !off.has(p.id)).map((p) => p.id);
   // A phrase stands for the parts it loads, so it goes when they all do.
@@ -188,20 +215,28 @@ export function AddIntegration({ location, name, onClose }: { location: string; 
           <div className="flex flex-col gap-2">
             <SectionHeader title="Use it when I mention" level={2} />
             <FilterChipGroup type="multiple" label="Use it when I mention" value={words} onValueChange={setWords}>
-              {offered.map((p) => (
+              {(allPhrases ? offered : offered.slice(0, PHRASES)).map((p) => (
                 <FilterChip key={p.text} value={p.text} keepCase disabled={busy}>
                   {p.text}
                 </FilterChip>
               ))}
             </FilterChipGroup>
+            {!allPhrases && offered.length > PHRASES && (
+              <Button variant="ghost" size="sm" className="self-start" onClick={() => setAllPhrases(true)}>
+                {`Show all ${offered.length}`}
+              </Button>
+            )}
           </div>
         )}
         {found.length > 0 && (
-          <RowGroup label="Good to know" title="Good to know">
-            {found.map((c) => (
-              <ListRow key={c.id} role="listitem" size="compact" metaStyle="plain" leading={<Icon name={c.icon} tone="muted" />} title={c.bad} meta={c.seen.slice(0, SEEN).join(", ") || undefined} />
-            ))}
-          </RowGroup>
+          <div className="flex flex-col gap-1">
+            <RowGroup label="Good to know" title="Good to know">
+              {found.map((c) => (
+                <ListRow key={c.id} role="listitem" size="compact" leading={<Icon name={c.icon} tone="muted" />} title={c.bad} />
+              ))}
+            </RowGroup>
+            <Places label="See where" places={found.flatMap((c) => c.places)} />
+          </div>
         )}
         <RowGroup label="Background review" title="Background review">
           <ListRow role="listitem" size="compact" metaStyle="plain" leading={<Icon name="review" tone="muted" />} title="Review my work" action={<Choice label="Background review" value={review} words={REVIEW_WORDS} onChange={setReview} />} />
