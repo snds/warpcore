@@ -81,7 +81,7 @@ const WITH_ISSUES = integration("openui", "OpenUI", {
   ],
 });
 
-type World = { integrations: object[]; gallery: object; look: object; asks: object[]; apps: object[]; found?: object[]; check: object; asked: { call: string; body: unknown }[] };
+type World = { integrations: object[]; gallery: object; look: object; asks: object[]; apps: object[]; found?: object[]; learned: string[]; check: object; asked: { call: string; body: unknown }[]; forgot: string[] };
 async function open(page: Page, at = "/settings/integrations", more: Partial<World> = {}) {
   const world: World = {
     integrations: [integration("openui", "OpenUI", { description: "Builds apps, chats, and dashboards" }), FORMS, MOTION, integration("page-kit", "Page Kit", { on: false })],
@@ -89,8 +89,10 @@ async function open(page: Page, at = "/settings/integrations", more: Partial<Wor
     look: LOOK,
     asks: [],
     apps: [],
+    learned: [],
     check: { state: "none", ahead: 0, got: null, noticed: [] },
     asked: [],
+    forgot: [],
     ...more,
   };
   await page.route("**/api/**", (r) => {
@@ -99,6 +101,10 @@ async function open(page: Page, at = "/settings/integrations", more: Partial<Wor
     const method = r.request().method();
     const json = (body: unknown, status = 200) => r.fulfill({ status, json: body });
     if (path.startsWith("/integrations") && method !== "GET") world.asked.push({ call: `${method} ${path}`, body: r.request().postDataJSON() });
+    if (path.startsWith("/lessons/")) {
+      world.forgot.push(path);
+      return json({ lessons: [] });
+    }
     if (path === "/health") return json({ ok: true });
     if (path === "/me") return json({ identity: { email: "owner@example.com", sub: "owner" } });
     if (path === "/aliases") return json({ aliases: [] });
@@ -123,7 +129,7 @@ async function open(page: Page, at = "/settings/integrations", more: Partial<Wor
     if (path === "/integrations" && method === "POST") {
       const asks = (r.request().postDataJSON() as { consent: string[] }).consent.length ? [] : world.asks;
       if (!asks.length) world.integrations = [...world.integrations, integration("polish", "Polish")];
-      return json({ undo: "p1", asks, kept: [] });
+      return json({ undo: "p1", asks, kept: [], learned: asks.length ? [] : world.learned });
     }
     if (path === "/integrations" || path === "/integrations/check") return json({ available: true, integrations: world.integrations });
     if (path.startsWith("/integrations/")) {
@@ -308,7 +314,7 @@ test.describe("desktop", () => {
   });
 
   test("the helper's check says where it is, goes first when asked, and leaves out what it noticed", async ({ page }) => {
-    const world = await open(page, "/settings/integrations/~find", { check: { state: "waiting", ahead: 3, got: null, noticed: [] } });
+    const world = await open(page, "/settings/integrations/~find", { learned: ["s1"], check: { state: "waiting", ahead: 3, got: null, noticed: [] } });
     await page.getByRole("searchbox", { name: "Find integrations" }).fill("github.com/example/polish");
     await page.keyboard.press("Enter");
     const dialog = page.getByRole("dialog", { name: "Add Polish?" });
@@ -338,6 +344,8 @@ test.describe("desktop", () => {
     // Later answers don't take it out again.
     await dialog.getByRole("button", { name: /^Add/ }).last().click();
     await expect.poll(() => world.asked.find((a) => a.call === "POST /integrations")?.body).toMatchObject({ parts: expect.arrayContaining(["cli"]), consent: [] });
+    await page.getByRole("button", { name: "Don't remember" }).click();
+    await expect.poll(() => world.forgot).toEqual(["/lessons/s1"]);
   });
 
   test("a check that found nothing says so to whoever saw it wait", async ({ page }) => {

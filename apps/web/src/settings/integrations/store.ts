@@ -10,6 +10,7 @@ import {
   type PartChoice,
   SourceCheck,
 } from "@warpcore/contracts/integrations";
+import { LessonsResponse } from "@warpcore/contracts/this-computer";
 import { ApiFailure, apiRequest } from "../../chat/api";
 import { wordsFor } from "../models/words";
 import { nameIntegrations } from "./names";
@@ -99,6 +100,7 @@ export const addIntegration = (ask: AddIntegrationRequest) => save(() => apiRequ
 
 /** How the helper's check of a source is going. `first` moves it to the front. */
 export const readCheck = (ask: { location: string; commit?: string; first: boolean }) => apiRequest(SourceCheck, "/integrations/source-check", ask);
+export const forgetLesson = (id: string) => apiRequest(LessonsResponse, `/lessons/${id}`, undefined, "DELETE");
 export const checkNow = (id: string) => read(() => apiRequest(IntegrationsResponse, `${at(id)}/check-now`, {}));
 /** "Don't show again", and bringing them back. Shown at once, like a setting. */
 export function hideIssues(id: string, ids: string[], hidden: boolean): Promise<unknown> {

@@ -10,6 +10,7 @@ import { createDocStore } from "../docs/store";
 import type { Gateway, GatewayStream } from "../gateway";
 import { cleanModelTitle, nameFor, titleFromText } from "../sessions/naming";
 import { createSessionStore } from "../sessions/store";
+import { createLessons } from "../learning/lessons";
 import { createTaskStore } from "../tasks/store";
 import { createProjectStore } from "./store";
 
@@ -83,6 +84,19 @@ describe("naming a conversation (T1.3, E.1)", { timeout: 30_000 }, () => {
     expect(await chats.get("sean", loose.id)).toMatchObject({ title: "Home network", namedBy: "person" });
     // Someone else can't name it.
     expect(await chats.autoName("ana", loose.id, "Mine now")).toBe(false);
+  });
+});
+
+describe("names that follow what the person corrects", { timeout: 30_000 }, () => {
+  it("leaves the project's name out once two were renamed that way", async () => {
+    const chats = createSessionStore(await freshDb(), createLessons({ file: null }));
+    const made = async (title: string) => {
+      const chat = await chats.create("sean", { partition: "personal", projectTag: "Warpcore" });
+      await chats.autoName("sean", chat.id, title);
+      return chat.id;
+    };
+    for (const subject of ["icons", "menus"]) await chats.update("sean", await made(`Warpcore ${subject}`), { title: subject });
+    expect(await chats.get("sean", await made("Settings for Warpcore"))).toMatchObject({ title: "Settings", namedBy: "auto" });
   });
 });
 

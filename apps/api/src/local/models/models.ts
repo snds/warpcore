@@ -562,15 +562,16 @@ export function createLocalModels({
         return status();
       },
       /** Tries the helper's download again now, instead of at its next turn. */
-      helper: () => {
-        helper.get();
+      helper: async (on?: boolean) => {
+        if (on === undefined) helper.get();
+        else await helper.turn(on);
         return status();
       },
       /** OpenRouter's sign-in page, for the person's own browser. */
       openRouter: () => providers.startSignIn(signedInUrl),
     },
     start: () => {
-      helper.get();
+      void helper.start();
       return refresh(true);
     },
     stop: () => {

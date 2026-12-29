@@ -51,7 +51,13 @@ export function integrationRoutes(port: IntegrationsPort | null, isOwner: (ident
   });
   app.post("/", async (c) => {
     const body = AddIntegrationRequest.safeParse(await readBody(c));
-    return body.success ? answer(c, (p) => p.add(body.data)) : invalid(c, "Paste a link to a repository, starting with https.");
+    if (!body.success) return invalid(c, "Paste a link to a repository, starting with https.");
+    return answer(c, async (p) => {
+      const change = await p.add(body.data);
+      if (!checks || change.asks.length) return change;
+      const added = (await p.list()).integrations.find((it) => it.location === body.data.location);
+      return { ...change, learned: added ? await checks.added(added, body.data.parts ?? []) : [] };
+    });
   });
   /** How the helper's check of a source is going, for one that isn't added yet. */
   app.post("/source-check", async (c) => {

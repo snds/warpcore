@@ -8,7 +8,7 @@ const size = (bytes: number) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB`
 export const HELPER_POLL_MS = 1_500;
 
 /** Still on its way: worth looking again. */
-export const helperComing = ({ state }: Helper) => state !== "ready" && state !== "missing";
+export const helperComing = ({ state }: Helper) => !["ready", "missing", "off"].includes(state);
 
 export const helperShare = ({ got, size: all }: Helper) => (all > 0 ? Math.min(100, Math.floor((got / all) * 100)) : 0);
 

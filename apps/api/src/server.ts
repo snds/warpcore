@@ -21,6 +21,7 @@ import { COPILOT, createCopilot } from "./local/models/copilot";
 import { createGrok, GROK } from "./local/models/grok";
 import { createClaudeCode } from "./local/models/claude-code";
 import { createChecks } from "./integrations/checks";
+import { createLessons } from "./learning/lessons";
 import { createHelper, noHelper } from "./local/models/helper";
 import { createLocalModels, OPENROUTER } from "./local/models/models";
 import { createTools } from "./local/tools/tools";
@@ -106,7 +107,9 @@ const sync = createSync(docs, auth);
 await docs.backfillText();
 const sources = createSourceStore(db, config.sourcesKey ? createSealer(config.sourcesKey) : null);
 const taskStore = createTaskStore(db);
-const sessionStore = createSessionStore(db);
+const kept = local?.folder ?? config.brainDir;
+const lessons = createLessons({ file: kept ? join(kept, "lessons.json") : null });
+const sessionStore = createSessionStore(db, lessons);
 // Tasks need both a sandbox manager and the key service. Without them they can be planned, not run.
 const serverTasks =
   config.sandbox && config.providerAdmin
@@ -323,7 +326,6 @@ const sourcesEngine = findEngine({ syServiceSocket: config.syServiceSocket, sySo
 const workspaceRepo = !local && ownWorkspace && config.sourcesKey && sourcesEngine?.kind === "standalone" ? createWorkspaceRepo({ dir: ownWorkspace, memory: dbRepoMemory(db), sealer: createSealer(config.sourcesKey) }) : null;
 await workspaceRepo?.start().catch((error: unknown) => console.error(`workspace repo: ${error instanceof Error ? error.message : "unknown"}`));
 const engineForChanges = sourcesEngine && (workspaceRepo?.around(sourcesEngine) ?? sourcesEngine);
-const checksIn = local?.folder ?? config.brainDir;
 const app = createApp(
   auth,
   sessionStore,
@@ -362,7 +364,8 @@ const app = createApp(
     return project && createContinue(db).projectChat(ownerSub, project);
   }),
   workspaceRepo,
-  engineForChanges && createChecks({ engine: engineForChanges, helper, file: checksIn ? join(checksIn, "integration-checks.json") : null }),
+  engineForChanges && createChecks({ engine: engineForChanges, helper, lessons, file: kept ? join(kept, "integration-checks.json") : null }),
+  lessons,
 );
 // After createApp, which fills in what runs check-ins.
 const stopAutomations = createScheduler({ store: automationStore, runtime: automationRuntime }).start();
