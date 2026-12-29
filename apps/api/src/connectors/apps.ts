@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { and, asc, eq, like } from "drizzle-orm";
-import { GITHUB_URL, listedApp, startingRules, type AbilityRules, type AccountChoice, type ChangeAppRequest, type ConnectedAppView, type FoundApp, type ReachResponse } from "@warpcore/contracts/connected-apps";
+import { GITHUB_URL, listedApp, startingRules, type AbilityRules, type AccountChoice, type ChangeAppRequest, type ConnectedAppView, type FoundApp, type ReachResponse, type WorksAsResponse } from "@warpcore/contracts/connected-apps";
 import type { z } from "zod";
 import type { Db } from "../db/client";
 import { accountChoices, connectedApps, type StoredTool } from "../db/schema";
@@ -17,7 +17,7 @@ const SIGN_IN_MS = 15 * 60_000;
 const MAX_WAITING = 50;
 const MAX_APPS = 30;
 
-export type AppRefusal = "not_found" | "no_answer" | "too_many" | "unavailable" | "no_browser";
+export type AppRefusal = "not_found" | "no_answer" | "too_many" | "unavailable" | "no_browser" | "not_shared";
 export class AppError extends Error {
   constructor(readonly code: AppRefusal) {
     super(code);
@@ -213,6 +213,17 @@ export function createConnectedApps(options: { db: Db; sealer: Sealer | null; re
         .returning();
       if (!row) throw new AppError("not_found");
       return view(row);
+    },
+
+    /** Whose GitHub account a chat's changes to a repo go in as. */
+    async worksOn(repo: string, where: Where, all: boolean): Promise<WorksAsResponse> {
+      if (!gitHub) throw new AppError("not_found");
+      return gitHub.worksOn(repo, where, all);
+    },
+    async share(id: string, repo: string): Promise<void> {
+      const done = (await gitHub?.share(id, repo)) ?? null;
+      if (done === null) throw new AppError("not_found");
+      if (!done) throw new AppError("not_shared");
     },
 
     /** What a GitHub account can open. */

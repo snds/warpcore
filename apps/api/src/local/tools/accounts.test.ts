@@ -26,6 +26,7 @@ const hosts = (logins: string[], active = logins[0]) => writeFile(join(home, "gh
 async function computer(logins: string[], may: Record<string, string[]> = {}) {
   await hosts(logins);
   const calls: string[] = [];
+  let invited: string | null = null;
   const parts: Partial<ToolParts> = {
     home,
     platform: "linux",
@@ -42,6 +43,15 @@ async function computer(logins: string[], may: Record<string, string[]> = {}) {
     const path = new URL(String(url)).pathname;
     if (path === "/user") return Response.json({ login: who });
     if (path === "/user/repos") return Response.json(Object.entries(may).filter(([, all]) => all.includes(who)).map(([full_name]) => ({ full_name, permissions: { push: true } })));
+    if (init?.method === "PATCH" && path === "/user/repository_invitations/7") {
+      may[invited!]!.push(who);
+      return new Response(null, { status: 204 });
+    }
+    const [, shared] = /^\/repos\/(.+)\/collaborators\/ann-bots$/.exec(path) ?? [];
+    if (shared) {
+      invited = shared;
+      return may[shared]?.includes(who) ? Response.json({ id: 7 }, { status: 201 }) : Response.json({}, { status: 404 });
+    }
     const repo = path.replace("/repos/", "");
     return may[repo]?.includes(who) ? Response.json({ permissions: { push: true } }) : Response.json({}, { status: 404 });
   };
@@ -113,6 +123,23 @@ describe("this computer's GitHub accounts", () => {
     expect(added).toMatchObject({ usedBy: "you", addedAt: added.changedAt });
     await vi.waitFor(() => expect(calls).toContain("gh auth switch --hostname github.com --user ann"));
     expect(await readFile(join(home, "github-accounts.json"), "utf8")).not.toContain("t-ann");
+  });
+
+  it("says whose account a chat works as and what it may do, and shares a repo when the person asks", async () => {
+    const { accounts, tools } = await computer(["ann", "ann-bots"], { "ann/site": ["ann"] });
+    const [ann, bots] = [idOf("ann"), idOf("ann-bots")];
+    // Nothing here says whose it is, so gh's own sign-in would be used and nobody is named.
+    expect(await accounts.worksOn("ann/site", inChat, false)).toMatchObject({ account: null, owner: ann });
+    await tools.link({ repo: "ann/site", login: "ann" });
+    expect(await accounts.worksOn("ann/site", inChat, false)).toEqual({ account: ann, picked: false, off: false, can: { [ann]: true }, owner: ann });
+    await accounts.choose({ in: "chat", id: CHAT }, bots);
+    expect(await accounts.worksOn("ann/site", inChat, true)).toEqual({ account: bots, picked: true, off: false, can: { [ann]: true, [bots]: false }, owner: ann });
+    expect(await accounts.share(bots, "ann/other")).toBe(false);
+    expect(await accounts.share(idOf("nobody"), "ann/site")).toBeNull();
+    expect(await accounts.share(bots, "ann/site")).toBe(true);
+    expect((await accounts.worksOn("ann/site", inChat, false)).can).toEqual({ [bots]: true });
+    await accounts.choose({ in: "project", id: P1 }, null);
+    expect(await accounts.worksOn("ann/site", { id: "another", projectId: P1 }, false)).toMatchObject({ account: null, off: true, can: {} });
   });
 
   it("says which repos one can open", async () => {

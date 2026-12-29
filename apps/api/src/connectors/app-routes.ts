@@ -1,6 +1,6 @@
 import { Hono, type Context } from "hono";
 import type { ApiError, Identity } from "@warpcore/contracts";
-import { AddAppRequest, appKey, ChooseAccountRequest, type AccountChoicesResponse, ChangeAppRequest, LookAtAppRequest, SignInAgainRequest, type AddAppResponse, type ConnectedAppsResponse, type ReachResponse } from "@warpcore/contracts/connected-apps";
+import { AddAppRequest, appKey, ChooseAccountRequest, type AccountChoicesResponse, ChangeAppRequest, LookAtAppRequest, SignInAgainRequest, type AddAppResponse, type ConnectedAppsResponse, type ReachResponse, ShareRepoRequest, type WorksAsResponse } from "@warpcore/contracts/connected-apps";
 import type { AccessVariables } from "../access";
 import type { LinearHub } from "../linear/connection";
 import { AppError, type AppRefusal, type ConnectedApps } from "./apps";
@@ -11,6 +11,7 @@ const SAID: Record<AppRefusal, { status: 404 | 409 | 422; message: string }> = {
   no_answer: { status: 422, message: "No app Warpcore can use answers there." },
   too_many: { status: 409, message: "That's as many as fit. Remove one first." },
   no_browser: { status: 409, message: "Nothing here can sign in to GitHub. Install GitHub's gh program first." },
+  not_shared: { status: 409, message: "GitHub didn't share it. Share it on GitHub instead." },
   unavailable: { status: 409, message: "This server can't keep a sign-in. Set SOURCES_KEY first." },
 };
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -63,6 +64,12 @@ export function connectedAppRoutes(apps: ConnectedApps | null, isOwner: (identit
     await all.choose(sub, asked.data);
     return c.json<AccountChoicesResponse>({ choices: await all.choices(sub) });
   }));
+  app.get("/works-as", with_(async (c, all) => {
+    const repo = ShareRepoRequest.shape.repo.safeParse(c.req.query("repo"));
+    const [chat, project] = [c.req.query("chat") ?? "", c.req.query("project") ?? null];
+    if (!repo.success) return says(c, 400, "invalid_request", "That isn't a GitHub repo.");
+    return c.json<WorksAsResponse>(await all.worksOn(repo.data, { id: chat, projectId: project }, c.req.query("all") === "1"));
+  }));
   app.post("/look", with_(async (c, all) => {
     const asked = LookAtAppRequest.safeParse(await body(c));
     return asked.success ? c.json(await all.look(asked.data.url)) : says(c, 400, "invalid_request", BAD_ADDRESS);
@@ -75,6 +82,12 @@ export function connectedAppRoutes(apps: ConnectedApps | null, isOwner: (identit
     return c.json<AddAppResponse>(await all.add(sub, url, rules, back, { another, project }));
   }));
   app.get("/:id/repos", with_(async (c, all) => c.json<ReachResponse>(await all.reach(c.req.param("id")!))));
+  app.post("/:id/share", with_(async (c, all) => {
+    const asked = ShareRepoRequest.safeParse(await body(c));
+    if (!asked.success) return says(c, 400, "invalid_request", "That isn't a GitHub repo.");
+    await all.share(c.req.param("id")!, asked.data.repo);
+    return c.json({ ok: true });
+  }));
   app.post("/:id/sign-in", with_(async (c, all, sub) => {
     const { chat, project } = SignInAgainRequest.safeParse(await body(c)).data ?? {};
     return c.json<AddAppResponse>(await all.signInAgain(sub, c.req.param("id")!, chat ? `/c/${chat}` : project ? `/projects/${project}?view=context` : undefined));

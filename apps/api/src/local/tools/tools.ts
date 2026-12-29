@@ -290,8 +290,7 @@ export function createTools({ file, synapseOff, fetchFn = fetch, parts }: { file
      */
     signInFor: async (repo: string, as?: string): Promise<string | null> => {
       if (as) return tokenOf(as);
-      const kept = await read();
-      const login = kept.seen.find((it) => same(it.repo, repo))?.login ?? Object.entries(kept.repos).find(([name]) => same(name, repo))?.[1];
+      const login = await tools.ownerOf(repo);
       const [gh, git] = [await find("gh"), await findGit()];
       const said = gh ? await ask(gh, ["auth", "token", "--hostname", "github.com", ...(login ? ["--user", login] : [])], { env: QUIET }) : null;
       return (said?.ok && said.out.trim()) || (git ? ((login && (await fromGit(git, login))) || (login ? null : await fromGit(git))) : null);
@@ -301,6 +300,29 @@ export function createTools({ file, synapseOff, fetchFn = fetch, parts }: { file
     known: async (): Promise<{ logins: string[]; kinds: Record<string, AccountKind>; guessed: Record<string, AccountKind | null> }> => {
       const { logins, kinds, guessed } = await read();
       return { logins, kinds, guessed };
+    },
+
+    /** The account a repo belongs to here, when something says. */
+    ownerOf: async (repo: string): Promise<string | null> => {
+      const kept = await read();
+      return kept.seen.find((it) => same(it.repo, repo))?.login ?? Object.entries(kept.repos).find(([name]) => same(name, repo))?.[1] ?? null;
+    },
+
+    /** Gives an account a say in a repo, from one that owns it, and takes the invitation. Only on the person's own press. */
+    share: async (repo: string, from: string, to: string): Promise<boolean> => {
+      const [owner, guest] = [await tokenOf(from), await tokenOf(to)];
+      if (!owner || !guest) return false;
+      const send = async (method: string, path: string, token: string, body?: unknown) =>
+        fetchFn(`https://api.github.com${path}`, { method, redirect: "error", headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "user-agent": "warpcore", "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(CREATE_MS) });
+      try {
+        const asked = await send("PUT", `/repos/${repo}/collaborators/${to}`, owner, { permission: "push" });
+        // 204: it had a say already.
+        if (asked.status === 204) return true;
+        const id = asked.ok ? ((await asked.json()) as { id?: unknown }).id : null;
+        return typeof id === "number" && (await send("PATCH", `/user/repository_invitations/${id}`, guest)).ok;
+      } catch {
+        return false;
+      }
     },
 
     /** Whether an account may change a repo. Null: GitHub didn't say. */

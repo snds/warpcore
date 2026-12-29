@@ -36,6 +36,10 @@ account** gives you a code to type on GitHub's page. Until you pick one, each re
 accept are opened as the account the chat or project uses. If that account can't change the repo, Warpcore says so and
 waits. Removing a GitHub account here leaves git signed in.
 
+With several GitHub accounts, a chat's repo button shows whose account it works as. Open it and press **Works as** to
+pick another for that chat, or leave it to the agent. If the account can't change the repo, **Share it with** invites
+that account to the repo and accepts for it. Nothing is shared until you press it.
+
 Removing an account shows what uses it, so you can pick another first.
 
 ## Connect Linear

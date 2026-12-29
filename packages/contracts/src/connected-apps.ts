@@ -144,5 +144,14 @@ export type AddAppResponse = z.infer<typeof AddAppResponse>;
 export const ReachResponse = z.object({ repos: z.array(z.object({ repo: z.string(), change: z.boolean() })), more: z.boolean() });
 export type ReachResponse = z.infer<typeof ReachResponse>;
 
+/**
+ * GET /api/connectors/apps/works-as: whose GitHub account changes to a repo go in as, from this chat. `picked`: the
+ * chat has its own pick. `can`: whether each account may change the repo; one that's missing wasn't asked about, and null means GitHub didn't say.
+ */
+export const WorksAsResponse = z.object({ account: z.string().nullable(), picked: z.boolean(), off: z.boolean(), can: z.record(z.string(), z.boolean().nullable()), /** The account that can share the repo with another. */ owner: z.string().nullable() });
+export type WorksAsResponse = z.infer<typeof WorksAsResponse>;
+/** POST /api/connectors/apps/:id/share: lets this account change a repo another of the person's accounts has. */
+export const ShareRepoRequest = z.object({ repo: z.string().regex(/^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/) }).strict();
+
 /** A chat asks before it uses an app. */
 export const AnswerAskRequest = z.object({ allow: z.boolean() }).strict();

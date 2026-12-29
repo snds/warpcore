@@ -12,9 +12,9 @@ import { wordsFor } from "../models/words";
 import { changeAccount, choose, pickedIn, readApps, removeAccounts, usedIn, type App } from "./store";
 
 /** Whose account it is, as a picture: a person's initials, or an agent. */
-export const Face = ({ account, name, size }: { account: Pick<ConnectedAppView, "usedBy">; name: string; size?: "default" | "lg" }) => (
+export const Face = ({ account, name, size }: { account: Pick<ConnectedAppView, "usedBy">; name: string; size?: "default" | "sm" | "lg" }) => (
   <Avatar size={size}>
-    <AvatarFallback>{account.usedBy === "agents" ? <Icon name="bot" /> : initialsOf(name)}</AvatarFallback>
+    <AvatarFallback>{account.usedBy === "agents" ? <Icon name="bot" size={size === "sm" ? "sm" : undefined} /> : initialsOf(name)}</AvatarFallback>
   </Avatar>
 );
 export const WhoUses = ({ usedBy }: { usedBy: AccountUse }) => <Badge tone={usedBy === "agents" ? "live" : "neutral"}>{usedBy === "agents" ? "Agents" : "You"}</Badge>;

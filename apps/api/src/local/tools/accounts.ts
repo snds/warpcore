@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import { AccountChoice, AccountKind, AccountUse, GITHUB_URL, pickAccount, type AccountPlace, type AccountWhere, type ChangeAppRequest, type ConnectedAppView, type ReachResponse } from "@warpcore/contracts/connected-apps";
+import { AccountChoice, AccountKind, AccountUse, GITHUB_URL, pickAccount, type AccountPlace, type AccountWhere, type ChangeAppRequest, type ConnectedAppView, type ReachResponse, type WorksAsResponse } from "@warpcore/contracts/connected-apps";
 import { z } from "zod";
 import type { Tools } from "./tools";
 
@@ -16,6 +16,7 @@ export function idOf(login: string): string {
   const it = createHash("sha256").update(`github.com/${login.toLowerCase()}`).digest("hex");
   return `${it.slice(0, 8)}-${it.slice(8, 12)}-4${it.slice(13, 16)}-8${it.slice(17, 20)}-${it.slice(20, 32)}`;
 }
+const MAY_MS = 2 * 60_000;
 const CODE_MS = 8_000;
 const RULES = { read: "ask", change: "ask", delete: "never" } as const;
 
@@ -27,7 +28,7 @@ export type WorksAs = { login: string } | { login: null } | { wait: string };
  * keep the sign-ins; here is only who uses each, and where. Until the person says, each repo has its own account's,
  * as before.
  */
-export function createGitHubAccounts({ file, tools, now = Date.now }: { file: string; tools: Pick<Tools, "known" | "status" | "signIn" | "signInFor" | "link" | "may" | "reach" | "onSignIn">; now?: () => number }) {
+export function createGitHubAccounts({ file, tools, now = Date.now }: { file: string; tools: Pick<Tools, "known" | "status" | "signIn" | "signInFor" | "link" | "may" | "reach" | "ownerOf" | "share" | "onSignIn">; now?: () => number }) {
   const read = async (): Promise<Kept> => {
     const text = await readFile(file, "utf8").catch(() => "{}");
     try {
@@ -81,6 +82,19 @@ export function createGitHubAccounts({ file, tools, now = Date.now }: { file: st
         rules: RULES, abilities: [], addedAt: it?.added ?? start, changedAt: it?.changed ?? it?.added ?? start,
       };
     });
+  };
+  /** What GitHub said lately, so a chat that's opened again doesn't ask again. */
+  const said = new Map<string, { at: number; may: Promise<boolean | null> }>();
+  const mayChange = (repo: string, login: string) => {
+    const key = `${login} ${repo}`.toLowerCase();
+    const had = said.get(key);
+    if (had && now() - had.at < MAY_MS) return had.may;
+    const may = tools.may(repo, login).then((it) => {
+      if (it === null) said.delete(key);
+      return it;
+    });
+    said.set(key, { at: now(), may });
+    return may;
   };
   const loginOf = async (id: string) => (await list()).find((it) => it.id === id)?.account ?? null;
   const choices = async () => (await read()).choices;
@@ -137,6 +151,26 @@ export function createGitHubAccounts({ file, tools, now = Date.now }: { file: st
       return login ? tools.reach(login) : null;
     },
     worksAs,
+    /** The same for the chat to show, with what each account may do there. `all`: of every one, for a list to pick from. */
+    async worksOn(repo: string, where: AccountWhere, all: boolean): Promise<WorksAsResponse> {
+      const [accounts, chosen, own] = await Promise.all([list(), choices(), tools.ownerOf(repo)]);
+      const { off, account } = pickAccount(accounts, chosen, GITHUB_URL, where);
+      const usual = own === null ? null : (accounts.find((it) => same(it.account, own)) ?? null);
+      // Nothing says whose it is here: its address on GitHub may.
+      const owner = usual ?? accounts.find((it) => same(it.account, repo.split("/")[0]!)) ?? null;
+      const by = off ? null : (account ?? usual ?? (accounts.length === 1 ? accounts[0]! : null));
+      const asked = all ? accounts : accounts.filter((it) => it === by);
+      const can = Object.fromEntries(await Promise.all(asked.filter((it) => it.state === "connected").map(async (it) => [it.id, await mayChange(repo, it.account)] as const)));
+      return { account: by?.id ?? null, picked: chosen.some((it) => it.place.in === "chat" && it.place.id === where.id), off, can, owner: owner?.state === "connected" ? owner.id : null };
+    },
+    /** Lets an account change a repo that another account here owns. Null: no such account. */
+    async share(id: string, repo: string): Promise<boolean | null> {
+      const [to, from] = [await loginOf(id), (await tools.ownerOf(repo)) ?? repo.split("/")[0]!];
+      if (!to) return null;
+      if (same(from, to) || !(await loginOf(idOf(from)))) return false;
+      said.clear();
+      return tools.share(repo, from, to);
+    },
     /** The sign-in for work on a repo, done in a chat or a project. Throws why it has to wait, in words for the person. */
     async signInFor(repo: string, where: AccountWhere): Promise<string | null> {
       const as = await worksAs(where);
