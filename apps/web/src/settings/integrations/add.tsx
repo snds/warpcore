@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { AdaptiveDialog, Banner, Button, buttonVariants, Checkbox, Collapsible, CollapsibleContent, CollapsibleTrigger, FilterChip, FilterChipGroup, Icon, ListRow, SectionHeader, StatusLabel } from "@unicron/ui";
 import { anyway, type Look, type PartAsk, type ReviewWhen } from "@warpcore/contracts/integrations";
 import { settingsPath } from "../../chat/route";
-import { meta } from "../../shell/format";
+import { counted } from "../../shell/format";
 import { navigate } from "../../shell/navigation";
 import { RowGroup } from "../../shell/row-group";
 import { useToast } from "../../shell/toasts";
@@ -10,7 +10,8 @@ import { wordsFor } from "../models/words";
 import { hosted } from "./accounts";
 import { Choice, OpenLink } from "./shared";
 import { addIntegration, changeIntegration, loadedIntegrations, lookInside } from "./store";
-import { blocked, FLAGS, flagPlaces, goodToKnow, insideRows, licensed, licenseWords, REVIEW_WORDS, whyBlocked } from "./words";
+import { RiskMark, Why } from "./risk";
+import { blocked, goodToKnow, insideRows, licensed, licenseWords, malware, PART_KINDS, reasonGroups, REVIEW_WORDS, risky, riskOf, whyBlocked } from "./words";
 
 const PLACES = 20;
 /** A repository of hundreds of skills offers a phrase for each. */
@@ -49,6 +50,8 @@ export function AddIntegration({ location, name, onClose }: { location: string; 
   const [asks, setAsks] = useState<PartAsk[]>([]);
   const [busy, setBusy] = useState(false);
   const [allPhrases, setAllPhrases] = useState(false);
+  /** The part whose rating is being explained. */
+  const [why, setWhy] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
     setProblem(null);
@@ -59,7 +62,7 @@ export function AddIntegration({ location, name, onClose }: { location: string; 
         // A step that would run by itself starts off.
         // Words too common to be a clear sign start off too.
         setWords(found.phrases.filter((p) => p.strength === "strong").map((p) => p.text));
-        setOff(new Set(found.parts.filter((p) => p.kind === "hook" || p.flag).map((p) => p.id)));
+        setOff(new Set(found.parts.filter((p) => p.kind === "hook" || riskOf(p)).map((p) => p.id)));
       },
       (err: unknown) => live && setProblem(wordsFor(err)),
     );
@@ -73,7 +76,7 @@ export function AddIntegration({ location, name, onClose }: { location: string; 
       <AdaptiveDialog
         open
         size="question"
-        title={problem ? `${title} couldn't be opened` : `Looking inside ${title}`}
+        title={problem ? `${title} couldn't be opened` : `Checking ${title}`}
         onOpenChange={close}
         footer={
           <>
@@ -84,34 +87,35 @@ export function AddIntegration({ location, name, onClose }: { location: string; 
           </>
         }
       >
-        {problem ? <p className="type-body text-text-secondary">{problem}</p> : <StatusLabel state="working">Nothing in it runs</StatusLabel>}
+        {problem ? <p className="type-body text-text-secondary">{problem}</p> : <StatusLabel state="working">Reading its files</StatusLabel>}
       </AdaptiveDialog>
     );
 
   if (blocked(look)) {
     const stops = whyBlocked(look);
+    const report = malware(look);
     return (
       <AdaptiveDialog
         open
         size="form"
-        title={`Can't add ${title}`}
-        description={stops.map((s) => s.why).join(" ")}
+        title={report ? `${title} is known malware` : `Can't add ${title}`}
+        description={report ? undefined : stops.map((s) => s.why).join(" ")}
         onOpenChange={close}
         footer={
           <>
-            <a className={buttonVariants({ variant: "secondary" })} href={look.location} target="_blank" rel="noreferrer noopener">
-              Open the repo
+            <a className={buttonVariants({ variant: "secondary" })} href={report?.report ?? look.location} target="_blank" rel="noreferrer noopener">
+              {report?.report ? "Read the report" : "Open the repo"}
             </a>
             <Button onClick={onClose}>Close</Button>
           </>
         }
       >
-        <Places label="See where" places={stops.flatMap((s) => s.places)} />
+        {!report && <Places label="See where" places={stops.flatMap((s) => s.places)} />}
       </AdaptiveDialog>
     );
   }
   const found = goodToKnow(look);
-  const flagged = look.parts.filter((p) => p.flag);
+  const flagged = risky(look);
 
   const picked = look.parts.filter((p) => !off.has(p.id)).map((p) => p.id);
   // A phrase stands for the parts it loads, so it goes when they all do.
@@ -175,12 +179,43 @@ export function AddIntegration({ location, name, onClose }: { location: string; 
     for (const id of ids) on ? next.delete(id) : next.add(id);
     setOff(next);
   };
+  const explained = flagged.find((p) => p.id === why);
+  if (explained) {
+    const answer = (on: boolean) => {
+      toggle([explained.id], on);
+      setWhy(null);
+    };
+    const clear = riskOf(explained) === "clear-risk";
+    return (
+      <AdaptiveDialog
+        open
+        size="form"
+        title={explained.name}
+        onOpenChange={close}
+        footer={
+          <>
+            <Button variant={clear ? "default" : "secondary"} onClick={() => answer(false)}>
+              Leave it out
+            </Button>
+            {!clear && (
+              <Button variant="secondary" onClick={() => answer(true)}>
+                Add it
+              </Button>
+            )}
+          </>
+        }
+      >
+        <Why look={look} part={explained} />
+      </AdaptiveDialog>
+    );
+  }
+  const leftOut = flagged.some((p) => off.has(p.id));
   return (
     <AdaptiveDialog
       open
       size="form"
       title={`Add ${title}?`}
-      description={meta(look.description, licenseWords(look.licence))}
+      description={licensed(look.licence) ? undefined : licenseWords(look.licence)}
       onOpenChange={close}
       footer={
         <>
@@ -188,14 +223,14 @@ export function AddIntegration({ location, name, onClose }: { location: string; 
             Cancel
           </Button>
           <Button loading={busy} disabled={picked.length === 0} onClick={() => void add()}>
-            {`Add ${title}`}
+            {leftOut && picked.length ? `Add ${counted(picked.length, "part")}` : `Add ${title}`}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-4">
         <RowGroup label="What's inside" title="What's inside" action={<OpenLink href={look.location}>Open the repo</OpenLink>}>
-          {insideRows(look.parts.filter((p) => !p.flag)).map((row) => (
+          {insideRows(look.parts.filter((p) => !riskOf(p))).map((row) => (
             <ListRow
               key={row.key}
               role="listitem"
@@ -211,36 +246,32 @@ export function AddIntegration({ location, name, onClose }: { location: string; 
               status={row.unlicensed && licensed(look.licence) ? "No license" : undefined}
             />
           ))}
+          {flagged.map((p) => {
+            const risk = riskOf(p)!;
+            return (
+              <ListRow
+                key={p.id}
+                role="listitem"
+                size="compact"
+                metaStyle="plain"
+                leading={
+                  <span className="flex items-center gap-3">
+                    <Checkbox aria-label={p.name} checked={!off.has(p.id)} disabled={busy || risk === "clear-risk"} onCheckedChange={(on) => toggle([p.id], on)} />
+                    <Icon name={PART_KINDS[p.kind].icon} tone="muted" />
+                  </span>
+                }
+                title={p.name}
+                meta={reasonGroups(p)[0]?.title}
+                status={<RiskMark risk={risk} />}
+                action={
+                  <Button size="sm" variant="secondary" disabled={busy} aria-label={`See why: ${p.name}`} onClick={() => setWhy(p.id)}>
+                    See why
+                  </Button>
+                }
+              />
+            );
+          })}
         </RowGroup>
-        {flagged.length > 0 && (
-          <div className="flex flex-col gap-1">
-            <RowGroup label="Left out for safety" title="Left out for safety">
-              {flagged.map((p) => {
-                const out = off.has(p.id);
-                return (
-                  <ListRow
-                    key={p.id}
-                    role="listitem"
-                    size="compact"
-                    metaStyle="plain"
-                    leading={<Icon name={out ? "warning--alt" : "checkmark"} tone="muted" />}
-                    title={p.name}
-                    meta={FLAGS[p.flag!.why]}
-                    status={p.flag!.can ? undefined : "Always left out"}
-                    action={
-                      p.flag!.can ? (
-                        <Button size="sm" variant="secondary" disabled={busy} aria-label={`${out ? "Add anyway" : "Leave out"}: ${p.name}`} onClick={() => toggle([p.id], out)}>
-                          {out ? "Add anyway" : "Leave out"}
-                        </Button>
-                      ) : undefined
-                    }
-                  />
-                );
-              })}
-            </RowGroup>
-            <Places label="See where" places={flagged.flatMap(flagPlaces)} />
-          </div>
-        )}
         {offered.length > 0 && (
           <div className="flex flex-col gap-2">
             <SectionHeader

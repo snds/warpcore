@@ -142,6 +142,19 @@ export type Phrase = z.infer<typeof Phrase>;
 /** Why a part starts left out, and where it was seen. `can` is whether the person may add it anyway. */
 export const PartFlag = z.object({ why: z.enum(["hidden", "security"]), seen: z.array(z.string()).default([]), can: z.boolean() });
 export type PartFlag = z.infer<typeof PartFlag>;
+/** Clear risk needs proof in its files or a published report; worth a look has none. */
+export const PartRating = z.enum(["no-concern", "worth-a-look", "clear-risk"]);
+export type PartRating = z.infer<typeof PartRating>;
+/** One reason for a rating, with its proof. `what` is open, so a newer engine's reason still shows. */
+export const PartReason = z.object({
+  rating: PartRating,
+  what: z.string(),
+  file: z.string(),
+  lines: z.array(z.object({ line: z.number(), text: z.string(), hit: z.boolean() })).default([]),
+  bytes: z.number().optional(),
+  report: z.string().startsWith("https://").optional(),
+});
+export type PartReason = z.infer<typeof PartReason>;
 /** The yes for a flagged part, in `consent`. */
 export const anyway = (part: string) => `${part}/anyway`;
 
@@ -151,7 +164,7 @@ export const Look = z.object({
   name: z.string(),
   description: z.string().optional(),
   licence: z.string(),
-  parts: z.array(z.object({ id: z.string(), kind: PartKind, group: PartGroup, name: z.string(), description: z.string().optional(), licence: z.string(), flag: PartFlag.optional() })),
+  parts: z.array(z.object({ id: z.string(), kind: PartKind, group: PartGroup, name: z.string(), description: z.string().optional(), licence: z.string(), from: z.string().optional(), rating: PartRating.optional(), reasons: z.array(PartReason).default([]), flag: PartFlag.optional() })),
   checks: z.array(LookCheck),
   phrases: z.array(Phrase).default([]),
 });

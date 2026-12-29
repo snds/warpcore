@@ -2,7 +2,7 @@ import type { Integration, Listing, Look } from "@warpcore/contracts/integration
 import { describe, expect, it } from "vitest";
 import { filtered } from "./find";
 import { applied } from "./store";
-import { againWords, agoWords, groupRule, initials, insideRows, isGoodFor, linkFrom, shortLocation, startingChoice, updatesOf } from "./words";
+import { againWords, agoWords, groupRule, fileSize, initials, insideRows, isGoodFor, linkFrom, onGitHub, reasonGroups, riskOf, shortLocation, startingChoice, updatesOf } from "./words";
 
 const part = (id: string, more: object = {}) => ({ id, kind: "tool", name: id, on: true, group: "runs", allowed: "ask-first", paused: false, licence: "MIT", ...more });
 const one = (more: object = {}) =>
@@ -70,4 +70,26 @@ it("says times and names plainly", () => {
   expect(initials("Form Tools")).toBe("Ft");
   expect(initials("OpenUI")).toBe("Op");
   expect(shortLocation("https://github.com/thesysdev/openui")).toBe("thesysdev/openui");
+});
+
+describe("how risky a part is", () => {
+  const p = (more: object) => ({ id: "a", kind: "skill", group: "reads", name: "a", licence: "MIT", reasons: [], ...more }) as unknown as Look["parts"][number];
+  const reason = (what: string, file: string) => ({ rating: "worth-a-look", what, file, lines: [] });
+  it("is its rating, or what an older engine's flag says", () => {
+    expect(riskOf(p({ rating: "no-concern" }))).toBeNull();
+    expect(riskOf(p({ rating: "clear-risk" }))).toBe("clear-risk");
+    const flag = (can: boolean) => p({ flag: { why: "hidden", seen: ["a.md:3: zero-width space"], can } });
+    expect([riskOf(flag(true)), riskOf(flag(false)), riskOf(p({}))]).toEqual(["worth-a-look", "clear-risk", null]);
+    expect(reasonGroups(flag(true))).toMatchObject([{ title: "Has text you can't see", files: [{ file: "a.md, line 3: zero-width space" }] }]);
+  });
+  it("groups its reasons, and names one a newer engine added", () => {
+    const got = reasonGroups(p({ rating: "worth-a-look", reasons: [reason("unread", "a"), reason("unread", "b"), reason("brand-new", "c")] }));
+    expect(got.map((g) => g.title)).toEqual(["2 files couldn't be read", "Something in it looks unsafe"]);
+  });
+  it("links a file only at a commit on GitHub", () => {
+    const look = (location: string) => ({ location, commit: "c1" }) as Look;
+    expect(onGitHub(look("https://github.com/a/b.git"), p({}), "x y/z#1.bin")).toBe("https://github.com/a/b/blob/c1/x%20y/z%231.bin");
+    expect(onGitHub(look("https://gitlab.com/a/b"), p({}), "x")).toBeUndefined();
+    expect(fileSize(4_000_000)).toBe("4 MB");
+  });
 });
