@@ -231,6 +231,8 @@ export const ROUTES: Record<string, RouteRule> = {
   "POST /api/skill-sources/proposals/:id/apply": hidden,
   "POST /api/skill-sources/proposals/:id/undo": hidden,
 
+  "GET /api/lessons": viewer,
+  "DELETE /api/lessons/:id": viewer,
   "GET /api/integrations": hidden,
   "POST /api/integrations": hidden,
   "POST /api/integrations/check": hidden,

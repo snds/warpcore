@@ -178,6 +178,9 @@ export const settingsPath = (section?: SettingsSection | null, item?: string | n
 export const FIND_INTEGRATIONS = "~find";
 export const INTEGRATION_UPDATES = "~updates";
 
+/** The helper's own page, under Providers. No provider's id has a `~`. */
+export const HELPER_PAGE = "~helper";
+
 /** The address of a place: what `routeFor` reads back. */
 export function pathFor(route: Route): string {
   switch (route.kind) {

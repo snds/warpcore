@@ -15,7 +15,7 @@ import {
 } from "@unicron/ui";
 import type { UpdateStatus } from "@warpcore/contracts";
 import { api } from "../chat/api";
-import { SETTINGS_PATH_ROOT, SPEND_PATH, settingsPath, type SettingsSection } from "../chat/route";
+import { HELPER_PAGE, SETTINGS_PATH_ROOT, SPEND_PATH, settingsPath, type SettingsSection } from "../chat/route";
 import { DetailChrome } from "../shell/detail-chrome";
 import { count } from "../shell/format";
 import { loadAgain } from "../shell/load-again";
@@ -35,6 +35,7 @@ import { ProfileSettings } from "./profile-settings";
 import { displayName, initialsOf, useAccountLine, useProfile } from "../shell/profile";
 
 const ConnectorPages = lazy(() => loadAgain(() => import("./connectors")));
+const HelperPage = lazy(() => loadAgain(() => import("./models/helper-page")).then((it) => ({ default: it.HelperPage })));
 const Integrations = lazy(() => loadAgain(() => import("./integrations")));
 
 /** The sections (Warpcore U-21), in order, with the one line under each title. */
@@ -216,6 +217,12 @@ export function SettingsPage({ section, theme, onTheme, viewer }: { section: Set
     return (
       <Suspense fallback={null}>
         <ConnectorPages item={connector} />
+      </Suspense>
+    );
+  if (provider === HELPER_PAGE)
+    return (
+      <Suspense fallback={null}>
+        <HelperPage />
       </Suspense>
     );
   // A phone pushes a provider's detail as its own screen, in place of Settings (U-22).

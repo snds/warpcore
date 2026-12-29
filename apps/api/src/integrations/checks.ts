@@ -3,6 +3,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { Issue, Noticed, PartRating, PartReason, type Integration, type IntegrationPart, type SourceCheck } from "@warpcore/contracts/integrations";
 import { z } from "zod";
+import type { Lessons } from "../learning/lessons";
 import type { Helper } from "../local/models/helper";
 import type { SourcesEngine } from "../skill-sources/engine";
 import { fits } from "./fits";
@@ -36,7 +37,7 @@ const Reached = z.object({
 type Reached = z.infer<typeof Reached>;
 const Found = z.object({
   at: z.number(),
-  parts: z.array(z.object({ part: z.string(), rating: PartRating, reasons: z.array(PartReason), content: z.string().optional() })),
+  parts: z.array(z.object({ part: z.string(), name: z.string().optional(), rating: PartRating, reasons: z.array(PartReason), content: z.string().optional() })),
   /** Null until the helper has compared it. */
   noticed: z.array(Noticed).nullable(),
 });
@@ -56,7 +57,7 @@ type Job = { key: string; location: string; commit: string | undefined; reached:
 const keyOf = (location: string, commit?: string) => `${location.replace(/(\.git)?\/?$/, "")}@${commit ?? ""}`;
 const idOf = (...words: string[]) => createHash("sha256").update(words.join("\0")).digest("hex").slice(0, 16);
 
-export function createChecks({ engine, helper, file, now = Date.now, again = LOOK_AGAIN_MS }: { engine: SourcesEngine; helper: Pick<Helper, "ready" | "status" | "yes">; /** Where it's kept. Null: only until this server stops. */ file: string | null; now?: () => number; again?: number }) {
+export function createChecks({ engine, helper, file, lessons = null, now = Date.now, again = LOOK_AGAIN_MS }: { engine: SourcesEngine; helper: Pick<Helper, "ready" | "status" | "yes">; lessons?: Lessons | null; /** Where it's kept. Null: only until this server stops. */ file: string | null; now?: () => number; again?: number }) {
   let found: Record<string, Found> = {};
   let hidden: Record<string, string> = {};
   let queue: Job[] = [];
@@ -82,7 +83,7 @@ export function createChecks({ engine, helper, file, now = Date.now, again = LOO
     }).catch((error: unknown) => console.error("integration checks weren't saved:", error instanceof Error ? error.name : "unknown"));
   };
 
-  const hasHelper = () => helper.status().state !== "missing";
+  const hasHelper = () => !["missing", "off"].includes(helper.status().state);
   const compared = (key: string) => found[key]?.noticed != null;
   const read = (key: string) => found[key] !== undefined && now() - found[key].at < DAY_MS;
 
@@ -92,8 +93,16 @@ export function createChecks({ engine, helper, file, now = Date.now, again = LOO
     const nothing = reached.parts.every((p) => p.reaches.length === 0);
     // The same version reaches for the same things, so what the helper noticed holds.
     const noticed = job.commit ? (found[job.key]?.noticed ?? null) : null;
-    found[job.key] = { at: now(), parts: reached.parts.map(({ part, rating, reasons, content }) => ({ part, rating, reasons, content })), noticed: noticed ?? (nothing ? [] : null) };
+    found[job.key] = { at: now(), parts: reached.parts.map(({ part, name, rating, reasons, content }) => ({ part, name, rating, reasons, content })), noticed: noticed ?? (nothing ? [] : null) };
     save();
+  };
+  /** Its own answer first. Only a no is asked again with what the person has said is fine. */
+  const fine = async (says: string, what: string) => {
+    if (await fits(helper, says, what, AbortSignal.timeout(ANSWER_MS))) return true;
+    const known = (await lessons?.about(what)) ?? [];
+    if (!known.length || !(await fits(helper, says, what, AbortSignal.timeout(ANSWER_MS), known.map((it) => it.says)))) return false;
+    lessons!.helped(known.map((it) => it.id));
+    return true;
   };
   const compare = async (job: Job) => {
     if (!job.reached) await readIt(job);
@@ -103,7 +112,7 @@ export function createChecks({ engine, helper, file, now = Date.now, again = LOO
       for (const r of p.reaches) {
         const says = `${p.name}: ${p.says}`;
         if (r.kind === CONCEAL) noticed.push({ part: p.part, what: r.kind, says: null, file: r.file, lines: r.lines });
-        else if (!(await fits(helper, says, r.kind, AbortSignal.timeout(ANSWER_MS)))) noticed.push({ part: p.part, what: r.kind, says: { text: p.says, at: p.said }, file: r.file, lines: r.lines });
+        else if (!(await fine(says, r.kind))) noticed.push({ part: p.part, what: r.kind, says: { text: p.says, at: p.said }, file: r.file, lines: r.lines });
       }
     found[job.key] = { ...found[job.key]!, noticed };
     save();
@@ -197,6 +206,20 @@ export function createChecks({ engine, helper, file, now = Date.now, again = LOO
         else delete hidden[issue.id];
       }
       save();
+    },
+    /**
+     * The person added these parts knowing what the helper noticed. It learns from that, and what it learned from isn't
+     * an issue any more. The rest stays one.
+     */
+    async added(i: Integration, parts: string[]): Promise<string[]> {
+      await loaded;
+      if (!lessons) return [];
+      const got = found[keyOf(i.location ?? "", versionOf(i))];
+      const told = (got?.noticed ?? []).filter((n) => parts.includes(n.part) && n.says).map((n) => ({ part: n.part, what: n.what, says: `${got!.parts.find((p) => p.part === n.part)?.name ?? n.part}: ${n.says!.text}` }));
+      const learned = await lessons.fine(i.name, told);
+      const known = new Set((await Promise.all([...new Set(told.map((it) => it.what))].map((it) => lessons.about(it)))).flat().map((it) => it.what));
+      await this.hide(i, issuesOf(i).filter((it) => it.says && parts.includes(it.part) && known.has(it.what)).map((it) => it.id), true);
+      return learned;
     },
     first(i: Integration): void {
       if (i.location) ask(i.location, versionOf(i), true);

@@ -221,7 +221,7 @@ export const PartAsk = z.object({ id: z.string(), part: z.string(), tool: z.obje
 export type PartAsk = z.infer<typeof PartAsk>;
 
 /** A change that was made, and what undoes it. `asks` says what needs a yes first: then nothing changed. */
-export const IntegrationChanged = z.object({ undo: z.string().nullable(), asks: z.array(PartAsk), kept: z.array(z.string()) });
+export const IntegrationChanged = z.object({ undo: z.string().nullable(), asks: z.array(PartAsk), kept: z.array(z.string()), /** Lessons the helper keeps from what was added. */ learned: z.array(z.string()).optional() });
 export type IntegrationChanged = z.infer<typeof IntegrationChanged>;
 
 /** An address on the internet over https. A server never reads its own files for whoever asks. */

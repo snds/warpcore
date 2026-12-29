@@ -1,5 +1,5 @@
 import type { Session } from "@warpcore/contracts";
-import { DOCS_PATH, PROJECT_SETTINGS_LABEL, INTEGRATION_UPDATES, FIND_INTEGRATIONS, PROJECTS_PATH, settingsPath, SETTINGS_PATH_ROOT, TASKS_PATH, taskPath, type Route, type SettingsSection } from "../chat/route";
+import { DOCS_PATH, HELPER_PAGE, PROJECT_SETTINGS_LABEL, INTEGRATION_UPDATES, FIND_INTEGRATIONS, PROJECTS_PATH, settingsPath, SETTINGS_PATH_ROOT, TASKS_PATH, taskPath, type Route, type SettingsSection } from "../chat/route";
 import type { ItemPlace } from "../settings/integrations/names";
 import { UNTITLED_CHAT } from "../chat/title";
 
@@ -53,6 +53,7 @@ export function placeTitle(route: Route, session: Session | null | undefined, pr
       return { current: "Knowledge" };
     case "settings":
       if (route.section === "connectors" && route.item) return { parent: item?.parent ?? { label: SETTINGS_LABEL.connectors, href: settingsPath("connectors") }, current: item?.name.trim() || "Connector" };
+      if (route.section === "models" && route.item === HELPER_PAGE) return { parent: { label: SETTINGS_LABEL.models, href: settingsPath("models") }, current: "Helper" };
       if (route.section === "integrations" && route.item) return { parent: { label: SETTINGS_LABEL.integrations, href: settingsPath("integrations") }, current: INTEGRATION_PAGES[route.item] ?? item?.name.trim() ?? "Integration" };
       return route.section ? { parent: { label: "Settings", href: SETTINGS_PATH_ROOT }, current: SETTINGS_LABEL[route.section] } : { current: "Settings" };
   }
