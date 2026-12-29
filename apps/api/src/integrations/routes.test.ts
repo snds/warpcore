@@ -63,6 +63,44 @@ describe("integrations", () => {
     expect(engine.asked).toHaveLength(1);
   });
 
+  const pin = "a".repeat(40);
+  it("looks at an approved version, and adds it so it stays there", async () => {
+    const look = { location: "https://github.com/acme/kit", name: "Kit", licence: "MIT", parts: [], checks: [] };
+    const engine = fake({ sources_look: { look, phrases: [] }, integrations_add: { proposal: null, asks: [] } });
+    await send(engine, "POST", "/look", { location: look.location, commit: pin });
+    await send(engine, "POST", "/", { location: look.location, commit: pin, approved: true });
+    expect(engine.asked).toEqual([
+      ["sources_look", { location: look.location, ref: pin }],
+      ["integrations_add", { location: look.location, commit: pin, ref: pin }],
+    ]);
+    // A branch moves, so it's never what was approved.
+    expect((await send(engine, "POST", "/look", { location: look.location, commit: "main" })).status).toBe(400);
+  });
+
+  it("approving a new version of one in use updates it, and one that needs an answer waits", async () => {
+    const base = { integrations_approve: { proposal: { id: "002-ok" } }, apply: {}, integrations_list: { integrations: [kit] }, integrations_check: {}, integrations_copies: {} };
+    const engine = fake({ ...base, integrations_update: { proposal: { id: "003-up" }, asks: [] } });
+    expect(await (await send(engine, "POST", "/approvals", { id: "acme/kit", commit: pin })).json()).toEqual({ undo: null, updated: true });
+    expect(engine.asked).toContainEqual(["integrations_update", { id: "acme-kit", commit: pin }]);
+
+    const asks = [{ id: "skill-kit/hook", part: "skill-kit", tool: {} }];
+    const waits = fake({ ...base, integrations_update: { proposal: null, asks } });
+    expect(await (await send(waits, "POST", "/approvals", { id: "acme/kit", commit: pin })).json()).toEqual({ undo: "002-ok", updated: false });
+
+    const skipped = fake(base);
+    await send(skipped, "POST", "/approvals", { id: "acme/kit", commit: pin, skip: true });
+    expect(skipped.asked.map(([m]) => m)).not.toContain("integrations_update");
+  });
+
+  it("scans until nothing is left, and an older engine only has no approvals", async () => {
+    const left = ["a/b", "c/d", null];
+    const engine = fake({ integrations_scan: () => ({ scanned: left.shift() ?? null }), integrations_approvals: { waiting: [], scanned: null } });
+    const port = new IntegrationsPort(engine);
+    await Promise.all([port.scan(), port.scan()]);
+    expect(engine.asked).toHaveLength(3);
+    expect(await (await app(fake({})).request("/approvals")).json()).toEqual({ available: false, waiting: [], scanned: null, scanning: false });
+  });
+
   it("reads only https links, never this server's files", async () => {
     const engine = fake({});
     for (const location of ["/etc", "file:///etc", "http://github.com/a/b", "https://me:pw@github.com/a/b", "ssh://x/y"]) {

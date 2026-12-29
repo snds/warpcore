@@ -39,7 +39,7 @@ function Places({ label, places }: { label: string; places: string[] }) {
  * Looking inside a repository, then adding it: what's in it, what the checks found, and a yes for anything that would
  * run. Nothing in it runs before that, and what's added is the version that was looked at.
  */
-export function AddIntegration({ location, name, onClose }: { location: string; name: string; onClose: () => void }) {
+export function AddIntegration({ location, name, approved, onClose }: { location: string; name: string; /** The version that was approved: that one is looked at and added, and it stays there. */ approved?: string; onClose: () => void }) {
   const toast = useToast();
   const [look, setLook] = useState<Look | null>(null);
   const [tries, setTries] = useState(0);
@@ -55,7 +55,7 @@ export function AddIntegration({ location, name, onClose }: { location: string; 
   useEffect(() => {
     let live = true;
     setProblem(null);
-    lookInside(location).then(
+    lookInside(location, approved).then(
       (found) => {
         if (!live) return;
         setLook(found);
@@ -67,7 +67,7 @@ export function AddIntegration({ location, name, onClose }: { location: string; 
       (err: unknown) => live && setProblem(wordsFor(err)),
     );
     return () => void (live = false);
-  }, [location, tries]);
+  }, [location, approved, tries]);
 
   const title = look?.name ?? name;
   const close = (open: boolean) => !open && !busy && onClose();
@@ -125,7 +125,7 @@ export function AddIntegration({ location, name, onClose }: { location: string; 
     setBusy(true);
     setProblem(null);
     try {
-      const answer = await addIntegration({ location: look.location, commit: look.commit, parts: picked, consent: [...asks.map((a) => a.id), ...flagged.filter((p) => !off.has(p.id)).map((p) => anyway(p.id))], phrases });
+      const answer = await addIntegration({ location: look.location, commit: look.commit, approved: approved ? true : undefined, parts: picked, consent: [...asks.map((a) => a.id), ...flagged.filter((p) => !off.has(p.id)).map((p) => anyway(p.id))], phrases });
       if (answer.asks.length) {
         setAsks([...asks, ...answer.asks]);
         setBusy(false);

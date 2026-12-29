@@ -19,7 +19,7 @@ export const RiskMark = ({ risk }: { risk: Risk }) =>
   );
 
 /** Why a part has its rating: each reason, with the lines, the file, or the report behind it. */
-export function Why({ look, part }: { look: Look; part: Look["parts"][number] }) {
+export function Why({ look, part }: { look: Pick<Look, "location" | "commit">; part: Parameters<typeof reasonGroups>[0] }) {
   const groups = reasonGroups(part);
   const risk = riskOf(part);
   return (

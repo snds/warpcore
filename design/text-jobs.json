@@ -348,5 +348,15 @@
     "text": "Daily $0–{…}, each piece of work $0–{…}.",
     "job": "format",
     "without": "The fields take any number, and one out of range can't be saved."
+  },
+  {
+    "text": "1 has a question",
+    "job": "state",
+    "without": "The count looks like one press for each, when one of them needs reading first."
+  },
+  {
+    "text": "{…} have a question",
+    "job": "state",
+    "without": "The count looks like one press for each, when some need reading first."
   }
 ]

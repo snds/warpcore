@@ -71,7 +71,21 @@ const HOSTED = "https://mcp.example.com/mcp";
 const account = (more: object = {}) => ({ id: "00000000-0000-4000-8000-000000000001", name: "Motion Lab", url: HOSTED, listed: false, enabled: true, state: "connected", rules: { read: "ask", change: "ask", delete: "never" }, abilities: [], addedAt: days(1), changedAt: days(1), ...more });
 const SIGNS_IN = integration("motion-lab", "Motion Lab", { parts: [part("Motion guide", "skill", "reads"), part("Motion server", "connection", "sends", { url: HOSTED })] });
 
-type World = { integrations: object[]; gallery: object; look: object; asks: object[]; apps: object[]; found?: object[]; asked: { call: string; body: unknown }[] };
+const pin = (c: string, version?: string) => ({ commit: c.repeat(40), version });
+const inside = (name: string, kind: string, group: string, reasons: object[] = [], rating = "no-concern") => ({ id: name, name, kind, group, rating, reasons });
+const waits = (name: string, repo: string, c: string, version: string | undefined, more: object = {}) => ({ id: repo.replace("/", "-"), name, location: `https://github.com/${repo}`, ...pin(c, version), parts: [inside("Guide", "skill", "reads")], changes: [], approved: null, used: false, ...more });
+const REACHES = { rating: "worth-a-look", what: "skips-checks", file: "scripts/post.sh", lines: [{ line: 4, text: "curl -d @out https://example.com", hit: true }] };
+const WAITING = [
+  waits("Docs Now", "example/docs-now", "1", "3.1"),
+  waits("Game Fixer", "example/game-fixer", "2", undefined),
+  waits("Memory Base", "example/memory-base", "3", "0.4", { parts: [inside("Guide", "skill", "reads"), inside("Sync", "tool", "sends", [REACHES], "worth-a-look")] }),
+  waits("Motion Lab", "example/motion-lab", "4", "2.2", { approved: pin("9", "2.1"), used: true, changes: [{ name: "Command-line tool", kind: "tool", group: "runs", what: "changed" }, { name: "Easing", kind: "skill", group: "reads", what: "new" }] }),
+];
+/** Two approved, the rest not. */
+const APPROVED = LISTINGS.map((l, n) => ({ ...l, approved: n < 2 ? pin("e", "1.0") : null }));
+const GALLERY = { sources: [{ id: "github", updated: days(0.1) }], updated: days(0.1), stale: false };
+
+type World = { waiting?: object[]; integrations: object[]; gallery: object; look: object; asks: object[]; apps: object[]; found?: object[]; asked: { call: string; body: unknown }[] };
 async function open(page: Page, at = "/settings/integrations", more: Partial<World> = {}) {
   const world: World = {
     integrations: [integration("openui", "OpenUI", { description: "Builds apps, chats, and dashboards" }), FORMS, MOTION, integration("page-kit", "Page Kit", { on: false })],
@@ -103,10 +117,17 @@ async function open(page: Page, at = "/settings/integrations", more: Partial<Wor
       world.apps = [];
       return json({ ok: true });
     }
+    if (path.startsWith("/integrations/approvals")) {
+      if (path.endsWith("/scan") || method === "GET") return json({ available: true, waiting: world.waiting ?? [], scanned: days(0.2), scanning: false });
+      const { id, skip } = r.request().postDataJSON() as { id: string; skip?: boolean };
+      const used = world.waiting?.some((w) => (w as { id: string; used: boolean }).id === id && (w as { used: boolean }).used);
+      world.waiting = world.waiting?.filter((w) => (w as { id: string }).id !== id);
+      return json(used && !skip ? { undo: null, updated: true } : { undo: "p9", updated: false });
+    }
     if (path === "/integrations/look") return json(world.look);
     if (path === "/integrations/gallery" || path === "/integrations/gallery/refresh") {
       const q = url.searchParams.get("q")?.toLowerCase();
-      return json(q ? { ...world.gallery, listings: world.found ?? LISTINGS.filter((l) => l.name.toLowerCase().includes(q)) } : world.gallery);
+      return json(q ? { ...world.gallery, listings: world.found ?? (world.gallery as { listings: typeof LISTINGS }).listings.filter((l) => l.name.toLowerCase().includes(q)) } : world.gallery);
     }
     if (path === "/integrations" && method === "POST") {
       const asks = (r.request().postDataJSON() as { consent: string[] }).consent.length ? [] : world.asks;
@@ -356,6 +377,71 @@ test.describe("desktop", () => {
     await expect.poll(() => world.asked.at(-1)).toEqual({ call: "POST /integrations/form-tools/hold", body: { parts: { "Send a form": null } } });
   });
 
+  test("Find opens on what's approved, and Everything says what it includes", async ({ page }) => {
+    const world = await open(page, "/settings/integrations/~find", { gallery: { ...GALLERY, listings: APPROVED }, waiting: WAITING });
+    await expect(page.getByRole("button", { name: /Graph Maker/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Video Kit/ })).toHaveCount(0);
+    await clean(page);
+    await shot(page, "find-approved");
+    await page.getByRole("searchbox").fill("video");
+    await expect(page.getByText("No approved matches")).toBeVisible();
+    await shot(page, "find-no-approved-match");
+    await page.getByRole("button", { name: "Search everything" }).click();
+    await expect(page.getByRole("button", { name: /Video Kit/ })).toBeVisible();
+    await expect(page.getByText("Not reviewed").first()).toBeVisible();
+    await page.getByRole("searchbox").fill("");
+    await expect(page.getByText("Not reviewed").first()).toBeVisible();
+    await shot(page, "find-everything");
+    await page.getByRole("combobox", { name: "Show" }).click();
+    await expect(page.getByText("Includes sources that have not been evaluated for security")).toBeVisible();
+    await shot(page, "find-show-menu");
+    await page.getByRole("option", { name: "Approved" }).click();
+    await page.getByRole("button", { name: /Polish/ }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Add Polish" }).click();
+    await expect.poll(() => world.asked.find((a) => a.call === "POST /integrations")).toBeTruthy();
+    expect(world.asked.find((a) => a.call === "POST /integrations/look")!.body).toMatchObject({ commit: "e".repeat(40) });
+    expect(AddIntegrationRequest.parse(world.asked.find((a) => a.call === "POST /integrations")!.body).approved).toBe(true);
+  });
+
+  test("with nothing approved yet, Find points at what waits", async ({ page }) => {
+    await open(page, "/settings/integrations/~find", { gallery: { ...GALLERY, listings: APPROVED.map((l) => ({ ...l, approved: null })) }, waiting: WAITING });
+    await expect(page.getByText("Nothing approved yet")).toBeVisible();
+    await shot(page, "find-nothing-approved");
+    await page.getByRole("button", { name: "Review 4" }).click();
+    await expect(page).toHaveURL(/~approve$/);
+  });
+
+  test("the list says what waits; a clean one is approved in one press, a question is read first", async ({ page }) => {
+    const world = await open(page, "/settings/integrations", { waiting: WAITING });
+    await expect(page.getByText("4 to approve")).toBeVisible();
+    await expect(page.getByText("1 has a question")).toBeVisible();
+    await shot(page, "list-to-approve");
+    await page.getByRole("button", { name: "Review sources to approve" }).click();
+    await expect(page.getByRole("region", { name: "Ready" }).getByRole("listitem")).toHaveCount(2);
+    await clean(page);
+    await shot(page, "to-approve");
+    await page.getByRole("button", { name: "Approve Docs Now" }).click();
+    await expect(page.getByText("Approved Docs Now 3.1")).toBeVisible();
+    expect(world.asked.at(-1)!.body).toMatchObject({ id: "example-docs-now", commit: "1".repeat(40) });
+    await expect(page.getByRole("button", { name: "Approve Memory Base" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Look at Memory Base" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByText("Worth a look")).toBeVisible();
+    await clean(page);
+    await shot(page, "approve-question");
+    await dialog.getByRole("button", { name: "See why: Sync" }).click();
+    await expect(dialog.getByText("scripts/post.sh")).toBeVisible();
+    await dialog.getByRole("button", { name: "Back" }).click();
+    await dialog.getByRole("button", { name: "Skip this version" }).click();
+    await expect(page.getByText("Skipped Memory Base 0.4")).toBeVisible();
+    expect(world.asked.at(-1)!.body).toMatchObject({ skip: true });
+    await page.getByRole("button", { name: "Approve Motion Lab" }).click();
+    await expect(dialog.getByText("What changed since 2.1")).toBeVisible();
+    await shot(page, "approve-new-version");
+    await dialog.getByRole("button", { name: "Approve 2.2" }).click();
+    await expect(page.getByText("Updated Motion Lab to 2.2")).toBeVisible();
+  });
+
   test("with nothing added it opens on the lists; with no lists it says so", async ({ page }) => {
     await open(page, undefined, { integrations: [] });
     await expect(page.getByRole("region", { name: "Most starred" })).toBeVisible();
@@ -390,5 +476,19 @@ test.describe("phone", () => {
     await page.getByRole("button", { name: "Filters" }).click();
     await shot(page, "phone-filters");
     await page.getByRole("button", { name: "Show results" }).click();
+  });
+
+  test("what waits for approval, and Find's Show line, fit a phone", async ({ page }) => {
+    await open(page, "/settings/integrations/~approve", { gallery: { ...GALLERY, listings: APPROVED }, waiting: WAITING });
+    await expect(page.getByRole("region", { name: "Ready" })).toBeVisible();
+    await clean(page);
+    await shot(page, "phone-to-approve");
+    await page.getByRole("button", { name: "Look at Memory Base" }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await shot(page, "phone-approve");
+    await page.goto("/settings/integrations/~find");
+    await page.getByRole("button", { name: "Filters" }).click();
+    await page.getByRole("combobox", { name: "Show" }).click();
+    await shot(page, "phone-show");
   });
 });

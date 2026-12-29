@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { AdaptiveDialog, Button, EmptyState, FilterChip, FilterChipGroup, FloatButton, Icon, Item, ItemContent, ItemFooter, ItemMedia, ItemTitle, SearchField, SegmentedToggle, SegmentedToggleItem, Skeleton, useAppFrame } from "@unicron/ui";
+import { AdaptiveDialog, Badge, Button, EmptyState, FilterChip, FilterChipGroup, FloatButton, Icon, Item, ItemContent, ItemFooter, ItemMedia, ItemTitle, SearchField, SegmentedToggle, SegmentedToggleItem, Skeleton, useAppFrame } from "@unicron/ui";
 import { ListingFrom, ListingKind, type GalleryResponse, type Listing } from "@warpcore/contracts/integrations";
-import { settingsPath } from "../../chat/route";
+import { INTEGRATION_APPROVALS, settingsPath } from "../../chat/route";
 import { navigate } from "../../shell/navigation";
 import { wordsFor } from "../models/words";
 import { AddIntegration } from "./add";
+import { useApprovals } from "./approvals";
 import { Choice, LastUpdated, notReady, Page, Tile } from "./shared";
 import { loadedIntegrations, readGallery, refreshGallery, useIntegrations } from "./store";
 import { againWords, GOOD_FOR, isGoodFor, licensed, linkFrom, LISTING_KINDS, outWords, shortCount, shortLocation, SOURCES, whyWords, type GoodFor } from "./words";
@@ -14,12 +15,15 @@ const PERIODS = { month: { label: "Month", days: 31 }, half: { label: "6 months"
 type Period = keyof typeof PERIODS;
 type Sort = "best" | "stars" | "downloads" | "new";
 type List = "new" | "top";
-type Filters = { kind: ListingKind | "all"; from: ListingFrom | "any"; good: GoodFor | "any"; license: "any" | "licensed"; sort: Sort; period: Period | "any" };
-const START: Filters = { kind: "all", from: "any", good: "any", license: "any", sort: "best", period: "any" };
+type Show = "approved" | "everything";
+type Filters = { show: Show; kind: ListingKind | "all"; from: ListingFrom | "any"; good: GoodFor | "any"; license: "any" | "licensed"; sort: Sort; period: Period | "any" };
+const START: Filters = { show: "approved", kind: "all", from: "any", good: "any", license: "any", sort: "best", period: "any" };
 
 const KINDS = { all: "All", ...Object.fromEntries(ListingKind.options.map((k) => [k, LISTING_KINDS[k].many])) } as Record<Filters["kind"], string>;
 const FROM = { any: "Any source", ...SOURCES } as Record<Filters["from"], string>;
 const GOOD = { any: "Good for anything", ...Object.fromEntries(Object.entries(GOOD_FOR).map(([k, v]) => [k, `Good for ${v.label.toLowerCase()}`])) } as Record<Filters["good"], string>;
+const SHOW: Record<Show, string> = { approved: "Approved", everything: "Everything" };
+const SHOW_DOES: Partial<Record<Show, string>> = { everything: "Includes sources that have not been evaluated for security" };
 const LICENSE: Record<Filters["license"], string> = { any: "Any license", licensed: "Has a license" };
 /** A search comes closest name first; the lists come best known first. Either way that's `best`, the order they arrive in. */
 const SORTS = { lists: { best: "Most starred", downloads: "Most downloaded", new: "Newest" }, results: { best: "Best match", stars: "Most starred", downloads: "Most downloaded", new: "Newest" } };
@@ -40,6 +44,8 @@ const by: Record<Sort, (a: Listing, b: Listing) => number> = {
 export function filtered(all: readonly Listing[], f: Filters, now = Date.now()): Listing[] {
   const since = f.period === "any" ? 0 : now - PERIODS[f.period].days * DAY;
   return all
+    // An engine from before approvals says nothing about them, so nothing is held back.
+    .filter((l) => f.show === "everything" || l.approved !== null)
     .filter((l) => (f.kind === "all" || l.kinds.includes(f.kind)) && (f.from === "any" || l.from.includes(f.from)) && (f.good === "any" || isGoodFor(l, f.good)) && (f.license === "any" || licensed(l.licence)) && madeAt(l) >= since)
     .sort(by[f.sort]);
 }
@@ -89,6 +95,11 @@ function Entry({ l, metric, onOpen }: { l: Listing; metric: Sort; onOpen: (l: Li
                 <Icon name="warning--alt" />
                 {out}
               </>
+            ) : l.approved === null ? (
+              <Badge>
+                <Icon name="time" />
+                Not reviewed
+              </Badge>
             ) : number ? (
               <>
                 <Icon name={number.icon} />
@@ -131,12 +142,12 @@ function Shelf({ title, list, metric, onOpen, onAll }: { title: string; list: Li
 }
 
 /** The filters as a phone has them: one sheet, kept until Show results. */
-function ListFilters({ value, sorts, onClose, onChange }: { value: Filters; sorts: Partial<Record<Sort, string>>; onClose: () => void; onChange: (next: Filters) => void }) {
+function ListFilters({ value, sorts, approvals, onClose, onChange }: { value: Filters; sorts: Partial<Record<Sort, string>>; approvals: boolean; onClose: () => void; onChange: (next: Filters) => void }) {
   const [draft, setDraft] = useState(value);
-  const line = <K extends keyof Filters>(key: K, title: string, words: Record<string, string>) => (
+  const line = <K extends keyof Filters>(key: K, title: string, words: Record<string, string>, does?: Record<string, string>) => (
     <div className="flex min-h-11 items-center justify-between gap-4 type-ui text-text-body">
       {title}
-      <Choice label={title} value={draft[key] as string} words={words} onChange={(next) => setDraft({ ...draft, [key]: next })} />
+      <Choice label={title} value={draft[key] as string} words={words} does={does} onChange={(next) => setDraft({ ...draft, [key]: next })} />
     </div>
   );
   return (
@@ -154,6 +165,7 @@ function ListFilters({ value, sorts, onClose, onChange }: { value: Filters; sort
       }
     >
       <div className="flex flex-col">
+        {approvals && line("show", "Show", SHOW, SHOW_DOES)}
         {line("from", "Source", FROM)}
         {line("kind", "Kind", KINDS)}
         {line("good", "Good for", GOOD)}
@@ -176,7 +188,7 @@ export function FindLists({ onFilters, filtersOpen = false }: { onFilters?: (ope
   const [filters, setFilters] = useState<Filters>(START);
   const [list, setList] = useState<List | null>(null);
   const [shown, setShown] = useState(PAGE);
-  const [adding, setAdding] = useState<{ location: string; name: string } | null>(null);
+  const [adding, setAdding] = useState<{ location: string; name: string; approved?: string } | null>(null);
   const text = words.trim();
   const link = linkFrom(text);
   const sorts: Partial<Record<Sort, string>> = text ? SORTS.results : SORTS.lists;
@@ -225,9 +237,15 @@ export function FindLists({ onFilters, filtersOpen = false }: { onFilters?: (ope
   const open = (l: Listing) => {
     const mine = l.added && loadedIntegrations().find((i) => i.location && shortLocation(i.location).toLowerCase() === shortLocation(l.location).toLowerCase());
     if (mine) navigate(settingsPath("integrations", mine.id));
-    else setAdding({ location: l.location, name: l.name });
+    else setAdding({ location: l.location, name: l.name, approved: l.approved?.commit });
   };
   const all = gallery?.listings ?? [];
+  const waiting = useApprovals().data?.waiting.length ?? 0;
+  const approvals = [...all, ...(results?.listings ?? [])].some((l) => l.approved !== undefined);
+  /** Only approved ones are on the screen. */
+  const held = approvals && current.show === "approved";
+  const lookIn = (at: string) => setAdding({ location: at, name: shortLocation(at), approved: all.find((l) => shortLocation(l.location).toLowerCase() === shortLocation(at).toLowerCase())?.approved?.commit });
+  const everything = () => change({ show: "everything" });
   const failures = (gallery?.sources ?? []).flatMap((s) => (s.failed ? [{ name: SOURCES[s.id], why: whyWords(s.id, s.failed), again: againWords(s.failed) }] : []));
   const change = (next: Partial<Filters>) => {
     setFilters({ ...filters, ...next });
@@ -237,9 +255,9 @@ export function FindLists({ onFilters, filtersOpen = false }: { onFilters?: (ope
     setList(which);
     change(which === "new" ? { period: "month", sort: "new" } : { period: "any", sort: "best" });
   };
-  const narrowed = list !== null || (Object.keys(START) as (keyof Filters)[]).some((k) => k !== "kind" && current[k] !== START[k]);
+  const narrowed = list !== null || (Object.keys(START) as (keyof Filters)[]).some((k) => k !== "kind" && k !== "show" && current[k] !== START[k]);
   const clear = () => {
-    setFilters(START);
+    setFilters({ ...START, show: filters.show });
     setList(null);
   };
 
@@ -268,6 +286,8 @@ export function FindLists({ onFilters, filtersOpen = false }: { onFilters?: (ope
           </div>
         )}
       </>
+    ) : held ? (
+      <EmptyState icon="search" title="No approved matches" actionLabel="Search everything" onAction={everything} />
     ) : (
       <EmptyState icon="search" title="Nothing matches" actionLabel={text ? "Clear search" : "Clear filters"} onAction={() => (text ? setWords("") : clear())} />
     );
@@ -276,7 +296,7 @@ export function FindLists({ onFilters, filtersOpen = false }: { onFilters?: (ope
     if (link)
       return (
         <div className="flex justify-center py-8">
-          <Button onClick={() => setAdding({ location: link, name: shortLocation(link) })}>{`Look inside ${shortLocation(link)}`}</Button>
+          <Button onClick={() => lookIn(link)}>{`Look inside ${shortLocation(link)}`}</Button>
         </div>
       );
     if (text) {
@@ -284,6 +304,13 @@ export function FindLists({ onFilters, filtersOpen = false }: { onFilters?: (ope
       return grid(filtered(results.listings, { ...filters, period: "any" }), "Results");
     }
     if (all.length === 0) return nothing();
+    if (held && !all.some((l) => l.approved))
+      return waiting ? (
+        <EmptyState icon="security" title="Nothing approved yet" actionLabel={`Review ${waiting}`} onAction={() => navigate(settingsPath("integrations", INTEGRATION_APPROVALS))} />
+      ) : (
+        <EmptyState icon="security" title="Nothing approved yet" actionLabel="Search everything" onAction={everything} />
+      );
+    if (held) return grid(filtered(all, filters), "Approved");
     if (narrowed) return grid(filtered(all, filters), list === "new" ? "New" : "Integrations");
     const of = (f: Partial<Filters>) => filtered(all, { ...filters, ...f });
     return (
@@ -299,7 +326,7 @@ export function FindLists({ onFilters, filtersOpen = false }: { onFilters?: (ope
         role="search"
         onSubmit={(e) => {
           e.preventDefault();
-          if (link) setAdding({ location: link, name: shortLocation(link) });
+          if (link) lookIn(link);
         }}
       >
         <SearchField aria-label="Find integrations" placeholder="Search or paste a link" value={words} onValueChange={setWords} />
@@ -318,9 +345,10 @@ export function FindLists({ onFilters, filtersOpen = false }: { onFilters?: (ope
           <LastUpdated at={gallery?.updated} busy={busy} failures={failures} label="Check for new integrations" onRefresh={() => void refresh()} />
         </div>
       )}
-      {!link && !phone && (narrowed || text) && (
+      {!link && !phone && (approvals || narrowed || text) && (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="flex items-center gap-2">
+            {approvals && <Choice start label="Show" value={filters.show} words={SHOW} does={SHOW_DOES} onChange={(show) => change({ show })} />}
             {list && !text && (
               <Button size="sm" variant="ghost" onClick={clear}>
                 <Icon name="arrow--left" />
@@ -351,6 +379,7 @@ export function FindLists({ onFilters, filtersOpen = false }: { onFilters?: (ope
         <ListFilters
           value={current}
           sorts={sorts}
+          approvals={approvals}
           onClose={() => onFilters?.(false)}
           onChange={(next) => {
             setFilters(next);

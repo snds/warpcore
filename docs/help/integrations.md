@@ -26,6 +26,23 @@ you keep the one you have.
 A part with a license is copied into your workspace. A part without one is saved as a link, and each computer
 downloads its own copy. Everything you add also works offline.
 
+## Approved sources
+
+**Add** opens on the sources you've approved. Pick **Everything** beside the filters to see the rest. Those say
+**Not reviewed**, because nobody has evaluated them for security.
+
+Each night Warpcore scans up to 12 popular sources and reads every file in them. Nothing in them runs. What it finds
+waits under **To approve**, on the Integrations page:
+
+| Group | Meaning |
+|---|---|
+| Ready | The scan found nothing. **Approve** takes one press. |
+| Has a question | A part is **Worth a look** or a **Clear risk**. Press **Look** to see why before you decide. |
+| New versions of what you use | You stay on the version you approved until you approve the new one. |
+
+Your approval is for one exact version. **Skip this version** hides it until a newer one comes out. Press the refresh
+button beside **Last scanned** to scan now.
+
 ## Where it's on, and what it may do
 
 Open an integration to pick which projects use it, and whether chats outside projects do.

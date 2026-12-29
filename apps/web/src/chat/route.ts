@@ -177,6 +177,7 @@ export const settingsPath = (section?: SettingsSection | null, item?: string | n
 /** Pages of Integrations that aren't one integration. An integration's id never has a `~`. */
 export const FIND_INTEGRATIONS = "~find";
 export const INTEGRATION_UPDATES = "~updates";
+export const INTEGRATION_APPROVALS = "~approve";
 
 /** The address of a place: what `routeFor` reads back. */
 export function pathFor(route: Route): string {

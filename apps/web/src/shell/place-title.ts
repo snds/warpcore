@@ -1,12 +1,12 @@
 import type { Session } from "@warpcore/contracts";
-import { DOCS_PATH, PROJECT_SETTINGS_LABEL, INTEGRATION_UPDATES, FIND_INTEGRATIONS, PROJECTS_PATH, settingsPath, SETTINGS_PATH_ROOT, TASKS_PATH, taskPath, type Route, type SettingsSection } from "../chat/route";
+import { DOCS_PATH, PROJECT_SETTINGS_LABEL, INTEGRATION_APPROVALS, INTEGRATION_UPDATES, FIND_INTEGRATIONS, PROJECTS_PATH, settingsPath, SETTINGS_PATH_ROOT, TASKS_PATH, taskPath, type Route, type SettingsSection } from "../chat/route";
 import { UNTITLED_CHAT } from "../chat/title";
 
 export type PlaceTitle = { parent?: { label: string; href?: string }; current: string };
 
 const SETTINGS_LABEL: Record<SettingsSection, string> = { profile: "Profile", models: "Providers", integrations: "Integrations", connectors: "Connectors", "past-work": "Past work", general: "General", about: "About" };
 
-const INTEGRATION_PAGES: Record<string, string> = { [FIND_INTEGRATIONS]: "Find", [INTEGRATION_UPDATES]: "Updates" };
+const INTEGRATION_PAGES: Record<string, string> = { [FIND_INTEGRATIONS]: "Find", [INTEGRATION_UPDATES]: "Updates", [INTEGRATION_APPROVALS]: "To approve" };
 
 /**
  * What the title row says for a place (Unicron TitleRow): the place, and the place it sits in when

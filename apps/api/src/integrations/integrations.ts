@@ -1,6 +1,6 @@
 import type { NearMiss, NearMissAnswer } from "@warpcore/contracts/near-miss";
 import { IntegrationFit, PartFile } from "@warpcore/contracts/integration-fit";
-import { type AddIntegrationRequest, GalleryResponse, Integration, type IntegrationChanged, type IntegrationSettings, type IntegrationsResponse, Look, PartAsk } from "@warpcore/contracts/integrations";
+import { type AddIntegrationRequest, type ApprovalsResponse, type Approved, type ApproveRequest, GalleryResponse, Integration, type IntegrationChanged, type IntegrationSettings, type IntegrationsResponse, Look, PartAsk, WaitingSource } from "@warpcore/contracts/integrations";
 import { z } from "zod";
 import type { SourcesEngine } from "../skill-sources/engine";
 
@@ -25,6 +25,13 @@ type FitAsk = {
   before: { request: string; led: [string, string][] } | null;
 };
 const Answer = z.object({ proposal: z.object({ id: z.string() }).nullable().optional(), asks: z.array(PartAsk).default([]), kept: z.array(z.string()).default([]) });
+
+const Waits = z.object({ waiting: z.array(WaitingSource), scanned: z.string().nullable() });
+const Scanned = z.object({ scanned: z.string().nullable() });
+/** What an engine from before approvals says. */
+const TOO_OLD = /no method integrations_/;
+/** The engine stops by itself long before this; it only ends a loop that never would. */
+const MOST_SCANS = 200;
 
 /** The engine leaves a file alone for 3 seconds after it changes, so two quick switches would be refused. */
 const BUSY = /try again in a few seconds/;
@@ -80,12 +87,54 @@ export class IntegrationsPort {
     return GalleryResponse.parse(await this.engine.call("integrations_gallery", ask));
   }
 
-  async look(location: string): Promise<Look> {
-    const answer = Looked.parse(await this.engine.call("sources_look", { location }));
+  async look(location: string, commit?: string): Promise<Look> {
+    const answer = Looked.parse(await this.engine.call("sources_look", { location, ...(commit ? { ref: commit } : {}) }));
     return { ...answer.look, phrases: answer.phrases };
   }
 
-  add = (ask: AddIntegrationRequest) => this.change("integrations_add", ask);
+  /** The versions the nightly scan read that wait for the person. */
+  async approvals(): Promise<ApprovalsResponse> {
+    const scanning = this.scanning !== null;
+    try {
+      return { available: true, scanning, ...Waits.parse(await this.engine.call("integrations_approvals")) };
+    } catch (error) {
+      if (!(error instanceof Error) || !TOO_OLD.test(error.message)) throw error;
+      return { available: false, waiting: [], scanned: null, scanning: false };
+    }
+  }
+
+  private scanning: Promise<void> | null = null;
+  /** Reads what's worth approving, one repository a call, until the engine has none left for today. */
+  scan(): Promise<void> {
+    this.scanning ??= (async () => {
+      for (let n = 0; n < MOST_SCANS; n++) {
+        if (!Scanned.parse(await this.engine.call("integrations_scan")).scanned) return;
+      }
+    })()
+      .catch((error: unknown) => {
+        if (!(error instanceof Error && TOO_OLD.test(error.message))) console.error("integrations: the nightly scan stopped", error);
+      })
+      .finally(() => (this.scanning = null));
+    return this.scanning;
+  }
+
+  /** Approves one version, or skips it. One that's in use is updated to it, unless something in it needs an answer first: then it waits in Updates. */
+  async approve({ id, commit, skip = false }: ApproveRequest): Promise<Approved> {
+    const { undo } = await this.change("integrations_approve", { id, commit, skip });
+    const used = skip ? undefined : (await this.list()).integrations.find((i) => i.location && repoOf(i.location) === id);
+    if (!used) return { undo, updated: false };
+    try {
+      await this.engine.call("integrations_check", { id: used.id });
+      const { undo: updated } = await this.update(used.id, { commit });
+      return updated ? { undo: null, updated: true } : { undo, updated: false };
+    } catch (error) {
+      // It is approved either way, and Updates still offers it.
+      console.error(`integrations: ${used.id} was approved but not updated`, error);
+      return { undo, updated: false };
+    }
+  }
+
+  add = ({ approved, ...ask }: AddIntegrationRequest) => this.change("integrations_add", { ...ask, ...(approved ? { ref: ask.commit } : {}) });
   set = (id: string, settings: IntegrationSettings) => this.change("integrations_set", { id, settings });
   update = (id: string, ask: { commit?: string; choices?: Record<string, string>; consent?: string[] }) => this.change("integrations_update", { id, ...ask });
   hold = (id: string, parts: Record<string, "quarantined" | "removed" | null>) => this.change("integrations_hold", { id, parts });
@@ -153,12 +202,16 @@ export class IntegrationsPort {
   }
 }
 
+/** `owner/repo` in lowercase, as the engine names a repository. */
+const repoOf = (location: string) => location.replace(/^https:\/\/(www\.)?github\.com\//, "").replace(/(\.git)?\/?$/, "").toLowerCase();
+
 const FIRST_CHECK = 60_000;
 const CHECK_EVERY = 24 * 60 * 60_000;
 
 /** Starts the daily check, a minute after the server is up so it never slows a start. */
 export function checkDaily(port: IntegrationsPort): void {
-  const run = () => void port.daily().catch(() => undefined);
+  // The scan is Warpcore's to start with either engine: approving happens here.
+  const run = () => void port.daily().catch(() => undefined).then(() => port.scan());
   setTimeout(() => {
     run();
     setInterval(run, CHECK_EVERY).unref();
