@@ -8,6 +8,7 @@ import {
   type Integration,
   type IntegrationSettings,
   type PartChoice,
+  SourceCheck,
 } from "@warpcore/contracts/integrations";
 import { ApiFailure, apiRequest } from "../../chat/api";
 import { wordsFor } from "../models/words";
@@ -95,6 +96,15 @@ export const restorePart = (id: string, part: string) => save(() => apiRequest(I
 export const removeIntegration = (id: string) => save(() => apiRequest(IntegrationChanged, at(id), undefined, "DELETE"));
 export const undoChange = (proposal: string) => save(() => apiRequest(IntegrationChanged, `/integrations/undo/${encodeURIComponent(proposal)}`, {}));
 export const addIntegration = (ask: AddIntegrationRequest) => save(() => apiRequest(IntegrationChanged, "/integrations", ask));
+
+/** How the helper's check of a source is going. `first` moves it to the front. */
+export const readCheck = (ask: { location: string; commit?: string; first: boolean }) => apiRequest(SourceCheck, "/integrations/source-check", ask);
+export const checkNow = (id: string) => read(() => apiRequest(IntegrationsResponse, `${at(id)}/check-now`, {}));
+/** "Don't show again", and bringing them back. Shown at once, like a setting. */
+export function hideIssues(id: string, ids: string[], hidden: boolean): Promise<unknown> {
+  if (state.data) set({ ...state, data: { ...state.data, integrations: state.data.integrations.map((i) => (i.id === id ? { ...i, issues: i.issues.map((it) => (ids.includes(it.id) ? { ...it, hidden } : it)) } : i)) } });
+  return save(() => apiRequest(IntegrationsResponse, `${at(id)}/issues`, { ids, hidden }));
+}
 
 export const lookInside = (location: string) => apiRequest(Look, "/integrations/look", { location });
 export const readGallery = (text?: string) => apiRequest(GalleryResponse, `/integrations/gallery${text ? `?q=${encodeURIComponent(text)}` : ""}`);

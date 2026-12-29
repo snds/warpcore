@@ -6,6 +6,7 @@ import { createServer } from "node:net";
 import { basename, join } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { z } from "zod";
 import type { ThisComputer } from "@warpcore/contracts/this-computer";
 import { GatewayError, readStream, toWire, type ChatMessage, type GatewayStream } from "../../gateway";
 import { environment } from "./programs";
@@ -58,6 +59,16 @@ const it = spawn(file, args, { stdio: "ignore", windowsHide: true });
 it.once("error", () => process.exit(1)).once("exit", () => process.exit(1));
 process.stdin.on("error", () => {}).on("close", () => it.kill()).resume();
 `;
+
+const Odds = z.object({ choices: z.array(z.object({ logprobs: z.object({ content: z.array(z.object({ top_logprobs: z.array(z.object({ token: z.string(), logprob: z.number() })) })).min(1) }) })).min(1) });
+/** How much of what it might have said first is yes, against no. */
+function surely(answer: z.infer<typeof Odds>): number {
+  const first = answer.choices[0]!.logprobs.content[0]!.top_logprobs;
+  const of = (word: string) => first.filter((it) => it.token.trim().toLowerCase() === word).reduce((sum, it) => sum + Math.exp(it.logprob), 0);
+  const [yes, no] = [of("yes"), of("no")];
+  if (yes + no === 0) throw new GatewayError("gateway_error");
+  return yes / (yes + no);
+}
 
 const there = (file: string) => access(file).then(() => true, () => false);
 const sizeOf = (file: string) => stat(file).then((it) => it.size, () => 0);
@@ -332,6 +343,26 @@ export function createHelper({ folder, fetchFn = fetch, parts = usual(), waits =
       }
       return { model: HELPER_NAME, routing: "primary", chunks: chunks() };
     },
+
+    /** How sure it is that the answer to a yes-or-no question is yes, 0 to 1. */
+    async yes(messages: ChatMessage[], signal: AbortSignal): Promise<number> {
+      busy += 1;
+      clearTimeout(idle);
+      try {
+        const { url, key } = await within(up(), signal);
+        const response = await fetch(`${url}/v1/chat/completions`, {
+          method: "POST",
+          redirect: "error",
+          headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
+          signal,
+          body: JSON.stringify({ messages: messages.map(toWire), temperature: 0, max_tokens: 2, logprobs: true, top_logprobs: 10 }),
+        });
+        if (!response.ok) throw new GatewayError("gateway_error");
+        return surely(Odds.parse(await response.json()));
+      } finally {
+        rest();
+      }
+    },
   };
 }
 export type Helper = ReturnType<typeof createHelper>;
@@ -343,4 +374,5 @@ export const noHelper = (): Helper => ({
   get: () => undefined,
   stop: () => undefined,
   stream: () => Promise.reject(new GatewayError("unreachable")),
+  yes: () => Promise.reject(new GatewayError("unreachable")),
 });

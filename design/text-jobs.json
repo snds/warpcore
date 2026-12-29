@@ -350,6 +350,21 @@
     "without": "The fields take any number, and one out of range can't be saved."
   },
   {
+    "text": "Does more than it says",
+    "job": "state",
+    "without": "Nothing else on the row says why the part was left out."
+  },
+  {
+    "text": "Noticed by the helper. It can be wrong.",
+    "job": "limit",
+    "without": "A guess by a small model reads like a proven fact, and someone turns down a good tool."
+  },
+  {
+    "text": "{…}, line {…}",
+    "job": "state",
+    "without": "There's no way to tell where to look, or which of two like issues this is."
+  },
+  {
     "text": "For the work they do in chats, threads, and automations",
     "job": "consequence",
     "without": "An account given to agents is used without asking, and nothing else says where."
