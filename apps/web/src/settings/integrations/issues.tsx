@@ -10,7 +10,7 @@ import { RiskMark, Reasons } from "./risk";
 import { hideIssues } from "./store";
 import { issueWords, openIssues, SHOWN_ISSUES } from "./words";
 
-const Mark = ({ issue }: { issue: Issue }) => <Icon name={issue.rating === "clear-risk" ? "warning--alt" : "view"} className={issue.rating === "clear-risk" ? "text-critical-text" : "text-warning-text"} />;
+const Mark = ({ issue }: { issue: Issue }) => <Icon name={issue.rating === "clear-risk" ? "warning--alt" : "view"} tone={issue.rating === "clear-risk" ? "destructive" : undefined} />;
 
 /** On the list: how many there are, and on hover or focus what they are. Red when one is a clear risk. */
 export function IssueCount({ i }: { i: Integration }) {

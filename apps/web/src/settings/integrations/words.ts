@@ -178,20 +178,20 @@ export const withNoticed = (look: Look, noticed: Noticed[]): Looked => ({
   noticed,
   parts: look.parts.map((p) => (riskOf(p) || !noticed.some((n) => n.part === p.id) ? p : { ...p, rating: "worth-a-look" })),
 });
-/** What a part can reach for that it may not mention, after its name: "Contrast checker reads your browser history". */
+/** What a part can reach for that it may not mention, after its name: "Contrast checker looks at your browser history". */
 export const REACHES: Record<string, string> = {
   conceal: "Tells agents to keep something from you",
   typing: "Records what you type",
   wallet: "Looks for your crypto wallet",
-  browser: "Reads your browser history or cookies",
-  personal: "Reads your messages, mail, or contacts",
+  browser: "Looks at your browser history or cookies",
+  personal: "Looks at your messages, mail, or contacts",
   screen: "Records your screen, camera, or microphone",
-  clipboard: "Reads what you copied",
+  clipboard: "Looks at what you copied",
   environment: "Collects your saved settings and keys",
   documents: "Looks through your files",
   delete: "Deletes your files",
   agent: "Changes your agents' settings",
-  startup: "Runs by itself later",
+  startup: "Can start by itself later",
   publish: "Publishes things as you",
   computer: "Collects details about your computer",
   send: "Sends something online",

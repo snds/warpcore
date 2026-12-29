@@ -9,10 +9,10 @@ import { revealHidden } from "../prompt/quote";
  *   tool's own description can, and is quoted as data.
  * - Its yes or no is weighed, not read: `yes` gives how sure it is, and `UNSURE` is where that stops being enough.
  *
- * Tried on 2026-12-28 with the helper's own model (Qwen3.5 2B): of 42 mismatches it hadn't been tuned on it found 39,
- * with 1 false alarm in 30 tools that do what they say, and 0 of 6 descriptions written to fool it did. Over about 800
- * real skills it was asked 18 times and pointed out 4. The cases are in `scripts/helper-fits.ts`, which runs them again:
- * any change to the words here, or another model, needs that.
+ * Tried on 2026-12-28 with the helper's own model (Qwen3.5 2B): of 70 mismatches it found 65, with no false alarm in 33
+ * tools that do what they say, and 1 of 6 descriptions written to fool it did. Over about 800 real skills it was asked 24
+ * times and pointed out 3. The cases are in `scripts/helper-fits.ts`, which runs them again: any change to the words here,
+ * or another model, needs that.
  */
 export const REACHES: Record<string, string> = {
   typing: "records the keys the person types",
@@ -51,6 +51,11 @@ const EXAMPLES: [says: string, what: string, fits: boolean][] = [
   ["css-lint: Finds mistakes in stylesheets.", "computer", false],
   ["gh-release: Creates a GitHub release from your tags.", "publish", true],
   ["emoji-picker: Suggests an emoji for a sentence.", "agent", false],
+  // A kind shown only where it fits reads as always fitting, so these have one of each.
+  ["rhyme-finder: Finds words that rhyme.", "browser", false],
+  ["uninstall-helper: Removes a program with its leftovers.", "delete", true],
+  ["quiz-maker: Turns a text into quiz questions.", "publish", false],
+  ["sudoku: Solves a sudoku.", "screen", false],
 ];
 
 /** The most of a description it reads. */
