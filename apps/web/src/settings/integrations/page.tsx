@@ -7,7 +7,7 @@ import { useProjectNames } from "../../shell/projects";
 import { RowGroup } from "../../shell/row-group";
 import { useToast, useUndoToast } from "../../shell/toasts";
 import { wordsFor } from "../models/words";
-import { Account, accountOf, hosted, signOutOf, useAccounts } from "./accounts";
+import { Account, accountOf, hosted, severalOf, signOutOf, useAccounts } from "./accounts";
 import { Choice, INTEGRATIONS, notReady, OpenLink, Page, Tile } from "./shared";
 import { changeIntegration, removeIntegration, restorePart, undoChange, updateIntegration, useIntegrations } from "./store";
 import { DecideUpdates } from "./updates";
@@ -332,7 +332,7 @@ export function IntegrationPage({ id }: { id: string }) {
           }}
         >
           <ConfirmDialogConsequences>
-            {hosted(i).some((p) => ["in", "out"].includes(accountOf(p, accounts) ?? "")) && <ConfirmDialogConsequence icon="logout">Warpcore signs out and forgets the account.</ConfirmDialogConsequence>}
+            {hosted(i).some((p) => !severalOf(p, accounts) && ["in", "out"].includes(accountOf(p, accounts) ?? "")) && <ConfirmDialogConsequence icon="logout">Warpcore signs out and forgets the account.</ConfirmDialogConsequence>}
             <ConfirmDialogConsequence icon="checkmark">Files you edited stay in your workspace.</ConfirmDialogConsequence>
           </ConfirmDialogConsequences>
         </ConfirmDialog>

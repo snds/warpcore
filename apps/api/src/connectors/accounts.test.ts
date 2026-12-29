@@ -37,7 +37,9 @@ function setup() {
   const signIn = async (who: string, more: Parameters<typeof apps.add>[4] = { another: true }) => {
     app.person(who);
     const started = await apps.add("ann", app.url, { read: "always", change: "ask", delete: "never" }, undefined, more);
-    return apps.finish(app.approve((started as { signIn: string }).signIn), "ann");
+    const kept = await apps.finish(app.approve((started as { signIn: string }).signIn), "ann");
+    // The person says who uses a new one.
+    return more.another && !more.project && kept.addedAt === kept.changedAt ? apps.change("ann", kept.id, { usedBy: "agents" }) : kept;
   };
   return { app, apps, signIn };
 }
@@ -53,6 +55,22 @@ describe("several accounts of one app", () => {
     expect(app.seen.calls.filter((it) => it.name === "find_pages").map((it) => it.by)).toEqual(["ann@home.example", "ann@work.example"]);
     // The app lists Warpcore once.
     expect(app.seen.registered).toBe(1);
+  });
+
+  it("keeps one more account for the person until they say who uses it", async () => {
+    const { app, apps, signIn } = setup();
+    await signIn("a@x.example");
+    app.person("b@x.example");
+    const started = (await apps.add("ann", app.url, undefined, undefined, { another: true })) as { signIn: string };
+    expect(await apps.finish(app.approve(started.signIn), "ann")).toMatchObject({ usedBy: "you" });
+    expect((await using(apps)).free.map((it) => it.account)).toEqual(["a@x.example"]);
+  });
+
+  it("shares one switch and one set of rules", async () => {
+    const { apps, signIn } = setup();
+    const [a] = [await signIn("a@x.example"), await signIn("b@x.example")];
+    await apps.change("ann", a.id, { enabled: false, rules: { read: "ask", change: "never", delete: "never" }, account: "Home" });
+    expect((await apps.list("ann")).map((it) => [it.account, it.enabled, it.rules.read])).toEqual([["Home", false, "ask"], ["b@x.example", false, "ask"]]);
   });
 
   it("adds nothing when the browser signed in the same account again", async () => {
@@ -95,9 +113,10 @@ describe("which account a chat uses", () => {
     expect((await using(apps, P1)).account?.id).toBe(a.id);
     await choose({ in: "chat", id: CHAT! });
     expect((await using(apps, P1)).account?.id).toBe(c.id);
-    // Removed: what pointed at it lets the next place decide.
+    // Removed: the project that picked it has none, and never goes on as somebody else.
     await apps.remove("ann", c.id);
-    expect((await using(apps, P1)).account?.id).toBe(b.id);
+    expect(await using(apps, P1)).toMatchObject({ off: true, account: null });
+    expect((await using(apps, P2)).account?.id).toBe(b.id);
   });
 
   it("is none where the project leaves the app out, even if the chat had picked one", async () => {

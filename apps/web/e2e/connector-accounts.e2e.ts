@@ -1,0 +1,155 @@
+import { expect, test, type Page } from "@playwright/test";
+import { expectNoBlockingViolations as clean } from "./support/axe";
+
+/** Several accounts of one app (accounts canvas, approved 2026-12-28), against a fake API. */
+const NOTION = "https://mcp.notion.com/mcp";
+const GARDEN = "44444444-4444-4444-8444-444444444444";
+const account = (more: object = {}) => ({
+  id: "11111111-1111-4111-8111-111111111111", name: "Notion", url: NOTION, account: "ana@example.com", usedBy: "you", kind: "personal", onlyProject: null, listed: true, enabled: true, state: "connected",
+  rules: { read: "always", change: "ask", delete: "never" },
+  abilities: [{ name: "search", title: "Search", kind: "read" }, { name: "create", title: "Create pages", kind: "change" }],
+  addedAt: "2026-12-23T10:00:00Z", changedAt: "2026-12-23T10:00:00Z", ...more,
+});
+const home = account();
+const agents = account({ id: "33333333-3333-4333-8333-333333333333", account: "bots@example.com", usedBy: "agents", addedAt: "2026-12-24T10:00:00Z", changedAt: "2026-12-24T10:00:00Z" });
+type Choice = { app: string; place: { in: string; id?: string }; account?: string | null };
+
+async function open(page: Page, at: string, apps: ReturnType<typeof account>[], { here = true, choices = [] as Choice[] } = {}) {
+  const world = { apps, choices, sent: [] as { method: string; path: string; body: unknown }[] };
+  // The desktop app keeps its page, and hands the address to the person's browser.
+  await page.route("https://mcp.notion.com/**", (r) => r.abort("aborted"));
+  await page.route("**/api/**", (r) => {
+    const path = new URL(r.request().url()).pathname.replace("/api", "");
+    const method = r.request().method();
+    const body = r.request().postDataJSON() as Record<string, unknown> | null;
+    const json = (it: unknown, status = 200) => r.fulfill({ status, json: it });
+    if (path === "/health") return json({ ok: true });
+    if (path === "/me") return json({ identity: { email: here ? "you@this-computer.local" : "viewer@example.com", sub: "local" } });
+    if (path === "/aliases") return json({ aliases: [] });
+    if (path === "/sessions") return json({ sessions: [] });
+    if (path === "/projects") return json({ projects: [{ id: GARDEN, name: "Garden", folder: "garden", partition: "personal", archived: false, unsorted: false, createdAt: "2026-12-01T10:00:00Z", updatedAt: "2026-12-01T10:00:00Z" }] });
+    if (path === "/connectors") return json({ connectors: [], apps: [], github: false });
+    if (!path.startsWith("/connectors/apps")) return json({ error: { code: "not_found", message: "No such route." } }, 404);
+    const rest = path.replace("/connectors/apps", "");
+    if (method !== "GET") world.sent.push({ method, path: rest, body });
+    if (rest === "/choices") {
+      const next = body as Choice | null;
+      if (method === "PUT") world.choices = [...world.choices.filter((it) => JSON.stringify(it.place) !== JSON.stringify(next!.place)), ...(next!.account === undefined ? [] : [next!])];
+      return json({ choices: world.choices });
+    }
+    if (method === "GET") return json({ available: true, apps: world.apps });
+    if (method === "POST") return json({ signIn: "https://mcp.notion.com/authorize?state=x" });
+    const one = world.apps.find((it) => rest === `/${it.id}`)!;
+    if (method === "PATCH") return json({ app: Object.assign(one, body) });
+    world.apps = world.apps.filter((it) => it !== one);
+    return json({ ok: true });
+  });
+  await page.goto(at);
+  return world;
+}
+const APP = "/settings/connectors/notion";
+const group = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
+const accounts = (page: Page) => page.locator("[data-account]");
+const pickIn = async (page: Page, box: ReturnType<Page["getByRole"]>, name: string) => {
+  await box.click();
+  await page.getByRole("option", { name }).click();
+};
+
+test.describe("desktop", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test("one account shows its name and nothing else about accounts", async ({ page }) => {
+    await open(page, "/settings/connectors", [{ ...home }]);
+    await expect(page.locator('[data-connector="notion"]')).toContainText("ana@example.com");
+    await page.locator('[data-connector="notion"]').getByRole("button", { name: /^Notion/ }).click();
+    await expect(accounts(page)).toHaveCount(1);
+    await expect(group(page, "Which one to use")).toHaveCount(0);
+    await clean(page);
+  });
+
+  test("another one: the browser signs in, then it asks who uses it", async ({ page }) => {
+    const world = await open(page, APP, [{ ...home }]);
+    await page.getByRole("button", { name: "Add account" }).click();
+    await expect(page.getByRole("dialog", { name: "Sign in to Notion" })).toBeVisible();
+    world.apps = [...world.apps, { ...agents, usedBy: "you" }];
+    const add = page.getByRole("dialog", { name: "Add bots@example.com?" });
+    await expect(add.getByRole("radio", { name: /Your agents/ })).toBeChecked();
+    await clean(page);
+    await add.getByRole("radio", { name: "Work", exact: true }).click();
+    await add.getByRole("button", { name: "Add account" }).click();
+    await expect(add).toBeHidden();
+    expect(world.sent).toEqual([
+      { method: "POST", path: "", body: { url: NOTION, another: true } },
+      { method: "PATCH", path: `/${agents.id}`, body: { usedBy: "agents", kind: "work" } },
+    ]);
+    await expect(accounts(page).nth(1)).toContainText("Work");
+  });
+
+  test("the same account coming back says so, and one given up on is signed out again", async ({ page }) => {
+    const world = await open(page, `${APP}?account=${home.id}`, [{ ...home, changedAt: "2026-12-25T10:00:00Z" }], { here: false });
+    const same = page.getByRole("dialog", { name: "Notion signed you in as ana@example.com again" });
+    await expect(same).toBeVisible();
+    await expect(page).toHaveURL(/\/connectors\/notion$/);
+    await clean(page);
+    await same.getByRole("button", { name: "Cancel" }).click();
+    world.apps = [{ ...home }, { ...agents, account: "", usedBy: "you" }];
+    await page.goto(`${APP}?account=${agents.id}`);
+    const add = page.getByRole("dialog", { name: "Add this Notion account?" });
+    await add.getByRole("button", { name: "Add account" }).click();
+    await expect(add).toContainText("Enter a name.");
+    await clean(page);
+    await add.getByRole("button", { name: "Cancel" }).click();
+    await expect(accounts(page)).toHaveCount(1);
+    expect(world.sent).toEqual([{ method: "DELETE", path: `/${agents.id}`, body: null }]);
+  });
+
+  test("which one to use, by default and in one project", async ({ page }) => {
+    const world = await open(page, APP, [{ ...home }, { ...agents }]);
+    const which = group(page, "Which one to use");
+    await expect(which.getByRole("combobox", { name: "Work your agents do" })).toContainText("bots@example.com");
+    await expect(which).toContainText("The same in every project");
+    await clean(page);
+    await which.getByRole("button", { name: "Change projects" }).click();
+    const dialog = page.getByRole("dialog", { name: "Notion in your projects" });
+    await pickIn(page, dialog.getByRole("combobox", { name: "Account in Garden" }), "ana@example.com");
+    await expect(dialog.getByRole("combobox")).toContainText("ana@example.com");
+    await clean(page);
+    await dialog.getByRole("button", { name: "Done" }).click();
+    await expect(which).toContainText("Garden: ana@example.com");
+    expect(world.choices).toEqual([{ app: NOTION, place: { in: "project", id: GARDEN }, account: home.id }]);
+  });
+
+  test("one account: a new name, who uses it; removing it shows what uses it, and gives that another", async ({ page }) => {
+    const world = await open(page, `/settings/connectors/${agents.id}`, [{ ...home }, { ...agents }], { choices: [{ app: NOTION, place: { in: "project", id: GARDEN }, account: agents.id }] });
+    await expect(group(page, "Used by")).toContainText("Every project");
+    await clean(page);
+    await page.getByRole("textbox", { name: "Name" }).fill("Bots");
+    await page.getByRole("textbox", { name: "Name" }).press("Enter");
+    await expect(page.getByRole("heading", { name: "Bots" }).first()).toBeVisible();
+    await page.getByRole("button", { name: "Remove account…" }).click();
+    const sure = page.getByRole("alertdialog", { name: "Remove Bots?" }).or(page.getByRole("dialog", { name: "Remove Bots?" }));
+    await expect(sure.getByRole("combobox", { name: "In Garden, instead" })).toContainText("None");
+    await pickIn(page, sure.getByRole("combobox", { name: "In Garden, instead" }), "ana@example.com");
+    await clean(page);
+    await sure.getByRole("button", { name: "Remove", exact: true }).click();
+    await expect(page).toHaveURL(/\/connectors\/notion$/);
+    await expect(accounts(page)).toHaveCount(1);
+    expect(world.sent.at(-1)).toMatchObject({ method: "DELETE", path: `/${agents.id}` });
+    expect(world.choices[0]).toMatchObject({ account: home.id });
+  });
+});
+
+test.describe("phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("an account opens from its app, and Back returns there", async ({ page }) => {
+    await open(page, APP, [{ ...home }, { ...agents }], { here: false });
+    await expect(page.getByRole("switch", { name: "On" })).toBeChecked();
+    await clean(page);
+    await accounts(page).nth(1).getByRole("button").first().tap();
+    await expect(page.getByRole("textbox", { name: "Name" })).toHaveValue("bots@example.com");
+    await clean(page);
+    await page.getByRole("button", { name: "Back to Notion" }).tap();
+    await expect(accounts(page)).toHaveCount(2);
+  });
+});
