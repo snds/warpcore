@@ -270,7 +270,7 @@ test.describe("desktop", () => {
     await page.keyboard.press("Enter");
     const dialog = page.getByRole("dialog", { name: "Add Polish?" });
     await expect(dialog.getByRole("group", { name: "Use it when I mention" }).getByRole("button")).toHaveCount(12);
-    await expect(dialog.getByRole("button", { name: "Show all 521" })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Show all" })).toBeVisible();
     await dialog.getByRole("button", { name: "Add Polish" }).click();
     await expect(dialog).toHaveCount(0);
     const sent = world.asked.find((a) => a.call === "POST /integrations")!.body;

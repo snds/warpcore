@@ -213,7 +213,18 @@ export function AddIntegration({ location, name, onClose }: { location: string; 
         </RowGroup>
         {offered.length > 0 && (
           <div className="flex flex-col gap-2">
-            <SectionHeader title="Use it when I mention" level={2} />
+            <SectionHeader
+              title="Use it when I mention"
+              level={2}
+              action={
+                !allPhrases &&
+                offered.length > PHRASES && (
+                  <Button variant="ghost" size="sm" onClick={() => setAllPhrases(true)}>
+                    Show all
+                  </Button>
+                )
+              }
+            />
             <FilterChipGroup type="multiple" label="Use it when I mention" value={words} onValueChange={setWords}>
               {(allPhrases ? offered : offered.slice(0, PHRASES)).map((p) => (
                 <FilterChip key={p.text} value={p.text} keepCase disabled={busy}>
@@ -221,11 +232,6 @@ export function AddIntegration({ location, name, onClose }: { location: string; 
                 </FilterChip>
               ))}
             </FilterChipGroup>
-            {!allPhrases && offered.length > PHRASES && (
-              <Button variant="ghost" size="sm" className="self-start" onClick={() => setAllPhrases(true)}>
-                {`Show all ${offered.length}`}
-              </Button>
-            )}
           </div>
         )}
         {found.length > 0 && (

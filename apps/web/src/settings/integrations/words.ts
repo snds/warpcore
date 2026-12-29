@@ -151,7 +151,7 @@ const CHECKS: Record<LookCheck["id"], { icon: IconName; bad: string }> = {
   licence: { icon: "license", bad: "Some parts have no license" },
   complete: { icon: "document", bad: "Some files couldn't be read" },
   "works-here": { icon: "warning--alt", bad: "Some parts don't run on this computer" },
-  hidden: { icon: "warning--alt", bad: "Hidden text in its files" },
+  hidden: { icon: "warning--alt", bad: "Hidden text in its docs" },
   security: { icon: "warning--alt", bad: "Known security problems" },
   "runs-by-itself": { icon: "terminal", bad: "Installing it runs code" },
   account: { icon: "user", bad: "Needs an account" },
@@ -167,7 +167,7 @@ const STOPS: Partial<Record<LookCheck["id"], string>> = {
 };
 export const whyBlocked = (look: Look) => problems(look).filter((c) => c.state === "stop").map((c) => ({ why: STOPS[c.id] ?? `${c.bad}.`, places: c.seen.map(place) }));
 /** What to know before adding it, and where each was seen. */
-export const goodToKnow = (look: Look) => problems(look).map((c) => ({ ...c, bad: c.id === "hidden" ? "Hidden text in its docs" : c.bad }))
+export const goodToKnow = (look: Look) => problems(look)
   // Each place says what it's about, because they're listed together.
   .map((c) => ({ ...c, places: c.seen.map((s) => `${c.bad}: ${place(s)}`) }));
 const problems = (look: Look) => look.checks.filter((c) => c.state === "stop" || c.state === "warn").sort((a, b) => Number(b.state === "stop") - Number(a.state === "stop")).map((c) => ({ ...c, ...CHECKS[c.id] }));
