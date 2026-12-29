@@ -252,6 +252,31 @@ test.describe("desktop", () => {
     await expect(dialog.getByRole("button", { name: /^Add/ })).toHaveCount(0);
   });
 
+  test("a flagged part is left out, and can be added anyway unless it's a trap", async ({ page }) => {
+    const part = (id: string, flag?: object) => ({ id, kind: "skill", group: "reads", name: id, licence: "MIT", ...(flag && { flag }) });
+    const parts = [
+      part("draw"),
+      part("write", { why: "hidden", seen: ["write/SKILL.md:9: zero-width space"], can: true }),
+      part("trap", { why: "hidden", seen: ["trap/SKILL.md:3: tag character"], can: false }),
+    ];
+    const world = await open(page, "/settings/integrations/~find", { look: { ...LOOK, parts, phrases: [], checks: [] } });
+    await page.getByRole("searchbox", { name: "Find integrations" }).fill("github.com/example/polish");
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Add Polish?" });
+    const out = dialog.getByRole("list", { name: "Left out for safety" });
+    await expect(out.getByRole("listitem")).toHaveCount(2);
+    await expect(out).toContainText("Always left out");
+    await clean(page);
+    await shot(page, "left-out");
+    await expect(out.getByRole("button")).toHaveCount(1);
+    await out.getByRole("button", { name: "Add anyway: write" }).click();
+    await expect(out.getByRole("button", { name: "Leave out: write" })).toBeVisible();
+    await dialog.getByRole("button", { name: "Add Polish" }).click();
+    await expect(dialog).toHaveCount(0);
+    const sent = AddIntegrationRequest.parse(world.asked.find((a) => a.call === "POST /integrations")!.body);
+    expect([sent.parts, sent.consent]).toEqual([["draw", "write"], ["write/anyway"]]);
+  });
+
   test("a source that failed says why, and the last lists stay", async ({ page }) => {
     const failed = { why: "busy", again: new Date(Date.now() + 12 * 60_000).toISOString() };
     await open(page, "/settings/integrations/~find", { gallery: { listings: LISTINGS, sources: [{ id: "github", updated: days(0.1) }, { id: "npm", updated: days(1), failed }], updated: days(0.1), stale: false } });

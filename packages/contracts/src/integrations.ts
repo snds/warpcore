@@ -139,13 +139,19 @@ export type LookCheck = z.infer<typeof LookCheck>;
 export const Phrase = z.object({ text: z.string(), parts: z.array(z.string()).default([]), strength: z.enum(["strong", "weak"]) });
 export type Phrase = z.infer<typeof Phrase>;
 
+/** Why a part starts left out, and where it was seen. `can` is whether the person may add it anyway. */
+export const PartFlag = z.object({ why: z.enum(["hidden", "security"]), seen: z.array(z.string()).default([]), can: z.boolean() });
+export type PartFlag = z.infer<typeof PartFlag>;
+/** The yes for a flagged part, in `consent`. */
+export const anyway = (part: string) => `${part}/anyway`;
+
 export const Look = z.object({
   location: z.string(),
   commit: z.string().optional(),
   name: z.string(),
   description: z.string().optional(),
   licence: z.string(),
-  parts: z.array(z.object({ id: z.string(), kind: PartKind, group: PartGroup, name: z.string(), description: z.string().optional(), licence: z.string() })),
+  parts: z.array(z.object({ id: z.string(), kind: PartKind, group: PartGroup, name: z.string(), description: z.string().optional(), licence: z.string(), flag: PartFlag.optional() })),
   checks: z.array(LookCheck),
   phrases: z.array(Phrase).default([]),
 });
