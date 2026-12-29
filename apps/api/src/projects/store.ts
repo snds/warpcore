@@ -1,7 +1,7 @@
 import { type AnyColumn, and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Project } from "@warpcore/contracts";
 import type { Db } from "../db/client";
-import { automations, docs, downloadSources, projects, sessions, tasks } from "../db/schema";
+import { accountChoices, automations, docs, downloadSources, projects, sessions, tasks } from "../db/schema";
 
 export type ProjectRow = typeof projects.$inferSelect;
 
@@ -199,6 +199,7 @@ export function createProjectStore(db: Db) {
         const gone = await tx.delete(docs).where(mine(docs)).returning({ id: docs.id });
         await tx.delete(automations).where(mine(automations));
         await tx.delete(sessions).where(mine(sessions));
+        await tx.delete(accountChoices).where(and(eq(accountChoices.ownerSub, ownerSub), eq(accountChoices.place, `project:${id}`)));
         await tx.delete(projects).where(and(eq(projects.ownerSub, ownerSub), eq(projects.id, id)));
         return { deletedDocs: gone.map((d) => d.id) };
       });
