@@ -51,7 +51,7 @@ export function connectedAppRoutes(apps: ConnectedApps | null, isOwner: (identit
     const done = await finish(back, c.get("identity").sub).catch(() => false);
     // On a server the sign-in took over Warpcore's own tab, so it goes straight back.
     // An app's own page asks about the account that came back.
-    const at = typeof done === "object" && page.startsWith("/settings/connectors/") ? `${page}?account=${done.id}` : page;
+    const at = typeof done === "object" && /^\/(settings\/connectors|projects)\//.test(page) ? `${page}${page.includes("?") ? "&" : "?"}account=${done.id}` : page;
     return done ? c.redirect(at, 303) : c.html(signedInPage(false, page), 400);
   });
   // Which account is used where.

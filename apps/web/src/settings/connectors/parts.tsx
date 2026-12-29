@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AdaptiveDialog, Avatar, AvatarFallback, Badge, Banner, Button, ConfirmDialog, ConfirmDialogConsequence, ConfirmDialogConsequences, Icon, ListRow, RadioGroup, RadioRow, SectionHeader, SegmentedToggle, SegmentedToggleItem, TextField } from "@unicron/ui";
 import { AccountKind, AccountUse, AddAppResponse, nameOfAccount, type AccountChoice, type ConnectedAppView } from "@warpcore/contracts/connected-apps";
 import { apiRequest } from "../../chat/api";
@@ -34,19 +34,18 @@ export const KindToggle = ({ value, onChange }: { value: AccountKind | null; onC
  * Signs in to one more account, and gives back the one that came, or to one of them again. In the desktop app the page
  * opens in the person's browser and this waits; on a server the page goes there and comes back with `?account=`.
  */
-export function useAccountSignIn(app: App | undefined, onAdded: (account: ConnectedAppView) => void) {
+export function useAccountSignIn(onAdded: (account: ConnectedAppView) => void, project?: string) {
   const here = onThisComputer(useViewer());
-  const [wait, setWait] = useState<{ at: string; again: boolean; before: Map<string, string> } | null>(null);
+  const [wait, setWait] = useState<{ app: App; at: string; again: boolean; before: Map<string, string> } | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const start = async (again?: ConnectedAppView) => {
-    if (!app) return;
+  const start = async (app: App, again?: ConnectedAppView) => {
     setBusy(true);
     setProblem(null);
     try {
-      const answer = again ? await apiRequest(AddAppResponse, `/connectors/apps/${again.id}/sign-in`, {}) : await apiRequest(AddAppResponse, "/connectors/apps", { url: app.url, another: true });
+      const answer = again ? await apiRequest(AddAppResponse, `/connectors/apps/${again.id}/sign-in`, {}) : await apiRequest(AddAppResponse, "/connectors/apps", { url: app.url, another: true, project });
       if ("signIn" in answer) {
-        if (here) setWait({ at: answer.signIn, again: again !== undefined, before: new Map(app.accounts.map((it) => [it.id, it.changedAt])) });
+        if (here) setWait({ app, at: answer.signIn, again: again !== undefined, before: new Map(app.accounts.map((it) => [it.id, it.changedAt])) });
         window.location.assign(answer.signIn);
       } else {
         await readApps();
@@ -59,11 +58,11 @@ export function useAccountSignIn(app: App | undefined, onAdded: (account: Connec
     }
   };
   const came = useRef<ConnectedAppView | undefined>(undefined);
-  const waiting = wait && app && (
+  const waiting = wait && (
     <WaitForSignIn
-      name={app.name}
+      name={wait.app.name}
       done={async () => {
-        const now = (await readApps()).find((it) => it.url === app.url);
+        const now = (await readApps()).find((it) => it.url === wait.app.url);
         came.current = now?.accounts.find((it) => it.state === "connected" && wait.before.get(it.id) !== it.changedAt);
         return came.current !== undefined;
       }}
@@ -78,8 +77,40 @@ export function useAccountSignIn(app: App | undefined, onAdded: (account: Connec
   return { start, busy, problem, waiting };
 }
 
-/** A new account came back: who uses it, before anything does. Leaving signs out of it again. */
-export function NewAccount({ app, account, onClose }: { app: App; account: ConnectedAppView; onClose: () => void }) {
+/** The account a server's sign-in came back with. Taken out of the address, so a reload doesn't ask again. */
+export function useReturned() {
+  const [id, setId] = useState(() => new URLSearchParams(window.location.search).get("account"));
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("account")) return;
+    url.searchParams.delete("account");
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}`);
+  }, []);
+  return [id, setId] as const;
+}
+
+type InProject = { id: string; name: string };
+/** What a sign-in came back with: a new account to say more about, or one that's here already. */
+export function CameBack({ app, id, project, onClose, onAgain }: { app: App; id: string; project?: InProject; onClose: () => void; onAgain: () => void }) {
+  const account = app.accounts.find((it) => it.id === id);
+  if (!account) return null;
+  if (app.accounts.length > 1 && account.addedAt === account.changedAt) return <NewAccount app={app} account={account} project={project} onClose={onClose} />;
+  return account.state === "connected" ? (
+    <SameAccount
+      app={app}
+      account={account}
+      onClose={onClose}
+      onAgain={() => {
+        onClose();
+        onAgain();
+      }}
+    />
+  ) : null;
+}
+
+/** Who uses it, before anything does; from a project, whether it's for that one alone. Leaving signs out of it again. */
+function NewAccount({ app, account, project, onClose }: { app: App; account: ConnectedAppView; project?: InProject; onClose: () => void }) {
+  const [everywhere, setEverywhere] = useState(false);
   const [usedBy, setUsedBy] = useState<AccountUse>("agents");
   const [kind, setKind] = useState<AccountKind>("personal");
   const [name, setName] = useState("");
@@ -102,7 +133,11 @@ export function NewAccount({ app, account, onClose }: { app: App; account: Conne
   const add = () => {
     setAsked(true);
     if (!account.account && !name.trim()) return;
-    void run(() => changeAccount(account.id, { usedBy, kind, ...(account.account ? {} : { account: name.trim() }) }));
+    const named = account.account ? {} : { account: name.trim() };
+    void run(async () => {
+      await changeAccount(account.id, project ? { usedBy: "agents", onlyProject: everywhere ? null : project.id, ...named } : { usedBy, kind, ...named });
+      if (project) await choose(app.url, { in: "project", id: project.id }, account.id);
+    });
   };
   return (
     <AdaptiveDialog
@@ -123,6 +158,18 @@ export function NewAccount({ app, account, onClose }: { app: App; account: Conne
     >
       <div className="flex flex-col gap-4">
         {!account.account && <TextField label="Name" autoFocus maxLength={80} value={name} onChange={(e) => setName(e.target.value)} error={asked && !name.trim() ? "Enter a name." : undefined} />}
+        {project ? (
+        <section aria-label="Use it in" className="flex flex-col gap-1">
+          <SectionHeader title="Use it in" level={2} />
+          <div className="row-group">
+            <RadioGroup aria-label="Use it in" value={everywhere ? "every" : "this"} onValueChange={(next) => setEverywhere(next === "every")}>
+              <RadioRow value="this" rule="none" label={project.name} />
+              <RadioRow value="every" rule="none" label="Every project" />
+            </RadioGroup>
+          </div>
+        </section>
+        ) : (
+        <>
         <section aria-label="Who uses it" className="flex flex-col gap-1">
           <SectionHeader title="Who uses it" level={2} />
           <div className="row-group">
@@ -135,6 +182,8 @@ export function NewAccount({ app, account, onClose }: { app: App; account: Conne
         <RowGroup label="Kind" title="Kind">
           <ListRow role="listitem" size="compact" metaStyle="plain" leading={<Icon name="portfolio" tone="muted" />} title="Personal or work" action={<KindToggle value={kind} onChange={setKind} />} />
         </RowGroup>
+        </>
+        )}
         {problem && <Banner tone="critical" size="compact" title="That didn't change" body={problem} />}
       </div>
     </AdaptiveDialog>
@@ -142,7 +191,7 @@ export function NewAccount({ app, account, onClose }: { app: App; account: Conne
 }
 
 /** The browser was still signed in to an account that's here already. */
-export function SameAccount({ app, account, onClose, onAgain }: { app: App; account: ConnectedAppView; onClose: () => void; onAgain: () => void }) {
+function SameAccount({ app, account, onClose, onAgain }: { app: App; account: ConnectedAppView; onClose: () => void; onAgain: () => void }) {
   const name = nameOfAccount(account, app.accounts);
   return (
     <AdaptiveDialog

@@ -1,18 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Button } from "@unicron/ui";
+import { Button, IconButton } from "@unicron/ui";
 import type { BrainNotesResponse, BrainProposal, TaskView } from "@warpcore/contracts";
 import { nextWords } from "../automations/words";
 import { useAutomations } from "../automations/use-automations";
 import { Offline } from "../chat/api";
 import { useConversation } from "../chat/conversation-state";
-import { AUTOMATIONS_PATH, notesPath } from "../chat/route";
+import { AUTOMATIONS_PATH, notesPath, projectSettingsPath } from "../chat/route";
 import { notesApi } from "../notes/notes-api";
 import { offlineNotes } from "../notes/offline-notes";
+import { navigate } from "../shell/navigation";
 import { useProjects } from "../shell/projects";
 import { repoPath } from "../tasks/task-words";
 import { useAllTasks } from "../tasks/tasks-state";
 import { Fact, Line, Part } from "./about-parts";
 import { ContextAsk } from "./context-ask";
+import { ProjectAccounts } from "./project-accounts";
 import { ProjectLimits } from "./project-limits";
 
 /** `warpcore 36`, from a pull request's address, or null when it isn't one. */
@@ -111,7 +113,7 @@ export function AboutProject({ projectId }: { projectId: string }) {
   return (
     <div data-tab="about" data-slot="about-project" className="flex flex-col">
       {project && !project.unsorted && <ContextAsk projectId={projectId} confirmed={project.context?.confirmed ?? true} />}
-      <Part title="This project">
+      <Part title="This project" action={project && !project.unsorted && <IconButton size="icon-sm" icon="add" label="Add a repo" onClick={() => navigate(projectSettingsPath(projectId, "repos"))} />}>
         <dl>
         {project && (
           <Fact label="Folder">
@@ -125,6 +127,7 @@ export function AboutProject({ projectId }: { projectId: string }) {
         )}
         </dl>
       </Part>
+      {project && !project.unsorted && <ProjectAccounts project={project} />}
       <Part
         title="What it knows"
         action={

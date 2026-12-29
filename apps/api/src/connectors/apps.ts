@@ -106,13 +106,12 @@ export function createConnectedApps(options: { db: Db; sealer: Sealer | null; re
     const row = same ?? had.find((it) => it.id === id && (it.who === null || who === null));
     const values = { name: nameOf(url, seen), tools: seen.tools, needsSignIn: false, signInSealed: signIn ? seal({ ownerSub, url }, signIn) : null, ...(who ? { who } : {}), updatedAt: new Date(now()) };
     // Signing in again keeps what the person chose: on or off, what it may do, and what they call it.
-    // One more account waits to hear who uses it. Until then, only a yes gets the agents to it.
-    const usedBy = had.length > 0 && !project ? "you" : "agents";
+    // One more account waits to hear who uses it, or that its project does. Until then, only a yes gets the agents to it.
+    const usedBy = had.length > 0 ? "you" : "agents";
     const [kept] = row
       ? await db.update(connectedApps).set({ ...values, ...(row.account || !who ? {} : { account: who }) }).where(eq(connectedApps.id, row.id)).returning()
       : await db.insert(connectedApps).values({ ownerSub, url, rules, onlyProject: project, account: who ?? "", enabled: had[0]?.enabled ?? true, usedBy, createdAt: values.updatedAt, ...values }).returning();
     if (!kept) throw new AppError("not_found");
-    if (project) await choose(ownerSub, { place: { in: "project", id: project }, app: url, account: kept.id });
     return view(kept);
   }
 
