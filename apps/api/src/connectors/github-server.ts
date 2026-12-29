@@ -15,8 +15,8 @@ import { AppError, viewOf } from "./apps";
 
 /** Warpcore as GitHub knows it. Neither is a secret. */
 export type AppAtGitHub = { clientId: string; slug: string };
-/** Null until Warpcore is registered there. Then a server can sign in, and until then nothing about GitHub changes. */
-export const WARPCORE_AT_GITHUB: AppAtGitHub | null = null;
+/** Its page: github.com/settings/apps/warpcore-by-snds. Signing in with a code has to stay on there (Enable Device Flow). */
+export const WARPCORE_AT_GITHUB: AppAtGitHub = { clientId: "Iv23liCtnxh34zkP0rHX", slug: "warpcore-by-snds" };
 
 const Tokens = z.object({ access_token: z.string().min(1), refresh_token: z.string().optional(), expires_in: z.number().optional() });
 const Kept = z.object({ token: z.string(), refresh: z.string().nullable(), until: z.number().nullable() });
@@ -182,8 +182,12 @@ export function createServerGitHub({ db, sealer, app, fetchFn = fetch, now = Dat
     /** GitHub's page and the code to type there. The account joins the list once that's done. */
     async signIn(ownerSub: string, project: string | null): Promise<{ signIn: string; code: string }> {
       const turn = Symbol("sign-in");
-      const code = Code.safeParse(await post("/login/device/code", {}).catch(() => null));
-      if (!code.success) throw new AppError("no_answer");
+      const answer = await post("/login/device/code", {}).catch(() => null);
+      const code = Code.safeParse(answer);
+      if (!code.success) {
+        console.error(`GitHub gave no code: ${z.object({ error: z.string().regex(/^[a-z_]{1,60}$/) }).safeParse(answer).data?.error ?? "no answer"}`);
+        throw new AppError("no_code");
+      }
       tries.set(ownerSub, turn);
       void follow(ownerSub, turn, code.data, project)
         .catch((err: unknown) => console.error(`GitHub's sign-in didn't finish: ${err instanceof Error ? err.name : "unknown"}`))

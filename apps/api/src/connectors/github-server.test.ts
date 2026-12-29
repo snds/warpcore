@@ -26,7 +26,7 @@ beforeEach(async () => {
 
 /** GitHub, with `who` at its page. `repos`: what each person picked for Warpcore, and whether they may change it. */
 function server(repos: Record<string, Record<string, boolean>>) {
-  const world = { who: "ann", answers: [] as object[], clock: 1_000_000_000_000, ends: false, revoked: new Set<string>(), refreshes: [] as string[], repos, codes: 0 };
+  const world = { off: false, who: "ann", answers: [] as object[], clock: 1_000_000_000_000, ends: false, revoked: new Set<string>(), refreshes: [] as string[], repos, codes: 0 };
   let n = 0;
   const give = (who: string) => ({ access_token: `t-${who}-${++n}`, refresh_token: `r-${who}-${n}`, ...(world.ends ? { expires_in: 28_800 } : {}) });
   const people = ["ann", "ann-bots", "bea"];
@@ -35,6 +35,7 @@ function server(repos: Record<string, Record<string, boolean>>) {
     const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, string>) : {};
     if (hostname === "github.com") {
       expect(body.client_id).toBe("Iv-test");
+      if (pathname === "/login/device/code" && world.off) return Response.json({ error: "device_flow_disabled" });
       if (pathname === "/login/device/code") return Response.json({ device_code: `d${++world.codes}`, user_code: "AB12-34CD", expires_in: 900, interval: 5 });
       if (body.grant_type === "refresh_token") {
         world.refreshes.push(body.refresh_token!);
@@ -150,4 +151,10 @@ it("removing one forgets its sign-in, and reads never use another person's", asy
   expect(await hub.reads("ann/site")).toBeNull();
   await apps.remove("ann", ann.id);
   expect(await db.select().from(connectedApps).where(eq(connectedApps.ownerSub, "ann"))).toEqual([]);
+});
+
+it("says so when GitHub gives no code", async () => {
+  const { world, apps } = server({});
+  world.off = true;
+  await expect(apps.add("ann", GITHUB_URL)).rejects.toMatchObject({ code: "no_code" });
 });
