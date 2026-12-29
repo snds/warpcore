@@ -159,6 +159,10 @@ export type ListingFrom = z.infer<typeof ListingFrom>;
 
 const Failed = z.object({ why: z.enum(["busy", "unreached", "broken"]), again: z.string() });
 
+/** One version of a repository: its commit, and what its maker calls it. */
+export const SourcePin = z.object({ commit: z.string(), version: z.string().optional() });
+export type SourcePin = z.infer<typeof SourcePin>;
+
 export const Listing = z.object({
   id: z.string(),
   name: z.string(),
@@ -172,6 +176,8 @@ export const Listing = z.object({
   created: z.string().optional(),
   licence: z.string().optional(),
   added: z.boolean(),
+  /** The version the person approved; null when they haven't. Left out by an engine that doesn't know approvals. */
+  approved: SourcePin.nullish(),
   /** Why it isn't suggested; only a search returns one that isn't. */
   out: z.union([z.enum(["unread", "nothing-usable", "left-alone"]), z.object({ "looks-like": z.string() })]).optional(),
 });
@@ -248,11 +254,14 @@ const Id = z.string().min(1).max(200);
 /** The most parts one repository can bring. The biggest seen has 566, and a phrase for nearly each. */
 const MOST = 2_000;
 
-export const LookRequest = z.object({ location: Location }).strict();
+/** A whole commit, never a branch: what was approved can't move. */
+const Whole = z.string().regex(/^([0-9a-f]{40}|[0-9a-f]{64})$/);
+/** `commit` looks at that version; without it, the newest. */
+export const LookRequest = z.object({ location: Location, commit: Whole.optional() }).strict();
+export const AddIntegrationRequest = z.object({ location: Location, commit: Commit.optional(), /** Stays at `commit` until a newer version is approved. */ approved: z.boolean().optional(), parts: z.array(Id).max(MOST).optional(), consent: z.array(z.string().max(500)).max(MOST).optional(), phrases: z.array(z.object({ text: z.string().min(1).max(200), parts: z.array(Id).max(MOST) }).strict()).max(MOST).optional() }).strict();
 /** Asks how the helper's check of a source is going. `first` moves it to the front. */
 export const SourceCheckRequest = z.object({ location: Location, commit: z.string().regex(/^[0-9a-f]{7,64}$/).optional(), first: z.boolean().default(false) }).strict();
 export const IssuesRequest = z.object({ ids: z.array(z.string().regex(/^[0-9a-f]{16}$/)).min(1).max(MOST), hidden: z.boolean() }).strict();
-export const AddIntegrationRequest = z.object({ location: Location, commit: Commit.optional(), parts: z.array(Id).max(MOST).optional(), consent: z.array(z.string().max(500)).max(MOST).optional(), phrases: z.array(z.object({ text: z.string().min(1).max(200), parts: z.array(Id).max(MOST) }).strict()).max(MOST).optional() }).strict();
 export type AddIntegrationRequest = z.infer<typeof AddIntegrationRequest>;
 export const IntegrationSettings = z
   .object({
@@ -269,3 +278,30 @@ export type IntegrationSettings = z.infer<typeof IntegrationSettings>;
 export const UpdateIntegrationRequest = z.object({ commit: Commit.optional(), choices: z.record(Id, PartChoice).optional(), consent: z.array(z.string().max(500)).max(MOST).optional() }).strict();
 /** Take parts out of use, or bring them back with null. */
 export const HoldPartsRequest = z.object({ parts: z.record(Id, z.enum(["quarantined", "removed"]).nullable()) }).strict();
+
+/** One version the nightly scan read, waiting for the person's approval. */
+export const WaitingSource = z.object({
+  id: z.string(),
+  name: z.string(),
+  location: z.string(),
+  description: z.string().optional(),
+  licence: z.string().optional(),
+  commit: z.string(),
+  version: z.string().optional(),
+  parts: z.array(z.object({ id: z.string(), kind: PartKind, group: PartGroup, name: z.string(), rating: PartRating, reasons: z.array(PartReason).default([]) })),
+  /** What changed since the approved version, when there is one. */
+  changes: z.array(z.object({ name: z.string(), kind: PartKind, group: PartGroup, what: z.enum(["changed", "new", "gone"]) })).default([]),
+  approved: SourcePin.nullish(),
+  /** Whether this workspace has it as an integration, so approving also updates it. */
+  used: z.boolean(),
+});
+export type WaitingSource = z.infer<typeof WaitingSource>;
+
+/** `available` is false when the sources engine is too old to scan. */
+export const ApprovalsResponse = z.object({ available: z.boolean(), waiting: z.array(WaitingSource), scanned: z.string().nullable(), scanning: z.boolean() });
+export type ApprovalsResponse = z.infer<typeof ApprovalsResponse>;
+export const ApproveRequest = z.object({ id: Id, commit: Whole, skip: z.boolean().optional() }).strict();
+export type ApproveRequest = z.infer<typeof ApproveRequest>;
+/** `undo` takes the approval back; none once it also updated an integration. */
+export const Approved = z.object({ undo: z.string().nullable(), updated: z.boolean() });
+export type Approved = z.infer<typeof Approved>;

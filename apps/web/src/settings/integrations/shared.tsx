@@ -19,16 +19,23 @@ export const OpenLink = ({ href, children }: { href: string; children: ReactNode
 );
 
 /** One of a few words, in a small select at a row's end. */
-export function Choice<T extends string>({ label, value, words, onChange, disabled }: { label: string; value: T; words: Partial<Record<T, string>>; onChange: (next: T) => void; disabled?: boolean }) {
+export function Choice<T extends string>({ label, value, words, does, start, onChange, disabled }: { /** It sits at the left, so its menu opens from there. */ start?: boolean; label: string; value: T; words: Partial<Record<T, string>>; does?: Partial<Record<T, string>>; onChange: (next: T) => void; disabled?: boolean }) {
   return (
     <Select items={words as Record<string, string>} value={value} onValueChange={(next) => next && onChange(next as T)} disabled={disabled}>
       <SelectTrigger size="sm" aria-label={label}>
         <SelectValue />
       </SelectTrigger>
-      <SelectContent align="end">
+      <SelectContent align={start ? "start" : "end"}>
         {(Object.entries(words) as [T, string][]).map(([key, word]) => (
           <SelectItem key={key} value={key}>
-            {word}
+            {does?.[key] ? (
+              <span className="flex flex-col">
+                {word}
+                <span className="type-caption text-text-secondary">{does[key]}</span>
+              </span>
+            ) : (
+              word
+            )}
           </SelectItem>
         ))}
       </SelectContent>
@@ -67,7 +74,7 @@ export function notReady({ data, failed, ownersOnly }: IntegrationsState): React
 }
 
 /** When a list was last read, always beside the button that reads it again. `failures` say what didn't answer. */
-export function LastUpdated({ word = "Last updated", at, busy, failures = [], label, onRefresh }: { word?: string; at: string | null | undefined; busy: boolean; failures?: { name: string; why: string; again: string }[]; label: string; onRefresh: () => void }) {
+export function LastUpdated({ word = "Last updated", working = "Updating", at, busy, failures = [], label, onRefresh }: { word?: string; working?: string; at: string | null | undefined; busy: boolean; failures?: { name: string; why: string; again: string }[]; label: string; onRefresh: () => void }) {
   const ago = agoWords(at);
   return (
     <span className="flex items-center gap-2 type-caption text-text-secondary">
@@ -92,7 +99,7 @@ export function LastUpdated({ word = "Last updated", at, busy, failures = [], la
           </HoverCardContent>
         </HoverCard>
       )}
-      <span role="status">{busy ? "Updating" : ago ? `${word} ${ago}` : null}</span>
+      <span role="status">{busy ? working : ago ? `${word} ${ago}` : null}</span>
       <IconButton size="icon-sm" icon="renew" label={label} disabled={busy} onClick={onRefresh} />
     </span>
   );

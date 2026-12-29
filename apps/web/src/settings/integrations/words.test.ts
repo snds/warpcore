@@ -51,7 +51,7 @@ it("folds many of a kind into one row, and docs with examples", () => {
 it("filters and sorts the lists", () => {
   const now = Date.parse("2026-12-28T00:00:00Z");
   const all = [listing({ id: "old", stars: 9, created: "2025-01-01" }), listing({ id: "new", stars: 1, created: "2026-12-20", topics: ["godot"] }), listing({ id: "pkg", stars: 5, kinds: ["package"], licence: "MIT", created: "2026-12-01" })];
-  const base = { kind: "all", from: "any", good: "any", license: "any", sort: "stars", period: "any" } as const;
+  const base = { show: "approved", kind: "all", from: "any", good: "any", license: "any", sort: "stars", period: "any" } as const;
   const ids = (f: object) => filtered(all, { ...base, ...f }, now).map((l) => l.id);
   expect(ids({})).toEqual(["old", "pkg", "new"]);
   expect(ids({ period: "month", sort: "new" })).toEqual(["new", "pkg"]);

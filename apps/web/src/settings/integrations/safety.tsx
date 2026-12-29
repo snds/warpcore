@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button, EmptyState, Icon, ListRow, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Skeleton } from "@unicron/ui";
+import { Button, EmptyState, Icon, ListRow, Skeleton } from "@unicron/ui";
 import { type SourceChecker, SourceSafety } from "@warpcore/contracts/integrations";
 import { type Lesson, LessonsResponse, ThisComputer } from "@warpcore/contracts/this-computer";
 import { apiRequest } from "../../chat/api";
@@ -8,7 +8,9 @@ import { navigate } from "../../shell/navigation";
 import { RowGroup } from "../../shell/row-group";
 import { useToast } from "../../shell/toasts";
 import { wordsFor } from "../models/words";
-import { Page, Tile } from "./shared";
+import { useApprovals } from "./approvals";
+import { Choice, Page, Tile } from "./shared";
+import { setStartWith, SHOW, SHOW_DOES, startWith } from "./start-with";
 import { forgetLesson, loadIntegrations } from "./store";
 import { REACHES } from "./words";
 
@@ -27,6 +29,8 @@ export function SafetyPage() {
   const [fine, setFine] = useState<SourceLesson[]>([]);
   const [failed, setFailed] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [start, setStart] = useState(startWith);
+  const approvals = useApprovals().data?.available;
   const keep = ({ lessons }: LessonsResponse) => setFine(lessons.filter((it) => it.about === "sources"));
   const load = () => {
     setFailed(null);
@@ -77,9 +81,33 @@ export function SafetyPage() {
       </div>,
     );
   const choices = (Object.keys(WHO) as SourceChecker[]).filter((it) => it !== "helper" || safety.helper !== "missing");
+  const pick = (key: "name" | "about") => Object.fromEntries(choices.flatMap((it) => (WHO[it][key] ? [[it, WHO[it][key]]] : []))) as Partial<Record<SourceChecker, string>>;
   const stopped = safety.by === "helper" && safety.helper === "off" ? { title: "The helper is off", label: "Turn on", act: turnOn } : safety.by === "claude" && !safety.claude ? { title: "Claude isn't connected", label: "Connect", act: () => navigate(settingsPath("models")) } : null;
   return page(
     <>
+      {approvals && (
+        <RowGroup label="Finding" title="Finding">
+          <ListRow
+            role="listitem"
+            size="compact"
+            metaStyle="plain"
+            leading={<Icon name="search" tone="muted" />}
+            title="Start with"
+            action={
+              <Choice
+                label="Start with"
+                value={start}
+                words={SHOW}
+                does={SHOW_DOES}
+                onChange={(show) => {
+                  setStart(show);
+                  setStartWith(show);
+                }}
+              />
+            }
+          />
+        </RowGroup>
+      )}
       <RowGroup label="Helper's check" title="Helper's check">
         <ListRow
           role="listitem"
@@ -87,23 +115,7 @@ export function SafetyPage() {
           metaStyle="plain"
           leading={<Icon name="machine-learning-model" tone="muted" />}
           title="Done by"
-          action={
-            <Select items={Object.fromEntries(choices.map((it) => [it, WHO[it].name]))} value={safety.by} onValueChange={(next) => next && choose(next as SourceChecker)}>
-              <SelectTrigger size="sm" aria-label="Done by">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent align="end">
-                {choices.map((it) => (
-                  <SelectItem key={it} value={it}>
-                    <span className="flex flex-col">
-                      {WHO[it].name}
-                      {WHO[it].about && <span className="type-caption text-text-secondary">{WHO[it].about}</span>}
-                    </span>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          }
+          action={<Choice label="Done by" value={safety.by} words={pick("name")} does={pick("about")} onChange={choose} />}
         />
         {stopped && (
           <ListRow

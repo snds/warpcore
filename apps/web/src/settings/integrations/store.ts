@@ -1,10 +1,13 @@
 import { useEffect, useSyncExternalStore } from "react";
 import {
+  ApprovalsResponse,
+  Approved,
   GalleryResponse,
   IntegrationChanged,
   IntegrationsResponse,
   Look,
   type AddIntegrationRequest,
+  type ApproveRequest,
   type Integration,
   type IntegrationSettings,
   type PartChoice,
@@ -108,7 +111,11 @@ export function hideIssues(id: string, ids: string[], hidden: boolean): Promise<
   return save(() => apiRequest(IntegrationsResponse, `${at(id)}/issues`, { ids, hidden }));
 }
 
-export const lookInside = (location: string) => apiRequest(Look, "/integrations/look", { location });
+export const lookInside = (location: string, commit?: string) => apiRequest(Look, "/integrations/look", { location, commit });
+export const readApprovals = () => apiRequest(ApprovalsResponse, "/integrations/approvals");
+/** Starts a scan. The answer is what waits now; what it finds comes as it goes. */
+export const scanSources = () => apiRequest(ApprovalsResponse, "/integrations/approvals/scan", {});
+export const approveSource = (ask: ApproveRequest) => save(() => apiRequest(Approved, "/integrations/approvals", ask));
 export const readGallery = (text?: string) => apiRequest(GalleryResponse, `/integrations/gallery${text ? `?q=${encodeURIComponent(text)}` : ""}`);
 export const refreshGallery = () => apiRequest(GalleryResponse, "/integrations/gallery/refresh", {});
 

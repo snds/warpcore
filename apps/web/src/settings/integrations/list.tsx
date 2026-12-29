@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { Banner, Button, FloatButton, Icon, ListRow, StatusLabel, Switch, useAppFrame } from "@unicron/ui";
 import type { Integration } from "@warpcore/contracts/integrations";
-import { FIND_INTEGRATIONS, INTEGRATION_SAFETY, INTEGRATION_UPDATES, settingsPath } from "../../chat/route";
+import { FIND_INTEGRATIONS, INTEGRATION_APPROVALS, INTEGRATION_SAFETY, INTEGRATION_UPDATES, settingsPath } from "../../chat/route";
 import { DetailChrome } from "../../shell/detail-chrome";
 import { counted, meta } from "../../shell/format";
 import { goBack, navigate } from "../../shell/navigation";
 import { RowChevron, RowGroup } from "../../shell/row-group";
+import { sorted, useApprovals } from "./approvals";
 import { FindLists } from "./find";
 import { accountOf, hosted, useAccounts, useSignIn } from "./accounts";
 import { IssueCount } from "./issues";
@@ -73,6 +74,7 @@ export function IntegrationsList() {
   const { phone } = useAppFrame();
   const state = useIntegrations();
   const [problem, setProblem] = useState<string | null>(null);
+  const approve = useApprovals().data?.waiting ?? [];
   const waiting = notReady(state);
   if (waiting) return waiting;
   const all = state.data!.integrations;
@@ -81,6 +83,7 @@ export function IntegrationsList() {
   const on = all.filter((i) => i.on);
   const off = all.filter((i) => !i.on);
   const updates = updatesOf(on);
+  const questions = sorted(approve).question.length;
   // A phone has it in the top bar.
   const add = phone ? undefined : (
     <span className="flex items-center gap-2">
@@ -110,6 +113,19 @@ export function IntegrationsList() {
           body={updates.decide.length ? meta(updates.ready.length > 0 && `${updates.ready.length} ready`, `${updates.decide.length} to decide`) : undefined}
           action={
             <Button size="sm" variant="secondary" onClick={() => navigate(settingsPath("integrations", INTEGRATION_UPDATES))}>
+              Review
+            </Button>
+          }
+        />
+      )}
+      {approve.length > 0 && (
+        <Banner
+          tone="info"
+          icon="security"
+          title={`${approve.length} to approve`}
+          body={questions ? (questions === 1 ? "1 has a question" : `${questions} have a question`) : undefined}
+          action={
+            <Button size="sm" variant="secondary" aria-label="Review sources to approve" onClick={() => navigate(settingsPath("integrations", INTEGRATION_APPROVALS))}>
               Review
             </Button>
           }

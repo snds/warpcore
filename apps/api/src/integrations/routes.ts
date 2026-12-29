@@ -1,7 +1,7 @@
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import type { ApiError, Identity } from "@warpcore/contracts";
-import { AddIntegrationRequest, HoldPartsRequest, type Integration, type IntegrationChanged, IntegrationSettings, type IntegrationsResponse, IssuesRequest, CheckerRequest, LookRequest, type SourceCheck, SourceCheckRequest, type SourceSafety, UpdateIntegrationRequest } from "@warpcore/contracts/integrations";
+import { AddIntegrationRequest, ApproveRequest, CheckerRequest, HoldPartsRequest, type Integration, type IntegrationChanged, IntegrationSettings, type IntegrationsResponse, IssuesRequest, LookRequest, type SourceCheck, SourceCheckRequest, type SourceSafety, UpdateIntegrationRequest } from "@warpcore/contracts/integrations";
 import type { AccessVariables } from "../access";
 import type { Checks } from "./checks";
 import { checkDaily, type IntegrationsPort } from "./integrations";
@@ -45,9 +45,21 @@ export function integrationRoutes(port: IntegrationsPort | null, isOwner: (ident
   });
   app.post("/gallery/refresh", (c) => answer(c, (p) => p.gallery({ refresh: true })));
 
+  app.get("/approvals", (c) => answer(c, (p) => p.approvals()));
+  app.post("/approvals/scan", (c) =>
+    answer(c, (p) => {
+      void p.scan();
+      return p.approvals();
+    }),
+  );
+  app.post("/approvals", async (c) => {
+    const body = ApproveRequest.safeParse(await readBody(c));
+    return body.success ? answer(c, (p) => p.approve(body.data)) : invalid(c, "Pick a version to approve.");
+  });
+
   app.post("/look", async (c) => {
     const body = LookRequest.safeParse(await readBody(c));
-    return body.success ? answer(c, (p) => p.look(body.data.location)) : invalid(c, "Paste a link to a repository, starting with https.");
+    return body.success ? answer(c, (p) => p.look(body.data.location, body.data.commit)) : invalid(c, "Paste a link to a repository, starting with https.");
   });
   app.post("/", async (c) => {
     const body = AddIntegrationRequest.safeParse(await readBody(c));

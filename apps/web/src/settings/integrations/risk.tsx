@@ -1,9 +1,9 @@
 import { Badge, CodeBlock, Icon, ListRow, SectionHeader } from "@unicron/ui";
-import type { Look, PartReason } from "@warpcore/contracts/integrations";
+import type { PartReason } from "@warpcore/contracts/integrations";
 import { RowGroup } from "../../shell/row-group";
 import { OpenLink } from "./shared";
 import { Compared } from "./checks";
-import { fileSize, noticedIn, onGitHub, REACHES, reasonGroups, riskOf, type Risk } from "./words";
+import { fileSize, noticedIn, onGitHub, REACHES, reasonGroups, riskOf, type Looked, type Risk } from "./words";
 
 /** How risky a part is, in a word. No concern has no badge: it says nothing. */
 export const RiskMark = ({ risk }: { risk: Risk }) =>
@@ -53,7 +53,7 @@ export function Reasons({ title, reasons, linkOf }: { title: string; reasons: Pi
 }
 
 /** Why a part has its rating: each reason, with the lines, the file, or the report behind it. */
-export function Why({ look, part }: { look: Look; part: Look["parts"][number] }) {
+export function Why({ look, part }: { look: Pick<Looked, "location" | "commit" | "noticed">; part: Parameters<typeof reasonGroups>[0] & { id: string } }) {
   const groups = reasonGroups(part);
   const risk = riskOf(part);
   return (

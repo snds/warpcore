@@ -1,5 +1,5 @@
 import type { IconName } from "@unicron/ui";
-import type { GalleryResponse, Integration, IntegrationPart, Issue, Listing, ListingFrom, ListingKind, Look, LookCheck, Noticed, OnInProjects, PartChange, PartChoice, PartGroup, PartFlag, PartKind, PartRating, PartReason, PartRule, ReviewWhen } from "@warpcore/contracts/integrations";
+import type { GalleryResponse, Integration, IntegrationPart, Issue, Listing, ListingFrom, ListingKind, Look, LookCheck, Noticed, OnInProjects, PartChange, PartChoice, PartFlag, PartGroup, PartKind, PartRating, PartReason, PartRule, ReviewWhen, SourcePin } from "@warpcore/contracts/integrations";
 import { clockTime, counted } from "../../shell/format";
 
 /** The words and small sums of Integrations, in one place, so the list, the pages, and the tests say the same. */
@@ -98,6 +98,9 @@ export function whereWords(projects: OnInProjects, name: (id: string) => string 
   return projects.length === 1 ? (name(projects[0]!) ?? "1 project") : counted(projects.length, "project");
 }
 
+/** What a version is called: its maker's number, or the start of its commit. */
+export const pinWords = (pin: SourcePin) => pin.version ?? pin.commit.slice(0, 7);
+
 /** `just now`, `5 minutes ago`, `at 3:20 PM`: how long ago a list was read. */
 export function agoWords(iso: string | null | undefined, now = Date.now()): string | null {
   const then = iso ? Date.parse(iso) : NaN;
@@ -171,7 +174,7 @@ export const malware = (look: Look) => look.parts.flatMap((p) => p.reasons).find
 
 /** What the helper noticed, on a look: it comes after the look itself. */
 export type Looked = Look & { noticed?: Noticed[] };
-export const noticedIn = (look: Looked, part: string) => look.noticed?.filter((n) => n.part === part) ?? [];
+export const noticedIn = (look: Pick<Looked, "noticed">, part: string) => look.noticed?.filter((n) => n.part === part) ?? [];
 /** A look with what the helper noticed: each of those parts is at least worth a look. */
 export const withNoticed = (look: Look, noticed: Noticed[]): Looked => ({
   ...look,
@@ -206,7 +209,7 @@ export const SHOWN_ISSUES = 6;
 
 export type Risk = Exclude<PartRating, "no-concern">;
 /** How risky a part is, or null when nothing is. An older engine only says whether it may be added. */
-export function riskOf(p: LookPart): Risk | null {
+export function riskOf(p: Rated): Risk | null {
   if (p.rating) return p.rating === "no-concern" ? null : p.rating;
   return p.flag ? (p.flag.can ? "worth-a-look" : "clear-risk") : null;
 }
@@ -226,7 +229,7 @@ const REASONS: Record<string, string> = {
 };
 const reasonTitle = (what: string, n: number) => (what === "unread" ? `${counted(n, "file")} couldn't be read` : (REASONS[what] ?? "Something in it looks unsafe"));
 /** A part's reasons, the worst first, one group for each kind: those with lines to show, and those that are only a file. */
-export function reasonGroups(p: LookPart): { what: string; title: string; shown: PartReason[]; files: PartReason[] }[] {
+export function reasonGroups(p: Rated): { what: string; title: string; shown: PartReason[]; files: PartReason[] }[] {
   if (!p.reasons.length && p.flag) return [{ what: p.flag.why, title: FLAGS[p.flag.why], shown: [], files: p.flag.seen.map((s) => ({ rating: "worth-a-look", what: p.flag!.why, file: place(s), lines: [] })) }];
   return [...new Set(p.reasons.map((r) => r.what))].map((what) => {
     const all = p.reasons.filter((r) => r.what === what);
@@ -234,9 +237,9 @@ export function reasonGroups(p: LookPart): { what: string; title: string; shown:
   });
 }
 /** The parts with a rating to show, the worst first. */
-export const risky = (look: Look) => look.parts.filter(riskOf).sort((a, b) => Number(riskOf(b) === "clear-risk") - Number(riskOf(a) === "clear-risk"));
+export const risky = <P extends Rated>(look: { parts: readonly P[] }): P[] => look.parts.filter(riskOf).sort((a, b) => Number(riskOf(b) === "clear-risk") - Number(riskOf(a) === "clear-risk"));
 /** A file at the version that was looked at, when it's on GitHub. */
-export function onGitHub(look: Look, p: LookPart, file: string): string | undefined {
+export function onGitHub(look: Pick<Look, "location" | "commit">, p: Pick<Rated, "from">, file: string): string | undefined {
   const repo = p.from ? `https://github.com/${p.from}` : look.location.replace(/(\.git)?\/?$/, "");
   // A part from another repository was read at a commit this look doesn't carry.
   const at = p.from ? "HEAD" : look.commit;
@@ -255,8 +258,10 @@ export const blocked = (look: Look) => look.checks.some((c) => c.state === "stop
 
 const EACH = 4;
 type LookPart = Look["parts"][number];
+/** What a rating is read from: a part someone looked inside, or one the nightly scan kept. */
+type Rated = Pick<LookPart, "reasons" | "rating" | "flag" | "from">;
 /** What's inside, a few rows: each part by name, or one row for a kind with many. Docs and examples are one. */
-export function insideRows(parts: readonly LookPart[]): { key: string; title: string; icon: IconName; meta?: string; ids: string[]; unlicensed: boolean }[] {
+export function insideRows(parts: readonly (Pick<LookPart, "id" | "kind" | "name"> & Partial<Pick<LookPart, "description" | "licence">>)[]): { key: string; title: string; icon: IconName; meta?: string; ids: string[]; unlicensed: boolean }[] {
   const reading = parts.filter((p) => p.kind === "docs" || p.kind === "examples");
   const kinds = [...new Set(parts.filter((p) => !reading.includes(p)).map((p) => p.kind))];
   const rows = kinds.flatMap((kind) => {
