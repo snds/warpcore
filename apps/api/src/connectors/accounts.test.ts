@@ -129,9 +129,12 @@ describe("which account a chat uses", () => {
     expect(await using(apps, P2)).toMatchObject({ off: false });
   });
 
-  it("starts in the project it was added for, and nowhere else", async () => {
-    const { apps, signIn } = setup();
+  it("stays in the project it was added for, and nowhere else", async () => {
+    const { app, apps, signIn } = setup();
     const [a, b] = [await signIn("a@x.example"), await signIn("b@x.example", { another: true, project: P1! })];
+    // Nothing moves to it before the person says so.
+    expect((await using(apps, P1)).account?.id).toBe(a.id);
+    await apps.choose("ann", { place: { in: "project", id: P1! }, app: app.url, account: b.id });
     expect((await using(apps, P1)).account?.id).toBe(b.id);
     const elsewhere = await using(apps, P2);
     expect([elsewhere.account?.id, elsewhere.free.map((it) => it.id)]).toEqual([a.id, [a.id]]);

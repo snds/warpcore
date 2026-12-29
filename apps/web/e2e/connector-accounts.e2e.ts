@@ -139,6 +139,53 @@ test.describe("desktop", () => {
   });
 });
 
+/** The project's own page, where people add things in the midst of work. */
+const PAGE = `/projects/${GARDEN}?view=context`;
+test.describe("in a project", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test("it says who it works as; another is picked, and an app left out comes back with Undo", async ({ page }) => {
+    const world = await open(page, PAGE, [{ ...home }, { ...agents }]);
+    const its = group(page, "Accounts");
+    await its.getByRole("button", { name: "Notion account, bots@example.com" }).click();
+    await clean(page);
+    await page.getByRole("menuitemradio", { name: /ana@example.com/ }).click();
+    await page.getByRole("button", { name: "Notion account, ana@example.com" }).click();
+    await page.getByRole("menuitem", { name: "Don't use Notion here" }).click();
+    await expect(its.getByRole("button", { name: /Notion account/ })).toHaveCount(0);
+    expect(world.choices).toEqual([{ app: NOTION, place: { in: "project", id: GARDEN }, account: null }]);
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(its.getByRole("button", { name: "Notion account, ana@example.com" })).toBeVisible();
+    expect(world.sent.every((it) => it.method === "PUT")).toBe(true);
+  });
+
+  test("a new account starts in this project, unless the person says every project", async ({ page }) => {
+    const world = await open(page, `${PAGE}&account=${agents.id}`, [{ ...home }, { ...agents, usedBy: "you" }], { here: false });
+    const add = page.getByRole("dialog", { name: "Add bots@example.com?" });
+    await expect(add.getByRole("radio", { name: "Garden" })).toBeChecked();
+    await expect(page).toHaveURL(/\?view=context$/);
+    await clean(page);
+    await add.getByRole("button", { name: "Add account" }).click();
+    await expect(group(page, "Accounts").getByRole("button", { name: "Notion account, bots@example.com" })).toBeVisible();
+    expect(world.sent).toEqual([
+      { method: "PATCH", path: `/${agents.id}`, body: { usedBy: "agents", onlyProject: GARDEN } },
+      { method: "PUT", path: "/choices", body: { app: NOTION, place: { in: "project", id: GARDEN }, account: agents.id } },
+    ]);
+  });
+
+  test("the + signs in to another, for this project; its settings show the same", async ({ page }) => {
+    const world = await open(page, PAGE, [{ ...agents }]);
+    await page.getByRole("button", { name: "Add an account" }).click();
+    await clean(page);
+    await page.getByRole("menuitem", { name: "Another Notion account" }).click();
+    await expect(page.getByRole("dialog", { name: "Sign in to Notion" })).toBeVisible();
+    expect(world.sent).toEqual([{ method: "POST", path: "", body: { url: NOTION, another: true, project: GARDEN } }]);
+    await page.goto(`/projects/${GARDEN}/settings/connectors`);
+    await expect(group(page, "Accounts").getByRole("button", { name: "Notion account, bots@example.com" })).toBeVisible();
+    await clean(page);
+  });
+});
+
 test.describe("phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 

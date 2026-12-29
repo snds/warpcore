@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Banner, Button, EmptyState, Icon, IconTile, ListRow, SegmentedToggle, SegmentedToggleItem, Skeleton, StatusLabel, TextField, ToggleRow, useAppFrame } from "@unicron/ui";
 import { AccountUse, nameOfAccount, type AccountChoice, type ConnectedAppView } from "@warpcore/contracts/connected-apps";
 import { settingsPath } from "../../chat/route";
@@ -9,22 +9,13 @@ import { RowChevron, RowGroup } from "../../shell/row-group";
 import { RemoveApp, Rules } from "../connected-apps";
 import { Choice, Page } from "../integrations/shared";
 import { wordsFor } from "../models/words";
-import { Face, KIND_WORDS, KindToggle, NewAccount, ProjectPicks, RemoveAccount, SameAccount, useAccountSignIn, WhoUses } from "./parts";
+import { CameBack, Face, KIND_WORDS, KindToggle, ProjectPicks, RemoveAccount, useAccountSignIn, useReturned, WhoUses } from "./parts";
 import { accountPath, appPath, changeAccount, choose, pickedIn, readApps, useApps, usedIn, type App } from "./store";
 
 const LIST = settingsPath("connectors");
 const NAMED = 3;
 /** "Warpcore, Synapse, and 2 more". */
 const some = (names: readonly string[]) => (names.length <= NAMED ? names.join(", ") : `${names.slice(0, NAMED).join(", ")}, and ${names.length - NAMED} more`);
-
-/** The account a server's sign-in came back with. Taken out of the address, so a reload doesn't ask again. */
-function useReturned() {
-  const [id, setId] = useState(() => new URLSearchParams(window.location.search).get("account"));
-  useEffect(() => {
-    if (window.location.search) window.history.replaceState(window.history.state, "", window.location.pathname);
-  }, []);
-  return [id, setId] as const;
-}
 
 /** One app: its accounts, which is used where, and what chats may do with it (accounts canvas, approved 2026-12-28). */
 function AppPage({ app, choices }: { app: App; choices: readonly AccountChoice[] }) {
@@ -33,13 +24,11 @@ function AppPage({ app, choices }: { app: App; choices: readonly AccountChoice[]
   const [came, setCame] = useReturned();
   const [problem, setProblem] = useState<string | null>(null);
   const [open, setOpen] = useState<"projects" | "remove" | null>(null);
-  const signIn = useAccountSignIn(app, (account) => setCame(account.id));
+  const signIn = useAccountSignIn((account) => setCame(account.id));
   const several = app.accounts.length > 1;
   const first = app.accounts[0]!;
   const usual = usedIn(app, choices, null);
   const other = [...projects].filter(([id]) => pickedIn(choices, app.url, id) !== "default");
-  const back = came ? app.accounts.find((it) => it.id === came) : undefined;
-  const isNew = back !== undefined && back.addedAt === back.changedAt && several;
   const watch = (work: Promise<unknown>) => {
     setProblem(null);
     work.catch((err: unknown) => setProblem(wordsFor(err)));
@@ -53,7 +42,7 @@ function AppPage({ app, choices }: { app: App; choices: readonly AccountChoice[]
       <div className="flex items-center gap-4">
         <IconTile icon="plug" size="m" />
         <h1 className="min-w-0 flex-1 type-title text-text-body">{app.name}</h1>
-        <Button variant="secondary" loading={signIn.busy} onClick={() => void signIn.start()}>
+        <Button variant="secondary" loading={signIn.busy} onClick={() => void signIn.start(app)}>
           <Icon name="add" />
           Add account
         </Button>
@@ -78,7 +67,7 @@ function AppPage({ app, choices }: { app: App; choices: readonly AccountChoice[]
               onClick={() => navigate(accountPath(it))}
               action={
                 out && !phone ? (
-                  <Button size="sm" aria-label={`Reconnect ${name}`} onClick={() => void signIn.start(it)}>
+                  <Button size="sm" aria-label={`Reconnect ${name}`} onClick={() => void signIn.start(app, it)}>
                     Reconnect
                   </Button>
                 ) : (
@@ -128,8 +117,7 @@ function AppPage({ app, choices }: { app: App; choices: readonly AccountChoice[]
         </Button>
       </div>
       {signIn.waiting}
-      {back && isNew && <NewAccount app={app} account={back} onClose={() => setCame(null)} />}
-      {back && !isNew && back.state === "connected" && <SameAccount app={app} account={back} onClose={() => setCame(null)} onAgain={() => (setCame(null), void signIn.start())} />}
+      {came && <CameBack app={app} id={came} onClose={() => setCame(null)} onAgain={() => void signIn.start(app)} />}
       {open === "projects" && <ProjectPicks app={app} choices={choices} onClose={() => setOpen(null)} />}
       {open === "remove" && <RemoveApp name={app.name} accounts={app.accounts} onClose={() => setOpen(null)} onRemoved={() => (navigate(LIST, { replace: true }), void readApps())} />}
     </Page>
@@ -144,7 +132,7 @@ function AccountPage({ app, account, choices }: { app: App; account: ConnectedAp
   const [draft, setDraft] = useState(account.account);
   const [problem, setProblem] = useState<string | null>(null);
   const [open, setOpen] = useState<"projects" | "remove" | null>(null);
-  const signIn = useAccountSignIn(app, () => {});
+  const signIn = useAccountSignIn(() => {});
   const watch = (work: Promise<unknown>) => {
     setProblem(null);
     work.catch((err: unknown) => setProblem(wordsFor(err)));
@@ -179,7 +167,7 @@ function AccountPage({ app, account, choices }: { app: App; account: ConnectedAp
           title={out ? "Signed out" : "Connected"}
           meta={out ? <StatusLabel state="needs-you">Chats can't use it</StatusLabel> : `Since ${new Date(account.addedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`}
           action={
-            <Button size="sm" variant={out ? "default" : "secondary"} loading={signIn.busy} onClick={() => void signIn.start(account)}>
+            <Button size="sm" variant={out ? "default" : "secondary"} loading={signIn.busy} onClick={() => void signIn.start(app, account)}>
               Reconnect
             </Button>
           }

@@ -24,6 +24,10 @@ A work account always asks first, unless you picked it for that project.
 **Which one to use** sets the account for your agents' work. **Change** beside the projects gives a project another
 account, or **None**. If the account a project uses is signed out, work there waits. It never moves to another one.
 
+You can do the same from a project: its **About** tab and its settings list the accounts it uses. Press one to change
+it, add another, or stop using the app there. An account added there is for that project, unless you pick **Every
+project**. Taking an app out of a project never signs you out.
+
 Removing an account shows what uses it, so you can pick another first.
 
 ## Connect Linear
