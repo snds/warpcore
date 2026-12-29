@@ -20,7 +20,8 @@ import { CHATGPT, createChatGpt } from "./local/models/chatgpt";
 import { COPILOT, createCopilot } from "./local/models/copilot";
 import { createGrok, GROK } from "./local/models/grok";
 import { createClaudeCode } from "./local/models/claude-code";
-import { createHelper } from "./local/models/helper";
+import { createChecks } from "./integrations/checks";
+import { createHelper, noHelper } from "./local/models/helper";
 import { createLocalModels, OPENROUTER } from "./local/models/models";
 import { createTools } from "./local/tools/tools";
 import { createPastWork } from "./local/past-work/past-work";
@@ -132,6 +133,7 @@ const gaming = gamingSignal && config.gateway ? { signal: gamingSignal, lanes: l
 // Pick 1: traces go to OTEL_EXPORTER_OTLP_ENDPOINT (Phoenix) when it is set, and nowhere when it isn't.
 useTracer(tracerFromEnv(process.env, VERSION));
 // On one computer, its own programs and the person's keys answer. A server has its gateway.
+const helper = local?.folder ? createHelper({ folder: join(local.folder, "helper") }) : noHelper();
 const localModels = local?.folder
   ? createLocalModels({
       file: join(local.folder, "models.json"),
@@ -140,7 +142,7 @@ const localModels = local?.folder
       chatGpt: createChatGpt({ folder: join(local.folder, "chatgpt") }),
       copilot: createCopilot({ folder: join(local.folder, "copilot") }),
       grok: createGrok({ folder: join(local.folder, "grok") }),
-      helper: createHelper({ folder: join(local.folder, "helper") }),
+      helper,
       signedInUrl: `http://127.0.0.1:${config.port}${SIGNED_IN}`,
     })
   : null;
@@ -320,6 +322,8 @@ const sourcesEngine = findEngine({ syServiceSocket: config.syServiceSocket, sySo
 // A server's own workspace can be a copy of the person's repo. A computer has the repo itself, which its own tools keep.
 const workspaceRepo = !local && ownWorkspace && config.sourcesKey && sourcesEngine?.kind === "standalone" ? createWorkspaceRepo({ dir: ownWorkspace, memory: dbRepoMemory(db), sealer: createSealer(config.sourcesKey) }) : null;
 await workspaceRepo?.start().catch((error: unknown) => console.error(`workspace repo: ${error instanceof Error ? error.message : "unknown"}`));
+const engineForChanges = sourcesEngine && (workspaceRepo?.around(sourcesEngine) ?? sourcesEngine);
+const checksIn = local?.folder ?? config.brainDir;
 const app = createApp(
   auth,
   sessionStore,
@@ -344,7 +348,7 @@ const app = createApp(
   importer,
   profiles,
   glance,
-  sourcesEngine && (workspaceRepo?.around(sourcesEngine) ?? sourcesEngine),
+  engineForChanges,
   localModels && tools && yourServer ? { models: localModels.thisComputer, tools, projects: createWorkspaceProjects({ store: projectStore, contexts: contextFolders, workspaceDir: config.workspaceDir, repos: tools.repos }), server: yourServer, pastWork, shell: createShell({ input: process.stdin, output: process.stdout }), workspaceRepo: createWorkspaceForServer({ dir: config.workspaceDir, tools, server: yourServer }) } : null,
   push,
   tray,
@@ -358,6 +362,7 @@ const app = createApp(
     return project && createContinue(db).projectChat(ownerSub, project);
   }),
   workspaceRepo,
+  engineForChanges && createChecks({ engine: engineForChanges, helper, file: checksIn ? join(checksIn, "integration-checks.json") : null }),
 );
 // After createApp, which fills in what runs check-ins.
 const stopAutomations = createScheduler({ store: automationStore, runtime: automationRuntime }).start();
