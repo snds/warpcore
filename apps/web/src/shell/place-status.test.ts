@@ -10,7 +10,7 @@ const chat = (id: string, more: Partial<Session> = {}) => ({ id, title: id, proj
 const work = (id: string, more: object = {}) => ({ id, title: id, sessionId: "chat", projectId: "project", waiting: null, progress: null, ...more }) as unknown as TaskView;
 const plan = (id: string, more: Partial<Automation> = {}) => ({ id, title: id, kind: "task", projectId: null, enabled: true, nextRunAt: at(3), createdAt: at(-9), ...more }) as Automation;
 const run = (id: string, more: Partial<AutomationRun> = {}) => ({ id: `run-${id}`, automationId: id, title: id, outcome: "started", message: "", at: at(-1), sessionId: null, seenAt: null, ...more }) as AutomationRun;
-const pull = (number: number, state: WorkPull["state"], more: Partial<WorkPull> = {}): WorkPull => ({ taskId: "t", sessionId: "chat", projectId: "project", number, url: `https://github.com/a/b/pull/${number}`, state, endedAt: null, ...more });
+const pull = (number: number, state: WorkPull["state"], more: Partial<WorkPull> = {}): WorkPull => ({ taskId: "t", sessionId: "chat", projectId: "project", number, url: `https://github.com/a/b/pull/${number}`, state, waits: false, endedAt: null, ...more });
 const labels = (place?: { status: { kind: string; label?: string }[] }) => place?.status.map((it) => `${it.kind}: ${it.label}`);
 
 describe("what each place in the sidebar is doing", () => {
@@ -57,9 +57,15 @@ describe("what each place in the sidebar is doing", () => {
     expect(place.lines.map((it) => it.title)).toEqual(["Pull request 2 has failed checks", "Pull request 4 is ready to merge"]);
   });
 
+  it("puts a pull request that waits for the person with what else needs them", () => {
+    const place = placesOf(known({ pulls: [pull(1, "open", { waits: true, taskId: "t1" })] }), NOW).chats.get("chat")!;
+    expect(labels(place)).toEqual(["needs-you: 1 to approve"]);
+    expect(place.lines).toEqual([{ kind: "needs-you", title: "Pull request 1 needs your approval", href: "/tasks/t1/review", act: "Look" }]);
+  });
+
   it("says a folded list's kinds once each", () => {
     const places = placesOf(known({ running: [work("a"), work("b", { sessionId: "two" })], pulls: [pull(1, "open")] }), NOW);
-    expect(together([places.chats.get("chat"), places.chats.get("two"), undefined])).toEqual({ status: [{ kind: "working" }], pulls: [{ state: "open", label: pullWords({ number: 1, state: "open" }) }] });
+    expect(together([places.chats.get("chat"), places.chats.get("two"), undefined])).toEqual({ status: [{ kind: "working" }], pulls: [{ state: "open", label: pullWords({ number: 1, state: "open", waits: false }) }] });
   });
 
   it("names a day the short way", () => {

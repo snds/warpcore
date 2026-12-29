@@ -44,6 +44,7 @@ export const Pull = z.object({
   isDraft: z.boolean(),
   mergeable: z.string(),
   mergeStateStatus: z.string(),
+  reviewDecision: z.string().nullish(),
   headRefName: z.string(),
   isCrossRepository: z.boolean(),
   closedAt: z.string().nullable(),
@@ -60,7 +61,7 @@ const Answer = z.object({
   }),
 });
 /** What's asked of each pull request: `Pull`, as GitHub writes it. */
-export const PULL_FIELDS = "number title url state isDraft mergeable mergeStateStatus headRefName isCrossRepository closedAt updatedAt commits(last:1){nodes{commit{statusCheckRollup{state}}}}";
+export const PULL_FIELDS = "number title url state isDraft mergeable mergeStateStatus reviewDecision headRefName isCrossRepository closedAt updatedAt commits(last:1){nodes{commit{statusCheckRollup{state}}}}";
 const QUERY = `query($owner:String!,$name:String!){repository(owner:$owner,name:$name){defaultBranchRef{name} refs(refPrefix:"refs/heads/",first:${MOST}){nodes{name target{... on Commit{committedDate}}}} pullRequests(first:50,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{${PULL_FIELDS}}}}}`;
 
 export const checksOf = (pull: Pick<z.infer<typeof Pull>, "commits">) => pull.commits.nodes[0]?.commit.statusCheckRollup?.state ?? null;

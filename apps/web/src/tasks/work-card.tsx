@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AdaptiveMenu, AdaptiveMenuItem, Button, buttonVariants, ConfirmDialog, Icon, IconButton, ListRow, StatusOrb, useAppFrame, type StatusOrbState } from "@unicron/ui";
 import { isTaskActive, type TaskView } from "@warpcore/contracts";
+import type { PullReview } from "@warpcore/contracts/pulls";
 import { api } from "../chat/api";
+import { taskReviewPath } from "../chat/route";
 import { useConversation } from "../chat/conversation-state";
 import { QuestionCard } from "../chat/question-card";
 import { counted, meta, runMinutes } from "../shell/format";
-import { openBeside } from "../shell/navigation";
+import { navigate, openBeside } from "../shell/navigation";
 import { onThisComputer } from "../shell/projects";
 import { RowChevron } from "../shell/row-group";
 import { useViewer } from "../shell/status";
@@ -13,6 +15,7 @@ import { TaskBlockHostProvider, TaskNeedsYouBlock, wordsFor } from "./task-block
 import { approveWord, changedFiles, lineCounts, mostFirst, shortName, type ChangedFile } from "./changed-files";
 import { FileLine } from "../chat/context-panel/file-bits";
 import { useContextControls, useConversationPanel } from "../chat/panel-state";
+import { usePull } from "./pull-review";
 import { repoPath } from "./task-words";
 
 /** How many files the card names before it says how many more. */
@@ -33,6 +36,7 @@ export function WorkCard({ task, onChange }: { task: TaskView; onChange: (task: 
   const waiting = task.waiting;
   const proposal = waiting?.kind === "proposal" ? waiting : null;
   const diff = useDiffNow(task, proposal !== null);
+  const pull = usePull(task) ?? null;
   const files = useMemo(() => changedFiles(diff, proposal?.files ?? null).sort(mostFirst), [diff, proposal]);
 
   const act = (what: string, run: () => Promise<TaskView>) => {
@@ -126,10 +130,17 @@ export function WorkCard({ task, onChange }: { task: TaskView; onChange: (task: 
     );
   } else if (task.resolution === "applied" && task.resultUrl) {
     foot = (
-      <a className={buttonVariants({ variant: "secondary", size: "sm" })} href={task.resultUrl} target="_blank" rel="noreferrer">
-        Open on GitHub
-        <Icon name="launch" data-icon="inline-end" />
-      </a>
+      <>
+        {pull?.waits && (
+          <Button size="sm" onClick={() => navigate(taskReviewPath(task.id))}>
+            Review
+          </Button>
+        )}
+        <a className={buttonVariants({ variant: "secondary", size: "sm" })} href={task.resultUrl} target="_blank" rel="noreferrer">
+          Open on GitHub
+          <Icon name="launch" data-icon="inline-end" />
+        </a>
+      </>
     );
   } else if (task.state === "failed") {
     body = task.outcome && <p className="type-ui wrap-anywhere">{task.outcome}</p>;
@@ -148,12 +159,12 @@ export function WorkCard({ task, onChange }: { task: TaskView; onChange: (task: 
       <section aria-label={task.title} data-work-card={task.id} data-state={task.state} className="flex min-w-0 flex-col rounded-lg bg-surface-raised rule-box">
         <div className="flex min-w-0 gap-3 px-4 pt-4">
           <span className="flex h-5 shrink-0 items-center">
-            <StatusOrb state={orbOf(task)} tooltip={false} aria-hidden />
+            <StatusOrb state={pull?.waits ? "needs-you" : orbOf(task)} tooltip={false} aria-hidden />
           </span>
           <div className="flex min-w-0 flex-1 flex-col gap-1">
               <h3 className="type-ui-emphasis wrap-anywhere">{task.title}</h3>
               <p className="type-caption text-text-secondary" role="status">
-                {standsAt(task, files)}
+                {pull ? pullStands(pull) : standsAt(task, files)}
               </p>
           </div>
           <AdaptiveMenu title={task.title} trigger={<IconButton icon="overflow-menu--horizontal" size="icon-sm" label="More" />}>
@@ -207,6 +218,13 @@ export function orbOf(task: TaskView): StatusOrbState {
   if (task.state === "queued" || task.state === "planned") return "queued";
   if (isTaskActive(task.state)) return "working";
   return task.state === "failed" || task.state === "stopped" ? task.state : task.resolution === "rejected" ? "stopped" : "done";
+}
+
+/** `Needs your approval · Server setup and updates`. */
+export function pullStands(pull: PullReview): string {
+  if (pull.state !== "open") return pull.state === "merged" ? "The changes are in" : "Closed without the changes";
+  if (!pull.waits) return "Pull request open";
+  return meta("Needs your approval", ...pull.protected.map((it) => it.group));
 }
 
 /** `Step 2 of 3`, `Working · 4 min`, `Waiting for your answer`, `Ready for you · 14 files`. */

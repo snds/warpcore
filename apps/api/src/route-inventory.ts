@@ -123,6 +123,8 @@ export const ROUTES: Record<string, RouteRule> = {
   "GET /api/pulls": viewer,
   "GET /api/tasks/:id/files/text": viewer,
   "GET /api/tasks/:id/latest-fix": viewer,
+  "GET /api/tasks/:id/pull": hidden,
+  "POST /api/tasks/:id/pull/close": hidden,
   "GET /api/sessions/:id/files": viewer,
   "GET /api/sessions/:id/files/text": viewer,
   "PATCH /api/tasks/:id": viewer,

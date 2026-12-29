@@ -24,6 +24,12 @@ describe("where the pull requests stand", () => {
     expect(asked[0]).toContain("p1:pullRequest(number:1)");
   });
 
+  it("says when only an approval is missing", async () => {
+    const running = { commits: { nodes: [{ commit: { statusCheckRollup: { state: "PENDING" } } }] } };
+    const { read } = setup(() => [pull(1, { mergeStateStatus: "BLOCKED" }), pull(2, { mergeStateStatus: "BLOCKED", reviewDecision: "APPROVED" }), pull(3, { mergeStateStatus: "BLOCKED", ...running }), pull(4)]);
+    expect((await read([1, 2, 3, 4].map((it) => result(it)))).map((it) => it.waits)).toEqual([true, false, false, false]);
+  });
+
   it("waits a minute between looks, and keeps what it knew when GitHub doesn't answer", async () => {
     let there: ReturnType<typeof pull>[] | null = [pull(1, { isDraft: true })];
     const { read, clock, asked } = setup(() => there);
