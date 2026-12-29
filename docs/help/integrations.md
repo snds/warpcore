@@ -13,9 +13,15 @@ Untick anything you don't want, then add it.
 
 If it brings something that runs code, you're asked before it's added.
 
-A part with text you can't see, or with a known security problem, is left out, and the rest can be added. Press
-**Add anyway** if you trust it. Text made to hide instructions and known malware are always left out. An update never
-brings in a new version with either problem: you keep the one you have.
+Each part is checked first, and nothing in it runs. Two ratings can show beside a part. Press **See why** for the file
+and the lines behind it.
+
+- **Worth a look**: it could be harmful, but nothing proves it. For example, a file couldn't be read. It starts left
+  out, and you can add it.
+- **Clear risk**: its files show harm, such as collecting saved passwords. It can't be added.
+
+A repo that publishes known malware can't be added at all. An update never brings in a new version with either rating:
+you keep the one you have.
 
 A part with a license is copied into your workspace. A part without one is saved as a link, and each computer
 downloads its own copy. Everything you add also works offline.

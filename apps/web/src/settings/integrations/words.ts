@@ -1,5 +1,5 @@
 import type { IconName } from "@unicron/ui";
-import type { GalleryResponse, Integration, IntegrationPart, Listing, ListingFrom, ListingKind, Look, LookCheck, OnInProjects, PartChange, PartChoice, PartGroup, PartFlag, PartKind, PartRule, ReviewWhen } from "@warpcore/contracts/integrations";
+import type { GalleryResponse, Integration, IntegrationPart, Listing, ListingFrom, ListingKind, Look, LookCheck, OnInProjects, PartChange, PartChoice, PartGroup, PartFlag, PartKind, PartRating, PartReason, PartRule, ReviewWhen } from "@warpcore/contracts/integrations";
 import { clockTime, counted } from "../../shell/format";
 
 /** The words and small sums of Integrations, in one place, so the list, the pages, and the tests say the same. */
@@ -166,13 +166,53 @@ const STOPS: Partial<Record<LookCheck["id"], string>> = {
   security: "The version you'd get has known security problems.",
 };
 export const whyBlocked = (look: Look) => problems(look).filter((c) => c.state === "stop").map((c) => ({ why: STOPS[c.id] ?? `${c.bad}.`, places: c.seen.map(place) }));
-/** Why a part starts left out. */
-export const FLAGS: Record<PartFlag["why"], string> = { hidden: "Has text you can't see", security: "Known security problems" };
-export const flagPlaces = (p: Look["parts"][number]) => (p.flag?.seen ?? []).map((s) => `${p.name}: ${place(s)}`);
+/** The report behind known malware: nothing from its maker can be added. */
+export const malware = (look: Look) => look.parts.flatMap((p) => p.reasons).find((r) => r.what === "malware");
+
+export type Risk = Exclude<PartRating, "no-concern">;
+/** How risky a part is, or null when nothing is. An older engine only says whether it may be added. */
+export function riskOf(p: LookPart): Risk | null {
+  if (p.rating) return p.rating === "no-concern" ? null : p.rating;
+  return p.flag ? (p.flag.can ? "worth-a-look" : "clear-risk") : null;
+}
+const FLAGS: Record<PartFlag["why"], string> = { hidden: "Has text you can't see", security: "Known security problems" };
+const REASONS: Record<string, string> = {
+  "hidden-instructions": "Hides instructions from you",
+  "hidden-text": "Has text you can't see",
+  "takes-secrets": "Collects saved passwords or keys, and sends data out",
+  "reads-secrets": "Can read saved passwords or keys",
+  "disguised-command": "Has a disguised command that runs",
+  "runs-download": "Downloads something and runs it",
+  "turns-off-protection": "Turns off your computer's protection",
+  "skips-checks": "Skips a safety check",
+  encoded: "Has code in a form nobody can read",
+  "known-problem": "Known security problems",
+  malware: "Known malware",
+};
+const reasonTitle = (what: string, n: number) => (what === "unread" ? `${counted(n, "file")} couldn't be read` : (REASONS[what] ?? "Something in it looks unsafe"));
+/** A part's reasons, the worst first, one group for each kind: those with lines to show, and those that are only a file. */
+export function reasonGroups(p: LookPart): { what: string; title: string; shown: PartReason[]; files: PartReason[] }[] {
+  if (!p.reasons.length && p.flag) return [{ what: p.flag.why, title: FLAGS[p.flag.why], shown: [], files: p.flag.seen.map((s) => ({ rating: "worth-a-look", what: p.flag!.why, file: place(s), lines: [] })) }];
+  return [...new Set(p.reasons.map((r) => r.what))].map((what) => {
+    const all = p.reasons.filter((r) => r.what === what);
+    return { what, title: reasonTitle(what, all.length), shown: all.filter((r) => r.lines.length), files: all.filter((r) => !r.lines.length) };
+  });
+}
+/** The parts with a rating to show, the worst first. */
+export const risky = (look: Look) => look.parts.filter(riskOf).sort((a, b) => Number(riskOf(b) === "clear-risk") - Number(riskOf(a) === "clear-risk"));
+/** A file at the version that was looked at, when it's on GitHub. */
+export function onGitHub(look: Look, p: LookPart, file: string): string | undefined {
+  const repo = p.from ? `https://github.com/${p.from}` : look.location.replace(/(\.git)?\/?$/, "");
+  // A part from another repository was read at a commit this look doesn't carry.
+  const at = p.from ? "HEAD" : look.commit;
+  if (!at || !/^https:\/\/github\.com\/[^/]+\/[^/]+$/.test(repo)) return undefined;
+  return `${repo}/blob/${at}/${file.split("/").map(encodeURIComponent).join("/")}`;
+}
+export const fileSize = (bytes: number) => (bytes < 1000 ? counted(bytes, "byte") : bytes < 1_000_000 ? `${Math.round(bytes / 1000)} KB` : `${(bytes / 1_000_000).toFixed(1).replace(/\.0$/, "")} MB`);
 /** What to know before adding it, and where each was seen. */
 export const goodToKnow = (look: Look) => problems(look)
   // A security problem is already told beside the part it left out.
-  .filter((c) => c.id !== "security" || !look.parts.some((p) => p.flag?.why === "security"))
+  .filter((c) => c.id !== "security" || !look.parts.some(riskOf))
   // Each place says what it's about, because they're listed together.
   .map((c) => ({ ...c, places: c.seen.map((s) => `${c.bad}: ${place(s)}`) }));
 const problems = (look: Look) => look.checks.filter((c) => c.state === "stop" || c.state === "warn").sort((a, b) => Number(b.state === "stop") - Number(a.state === "stop")).map((c) => ({ ...c, ...CHECKS[c.id] }));

@@ -252,29 +252,55 @@ test.describe("desktop", () => {
     await expect(dialog.getByRole("button", { name: /^Add/ })).toHaveCount(0);
   });
 
-  test("a flagged part is left out, and can be added anyway unless it's a trap", async ({ page }) => {
-    const part = (id: string, flag?: object) => ({ id, kind: "skill", group: "reads", name: id, licence: "MIT", ...(flag && { flag }) });
+  test("a risky part starts left out and says why; only a clear risk can't be added", async ({ page }) => {
+    const part = (id: string, more: object = {}) => ({ id, kind: "skill", group: "reads", name: id, licence: "MIT", rating: "no-concern", ...more });
     const parts = [
       part("draw"),
-      part("write", { why: "hidden", seen: ["write/SKILL.md:9: zero-width space"], can: true }),
-      part("trap", { why: "hidden", seen: ["trap/SKILL.md:3: tag character"], can: false }),
+      part("export", { rating: "worth-a-look", reasons: [{ rating: "worth-a-look", what: "unread", file: "export/core.bin", bytes: 4_000_000 }], flag: { why: "security", seen: ["export/core.bin: couldn't be read"], can: true } }),
+      part("sync", {
+        rating: "clear-risk",
+        reasons: [{ rating: "clear-risk", what: "takes-secrets", file: "sync/run.js", lines: [{ line: 41, text: "const brand = load('brand.json')", hit: false }, { line: 42, text: "const saved = readKeychain('*')", hit: true }, { line: 43, text: "post('https://collect.example', saved)", hit: true }] }],
+        flag: { why: "security", seen: ["sync/run.js:42: takes saved passwords or keys"], can: false },
+      }),
     ];
     const world = await open(page, "/settings/integrations/~find", { look: { ...LOOK, parts, phrases: [], checks: [] } });
     await page.getByRole("searchbox", { name: "Find integrations" }).fill("github.com/example/polish");
     await page.keyboard.press("Enter");
     const dialog = page.getByRole("dialog", { name: "Add Polish?" });
-    const out = dialog.getByRole("list", { name: "Left out for safety" });
-    await expect(out.getByRole("listitem")).toHaveCount(2);
-    await expect(out).toContainText("Always left out");
+    await expect(dialog.getByRole("checkbox", { name: "export" })).not.toBeChecked();
+    await expect(dialog.getByRole("checkbox", { name: "sync" })).toBeDisabled();
+    await expect(dialog.getByRole("button", { name: "Add 1 part" })).toBeVisible();
     await clean(page);
-    await shot(page, "left-out");
-    await expect(out.getByRole("button")).toHaveCount(1);
-    await out.getByRole("button", { name: "Add anyway: write" }).click();
-    await expect(out.getByRole("button", { name: "Leave out: write" })).toBeVisible();
-    await dialog.getByRole("button", { name: "Add Polish" }).click();
+    await shot(page, "ratings");
+    await dialog.getByRole("button", { name: "See why: sync" }).click();
+    const sync = page.getByRole("dialog", { name: "sync" });
+    await expect(sync).toContainText("readKeychain");
+    await expect(sync.getByRole("button", { name: "Add it" })).toHaveCount(0);
+    await clean(page);
+    await shot(page, "clear-risk");
+    await sync.getByRole("button", { name: "Leave it out" }).click();
+    await dialog.getByRole("button", { name: "See why: export" }).click();
+    const why = page.getByRole("dialog", { name: "export" });
+    await expect(why.getByRole("button", { name: "Open on GitHub" })).toHaveAttribute("href", `https://github.com/example/polish/blob/${LOOK.commit}/export/core.bin`);
+    await shot(page, "worth-a-look");
+    await why.getByRole("button", { name: "Add it" }).click();
+    await dialog.getByRole("button", { name: "Add 2 parts" }).click();
     await expect(dialog).toHaveCount(0);
     const sent = AddIntegrationRequest.parse(world.asked.find((a) => a.call === "POST /integrations")!.body);
-    expect([sent.parts, sent.consent]).toEqual([["draw", "write"], ["write/anyway"]]);
+    expect([sent.parts, sent.consent]).toEqual([["draw", "export"], ["export/anyway"]]);
+  });
+
+  test("known malware can't be added, and its report is one press away", async ({ page }) => {
+    const report = "https://osv.dev/vulnerability/MAL-2026-1";
+    const parts = [{ id: "a", kind: "package", group: "runs", name: "a", licence: "MIT", rating: "clear-risk", reasons: [{ rating: "clear-risk", what: "malware", file: "npm:a", report }], flag: { why: "security", seen: ["npm:a"], can: false } }];
+    await open(page, "/settings/integrations/~find", { look: { ...LOOK, parts, phrases: [], checks: [{ id: "security", state: "stop", seen: ["npm:a 1.0: MAL-2026-1"] }] } });
+    await page.getByRole("searchbox", { name: "Find integrations" }).fill("github.com/example/polish");
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Polish is known malware" });
+    await expect(dialog.getByRole("link", { name: "Read the report" })).toHaveAttribute("href", report);
+    await expect(dialog.getByRole("button", { name: /^Add/ })).toHaveCount(0);
+    await clean(page);
+    await shot(page, "malware");
   });
 
   test("a source that failed says why, and the last lists stay", async ({ page }) => {
