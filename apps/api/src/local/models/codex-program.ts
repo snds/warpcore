@@ -12,6 +12,7 @@ const BUILDS: Record<string, { target: string; sha512: string }> = {
   "darwin-x64": { target: "x86_64-apple-darwin", sha512: "k0UcN5+YNcOD7MsRSP8mhhKRid82/rRrsIRgEmxRv2rm6pek7rOQVFe7uwWyCLpQPQt+H2xpKC+u1oYSHaNSkQ==" },
   "win32-x64": { target: "x86_64-pc-windows-msvc", sha512: "+5PWoSzczP4pq5IiBTSSyQme0kbpYBRYqKbpZ8lxkH3InEa93WlHhYEAJ/yWem1zE2/YboHeF4hgoSC8Aj+mdg==" },
   "linux-x64": { target: "x86_64-unknown-linux-musl", sha512: "4+3scHuHLyLkwveuIEifTvBeNJq+P66Y1S/e/b6DhJ07egobs0yjfLqDt4eLgrKHqGjjZOZGPC7D6ExlGWBMqA==" },
+  "linux-arm64": { target: "aarch64-unknown-linux-musl", sha512: "lC8ru79BqsM45MgS5GD7oRYKucRp7KrKrSPkk9WMecOZPJ2M9HQc/RAHn7kujvevS5UDQG1d+eBAExAvL9jTzg==" },
 };
 const build = () => BUILDS[`${process.platform}-${process.arch}`];
 /** Runs the scripts OpenAI's current models work through. Work in a repo needs it; a chat doesn't, nor does Windows, where Codex does no work yet. */
