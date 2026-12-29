@@ -11,8 +11,11 @@ Untick anything you don't want, then add it.
 
 **Use it when I mention** shows the words that bring it in. Turn off any that don't fit.
 
-If it brings something that runs code, you're asked before it's added. One with hidden text in its files or a known
-security problem can't be added.
+If it brings something that runs code, you're asked before it's added.
+
+A part with text you can't see, or with a known security problem, is left out, and the rest can be added. Press
+**Add anyway** if you trust it. Text made to hide instructions and known malware are always left out. An update never
+brings in a new version with either problem: you keep the one you have.
 
 A part with a license is copied into your workspace. A part without one is saved as a link, and each computer
 downloads its own copy. Everything you add also works offline.

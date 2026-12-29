@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { AdaptiveDialog, Banner, Button, buttonVariants, Checkbox, Collapsible, CollapsibleContent, CollapsibleTrigger, FilterChip, FilterChipGroup, Icon, ListRow, SectionHeader, StatusLabel } from "@unicron/ui";
-import type { Look, PartAsk, ReviewWhen } from "@warpcore/contracts/integrations";
+import { anyway, type Look, type PartAsk, type ReviewWhen } from "@warpcore/contracts/integrations";
 import { settingsPath } from "../../chat/route";
 import { meta } from "../../shell/format";
 import { navigate } from "../../shell/navigation";
@@ -10,7 +10,7 @@ import { wordsFor } from "../models/words";
 import { hosted } from "./accounts";
 import { Choice, OpenLink } from "./shared";
 import { addIntegration, changeIntegration, loadedIntegrations, lookInside } from "./store";
-import { blocked, goodToKnow, insideRows, licensed, licenseWords, REVIEW_WORDS, whyBlocked } from "./words";
+import { blocked, FLAGS, flagPlaces, goodToKnow, insideRows, licensed, licenseWords, REVIEW_WORDS, whyBlocked } from "./words";
 
 const PLACES = 20;
 /** A repository of hundreds of skills offers a phrase for each. */
@@ -59,7 +59,7 @@ export function AddIntegration({ location, name, onClose }: { location: string; 
         // A step that would run by itself starts off.
         // Words too common to be a clear sign start off too.
         setWords(found.phrases.filter((p) => p.strength === "strong").map((p) => p.text));
-        setOff(new Set(found.parts.filter((p) => p.kind === "hook").map((p) => p.id)));
+        setOff(new Set(found.parts.filter((p) => p.kind === "hook" || p.flag).map((p) => p.id)));
       },
       (err: unknown) => live && setProblem(wordsFor(err)),
     );
@@ -111,6 +111,7 @@ export function AddIntegration({ location, name, onClose }: { location: string; 
     );
   }
   const found = goodToKnow(look);
+  const flagged = look.parts.filter((p) => p.flag);
 
   const picked = look.parts.filter((p) => !off.has(p.id)).map((p) => p.id);
   // A phrase stands for the parts it loads, so it goes when they all do.
@@ -120,7 +121,7 @@ export function AddIntegration({ location, name, onClose }: { location: string; 
     setBusy(true);
     setProblem(null);
     try {
-      const answer = await addIntegration({ location: look.location, commit: look.commit, parts: picked, consent: asks.map((a) => a.id), phrases });
+      const answer = await addIntegration({ location: look.location, commit: look.commit, parts: picked, consent: [...asks.map((a) => a.id), ...flagged.filter((p) => !off.has(p.id)).map((p) => anyway(p.id))], phrases });
       if (answer.asks.length) {
         setAsks([...asks, ...answer.asks]);
         setBusy(false);
@@ -194,7 +195,7 @@ export function AddIntegration({ location, name, onClose }: { location: string; 
     >
       <div className="flex flex-col gap-4">
         <RowGroup label="What's inside" title="What's inside" action={<OpenLink href={look.location}>Open the repo</OpenLink>}>
-          {insideRows(look.parts).map((row) => (
+          {insideRows(look.parts.filter((p) => !p.flag)).map((row) => (
             <ListRow
               key={row.key}
               role="listitem"
@@ -211,6 +212,35 @@ export function AddIntegration({ location, name, onClose }: { location: string; 
             />
           ))}
         </RowGroup>
+        {flagged.length > 0 && (
+          <div className="flex flex-col gap-1">
+            <RowGroup label="Left out for safety" title="Left out for safety">
+              {flagged.map((p) => {
+                const out = off.has(p.id);
+                return (
+                  <ListRow
+                    key={p.id}
+                    role="listitem"
+                    size="compact"
+                    metaStyle="plain"
+                    leading={<Icon name={out ? "warning--alt" : "checkmark"} tone="muted" />}
+                    title={p.name}
+                    meta={FLAGS[p.flag!.why]}
+                    status={p.flag!.can ? undefined : "Always left out"}
+                    action={
+                      p.flag!.can ? (
+                        <Button size="sm" variant="secondary" disabled={busy} aria-label={`${out ? "Add anyway" : "Leave out"}: ${p.name}`} onClick={() => toggle([p.id], out)}>
+                          {out ? "Add anyway" : "Leave out"}
+                        </Button>
+                      ) : undefined
+                    }
+                  />
+                );
+              })}
+            </RowGroup>
+            <Places label="See where" places={flagged.flatMap(flagPlaces)} />
+          </div>
+        )}
         {offered.length > 0 && (
           <div className="flex flex-col gap-2">
             <SectionHeader

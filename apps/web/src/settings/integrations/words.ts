@@ -1,5 +1,5 @@
 import type { IconName } from "@unicron/ui";
-import type { GalleryResponse, Integration, IntegrationPart, Listing, ListingFrom, ListingKind, Look, LookCheck, OnInProjects, PartChange, PartChoice, PartGroup, PartKind, PartRule, ReviewWhen } from "@warpcore/contracts/integrations";
+import type { GalleryResponse, Integration, IntegrationPart, Listing, ListingFrom, ListingKind, Look, LookCheck, OnInProjects, PartChange, PartChoice, PartGroup, PartFlag, PartKind, PartRule, ReviewWhen } from "@warpcore/contracts/integrations";
 import { clockTime, counted } from "../../shell/format";
 
 /** The words and small sums of Integrations, in one place, so the list, the pages, and the tests say the same. */
@@ -166,8 +166,13 @@ const STOPS: Partial<Record<LookCheck["id"], string>> = {
   security: "The version you'd get has known security problems.",
 };
 export const whyBlocked = (look: Look) => problems(look).filter((c) => c.state === "stop").map((c) => ({ why: STOPS[c.id] ?? `${c.bad}.`, places: c.seen.map(place) }));
+/** Why a part starts left out. */
+export const FLAGS: Record<PartFlag["why"], string> = { hidden: "Has text you can't see", security: "Known security problems" };
+export const flagPlaces = (p: Look["parts"][number]) => (p.flag?.seen ?? []).map((s) => `${p.name}: ${place(s)}`);
 /** What to know before adding it, and where each was seen. */
 export const goodToKnow = (look: Look) => problems(look)
+  // A security problem is already told beside the part it left out.
+  .filter((c) => c.id !== "security" || !look.parts.some((p) => p.flag?.why === "security"))
   // Each place says what it's about, because they're listed together.
   .map((c) => ({ ...c, places: c.seen.map((s) => `${c.bad}: ${place(s)}`) }));
 const problems = (look: Look) => look.checks.filter((c) => c.state === "stop" || c.state === "warn").sort((a, b) => Number(b.state === "stop") - Number(a.state === "stop")).map((c) => ({ ...c, ...CHECKS[c.id] }));
