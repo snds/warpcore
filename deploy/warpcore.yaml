@@ -5,7 +5,8 @@
 # is. It is used once, to move a server that ran the old file over to the service app (it adds the
 # labels the service app updates by), and for steps a release says need hands. After that, don't
 # `up -d` it for an update: the service app swaps these containers by digest, and two updaters at
-# once is never safe (deploy/updates.md).
+# once is never safe (deploy/updates.md). On a server that updates itself (deploy/host/update.sh), this
+# file is still the install, and that script is the one that runs it.
 #
 # web, api, sandbox and artifacts name the images CI publishes and keep `build:`, so
 # `up -d --build` still builds this checkout, under the same names.
@@ -82,6 +83,9 @@ services:
       # here and in the service app's template (32 characters or more). It calls back on INTERNAL_PORT.
       SERVICE_APP_URL: ${SERVICE_APP_URL:-http://warpcore-server:7490}
       SERVICE_APP_TOKEN: ${SERVICE_APP_TOKEN:-}
+      # The updater on the server itself (deploy/host/update.sh): Settings → Updates reads and asks through this
+      # folder, and only once its setup has run. The API can ask for a check, an update or going back; nothing else.
+      WARPCORE_UPDATER_DIR: /updater
       # T2.3 (D19): each person's notes, as files, in the brain volume.
       WARPCORE_BRAIN_DIR: /var/lib/warpcore-brain
       # T2.5 (D20): "your own" brain, a web service (docs/brain/your-own.md). Both set: it replaces the lite brain.
@@ -92,7 +96,7 @@ services:
       # Traces (landscape pick 1): http://traces:6006 with the traces profile on. Empty: no traces, no cost.
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
     # The backups, read-only, so Settings can name the one taken before each update.
-    volumes: ["${WARPCORE_GATEWAY_ALIASES:-./gateway/aliases.json}:/app/aliases.json:ro", "${WARPCORE_DATA:-/mnt/user/appdata/warpcore}/backups:/backups:ro", "brain:/var/lib/warpcore-brain", "device:/home/node/.config/snds-workspace"]
+    volumes: ["${WARPCORE_GATEWAY_ALIASES:-./gateway/aliases.json}:/app/aliases.json:ro", "${WARPCORE_DATA:-/mnt/user/appdata/warpcore}/backups:/backups:ro", "${WARPCORE_DATA:-/mnt/user/appdata/warpcore}/updater/status:/updater/status:ro", "${WARPCORE_DATA:-/mnt/user/appdata/warpcore}/updater/requests:/updater/requests", "brain:/var/lib/warpcore-brain", "device:/home/node/.config/snds-workspace"]
     depends_on:
       db: { condition: service_healthy }
     networks: [default, sandboxes]

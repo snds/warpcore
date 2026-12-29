@@ -24,7 +24,7 @@ const EngineRecord = z.object({
 });
 export const EngineStatus = z.object({
   app: z.string(),
-  state: z.enum(["idle", "not_installed", "off", "up_to_date", "downloading", "available", "waiting", "updating", "updated", "rolling_back", "rolled_back", "failed"]),
+  state: z.enum(["idle", "not_installed", "off", "checking", "up_to_date", "downloading", "available", "waiting", "updating", "updated", "rolling_back", "rolled_back", "failed"]),
   version: z.string().nullable(),
   offered: z.string().nullable(),
   downloaded: z.boolean(),
@@ -38,6 +38,8 @@ export const EngineStatus = z.object({
   checked: z.number().nullable(),
   policy: z.object({ auto_check: z.boolean(), mode: z.string(), from: z.string().optional(), to: z.string().optional() }),
   history: z.array(EngineRecord),
+  /** Only from the updater on the server itself (host.ts): whether the newer version changes the database. */
+  host: z.object({ database: z.boolean() }).optional(),
 });
 export type EngineStatus = z.infer<typeof EngineStatus>;
 
@@ -96,7 +98,7 @@ export function statusOf(e: EngineStatus, srcDir: string): UpdateStatus {
     canReload: false,
     blockers: e.blockers.map((title, i) => ({ id: String(i), title })),
     history: e.history.map(recordOf),
-    serviceApp: { downloaded: e.downloaded, previous: e.previous, mode: modeOf(e.policy), serviceAppOffered: e.supervisor_offered },
+    serviceApp: { downloaded: e.downloaded, previous: e.previous, mode: modeOf(e.policy), serviceAppOffered: e.supervisor_offered, ...(e.host && { host: e.host }) },
   };
 }
 

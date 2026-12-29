@@ -28,7 +28,8 @@ const STEPS: Record<string, string> = {
   before: "Backing up",
   tag: "Restarting",
   recreate: "Restarting",
-  after: "Self-test",
+  after: "Health check",
+  build: "Building",
 };
 
 /** How often to look while the server updates or restarts. */
@@ -56,6 +57,7 @@ export function statusLine(status: UpdateStatus): string {
     case "up_to_date":
       return "Up to date";
     case "available":
+      if (status.serviceApp?.host) return status.serviceApp.host.database ? `${status.offered} changes the database, so it waits for you` : `${status.offered} available`;
       if (status.serviceApp) return status.serviceApp.downloaded ? `${status.offered} downloaded, ready to install` : `${status.offered} downloading`;
       return `${status.offered} available`;
     case "failed":
@@ -131,7 +133,7 @@ const HOURS = Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, "0")
  * When the service app installs a downloaded update: the person's choice, in plain words. By hand is the
  * default. A window is in the server's own time; either automatic choice still waits for tasks holding a VM.
  */
-function WhenToInstall({ mode, disabled, onChange }: { mode: UpdateMode; disabled: boolean; onChange: (mode: UpdateMode) => void }) {
+function WhenToInstall({ mode, host, disabled, onChange }: { mode: UpdateMode; host: boolean; disabled: boolean; onChange: (mode: UpdateMode) => void }) {
   const modeId = useId();
   const fromId = useId();
   const toId = useId();
@@ -154,13 +156,16 @@ function WhenToInstall({ mode, disabled, onChange }: { mode: UpdateMode; disable
           <NativeSelectOption value="window">Automatically, overnight</NativeSelectOption>
           <NativeSelectOption value="nothing_lost">Automatically, when nothing would be lost</NativeSelectOption>
         </NativeSelect>
-        <p className="type-caption text-text-secondary">
-          {mode.mode === "manual"
-            ? "Each update downloads ahead of time; it goes in when you press Restart to update."
-            : mode.mode === "window"
-              ? "Between the times below, server time, when nothing is running."
-              : "As soon as it's downloaded and nothing is running."}
-        </p>
+        {/* A server that updates itself downloads nothing ahead, and its choices say the rest. */}
+        {!host && (
+          <p className="type-caption text-text-secondary">
+            {mode.mode === "manual"
+              ? "Each update downloads ahead of time; it goes in when you press Restart to update."
+              : mode.mode === "window"
+                ? "Between the times below, server time, when nothing is running."
+                : "As soon as it's downloaded and nothing is running."}
+          </p>
+        )}
       </div>
       {mode.mode === "window" && (
         <div className="flex flex-wrap items-center gap-2 pt-2">
@@ -236,6 +241,15 @@ export function ServerUpdates({ onVersion }: { onVersion?: (version: string | nu
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [waiting]);
 
+  // The server's own updater looks when asked, which takes it a few seconds: wait for what it finds.
+  const looking = !!status?.serviceApp?.host && status.state === "checking" && waiting === null;
+  useEffect(() => {
+    if (!looking) return;
+    const timer = setInterval(() => void api.updates().then(show, () => {}), WAIT_MS);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [looking]);
+
   // Update to … is About's one solid action while the server offers one.
   useClaimPrimary((status?.install?.kind === "helper" || status?.install?.kind === "service-app") && !!status.offered);
 
@@ -294,7 +308,7 @@ export function ServerUpdates({ onVersion }: { onVersion?: (version: string | nu
                 aria-describedby={reason ? reasonId : undefined}
                 onClick={() => void act(() => api.updateServer(), "update")}
               >
-                {serviceApp ? "Restart to update" : status.offered ? `Update to ${status.offered}` : "Update"}
+                {serviceApp?.host ? "Update now" : serviceApp ? "Restart to update" : status.offered ? `Update to ${status.offered}` : "Update"}
               </Button>
             )}
             {canRollBack && (
@@ -324,13 +338,13 @@ export function ServerUpdates({ onVersion }: { onVersion?: (version: string | nu
       <div className="pt-4">
         <ToggleRow
           label="Check for updates automatically"
-          description="When the server starts, and every 6 hours."
+          description={serviceApp?.host ? undefined : "When the server starts, and every 6 hours."}
           checked={status.autoCheck}
           disabled={!status.enabled}
           onCheckedChange={(on: boolean) => void act(() => api.setUpdateAutoCheck(on))}
         />
       </div>
-      {serviceApp && <WhenToInstall mode={serviceApp.mode} disabled={!status.enabled || busy} onChange={(mode) => void act(() => api.setUpdateMode(mode))} />}
+      {serviceApp && <WhenToInstall mode={serviceApp.mode} host={!!serviceApp.host} disabled={!status.enabled || busy} onChange={(mode) => void act(() => api.setUpdateMode(mode))} />}
       {status.history.length > 0 && <History records={status.history} />}
     </div>
   );

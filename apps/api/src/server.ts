@@ -70,6 +70,7 @@ import { createWorkspaceForServer } from "./workspace-repo/from-computer";
 import { createWorkspaceRepo, dbRepoMemory } from "./workspace-repo/repo";
 import { createHelperClient } from "./updates/helper";
 import { backupsIn, createUpdates, dbMemory } from "./updates/service";
+import { createHostUpdates, hostUpdaterIn } from "./updates/host";
 import { createServiceAppClient, createServiceAppUpdates, internalUpdateRoutes } from "./updates/service-app";
 import { createProjectStore } from "./projects/store";
 import { createContextFolders } from "./projects/context-folder";
@@ -235,7 +236,9 @@ const updateTasks = { holdingVms: () => taskStore.holdingVms(), hold: (on: boole
 const serviceApp = config.updates.serviceApp;
 const updates = serviceApp
   ? createServiceAppUpdates({ client: createServiceAppClient(serviceApp), srcDir: config.updates.srcDir, tasks: updateTasks })
-  : createUpdates({
+  : hostUpdaterIn(config.updates.updaterDir)
+    ? createHostUpdates({ dir: config.updates.updaterDir!, srcDir: config.updates.srcDir, tasks: updateTasks })
+    : createUpdates({
       version: config.updates.version,
       srcDir: config.updates.srcDir,
       memory: dbMemory(db),

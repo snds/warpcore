@@ -11,7 +11,7 @@
     "dev": "pnpm --parallel --filter ./apps/* dev",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
-    "test": "pnpm -r test && node --test deploy/release/manifest.test.mjs",
+    "test": "pnpm -r test && node --test deploy/release/manifest.test.mjs deploy/host/update.test.mjs",
     "lint:tokens": "node scripts/lint-tokens.mjs",
     "lint:words": "node scripts/lint-words.mjs --self-test && node scripts/lint-words.mjs",
     "lint:tells": "node scripts/lint-tells.mjs --self-test && node scripts/lint-tells.mjs",

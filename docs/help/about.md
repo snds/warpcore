@@ -26,6 +26,9 @@ Only the server's owners see this group.
 - The status line says where the server stands: Not checked yet, Checking, Up to date, a version
   available, Updating (with the step), Restarting, or what went wrong.
 - **Check for updates** looks now.
+- On a server that updates itself, a new version goes in when no work is running, and goes back to the one
+  before if it doesn't start. **Install updates** changes when. A version that changes the database waits for
+  **Update now**.
 - **Update to …** takes the new version in one click, through the restart helper. The page waits
   through the restart and loads the new build when the server is back.
 - **Reload server** restarts the server on the version it has.

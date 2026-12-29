@@ -85,6 +85,11 @@ export const ServiceAppUpdates = z.object({
   mode: UpdateMode,
   /** A newer build of the service app itself, which updates apart. */
   serviceAppOffered: z.string().nullable(),
+  /**
+   * The server updates itself (deploy/host/update.sh), with no service app: it builds each version as it installs it,
+   * so nothing is downloaded ahead. `database`: the newer version changes the database, so it waits for the owner.
+   */
+  host: z.object({ database: z.boolean() }).optional(),
 });
 export type ServiceAppUpdates = z.infer<typeof ServiceAppUpdates>;
 

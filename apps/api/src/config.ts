@@ -100,6 +100,8 @@ const Env = z
     WARPCORE_OWNERS: z.string().default(""),
     /** D12: the server's checkout, for the update command Settings shows. */
     WARPCORE_SRC_DIR: z.string().min(1).default("/mnt/user/appdata/warpcore/src"),
+    /** The folder shared with the updater on the server (deploy/host/update.sh). Used only once that's set up. */
+    WARPCORE_UPDATER_DIR: z.string().default(""),
     /** D12 step 4: the backups folder, read-only, to name the one taken before each update. */
     WARPCORE_BACKUPS_DIR: z.string().min(1).default("/backups"),
     /**
@@ -172,6 +174,7 @@ export type Config = {
     owners: string[];
     srcDir: string;
     backupsDir: string;
+    updaterDir: string | null;
     helper: { url: string; stack: string; key: string } | null;
     serviceApp: { url: string; token: string; internalPort: number } | null;
   };
@@ -257,6 +260,7 @@ export function loadConfig(
       owners: [...env.WARPCORE_OWNERS.split(","), ...(env.WARPCORE_DEV_NO_AUTH === "1" ? ["dev@localhost.test"] : []), ...(env.WARPCORE_LOCAL_KEY ? [LOCAL_IDENTITY.email] : [])].map((e) => e.trim()).filter(Boolean),
       srcDir: env.WARPCORE_SRC_DIR,
       backupsDir: env.WARPCORE_BACKUPS_DIR,
+      updaterDir: env.WARPCORE_UPDATER_DIR || null,
       helper:
         env.HOST_HELPER_URL && env.HOST_HELPER_STACK && env.HOST_HELPER_KEY && /^[0-9a-fA-F]{64}$/.test(env.HOST_HELPER_KEY.trim())
           ? { url: env.HOST_HELPER_URL, stack: env.HOST_HELPER_STACK, key: env.HOST_HELPER_KEY.trim() }
