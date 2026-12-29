@@ -365,7 +365,7 @@
     "without": "Nothing else on the row says why the part was left out."
   },
   {
-    "text": "Noticed by the helper. It can be wrong.",
+    "text": "Noticed by {…}. It can be wrong.",
     "job": "limit",
     "without": "A guess by a small model reads like a proven fact, and someone turns down a good tool."
   },
@@ -408,5 +408,20 @@
     "text": "Up to {…} of {…} GB of memory while it works",
     "job": "limit",
     "without": "What it costs the computer is the reason to turn it off, and shows nowhere else."
+  },
+  {
+    "text": "Type {…} on the page in your browser.",
+    "job": "next-step",
+    "without": "GitHub's page asks for a code, and it's shown nowhere else."
+  },
+  {
+    "text": "Git on this computer stays signed in.",
+    "job": "consequence",
+    "without": "Every other app's Remove signs out, so people would expect their terminal to lose the account."
+  },
+  {
+    "text": "You said {…} is fine, {…}",
+    "job": "state",
+    "without": "Undo sits beside a name alone, with nothing to say what it takes back."
   }
 ]

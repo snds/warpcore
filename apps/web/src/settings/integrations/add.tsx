@@ -151,7 +151,7 @@ export function AddIntegration({ location, name, approved, onClose }: { location
       if (added && review !== added.review) void changeIntegration(added.id, { review }).catch((err: unknown) => toast(wordsFor(err)));
       const learned = answer.learned ?? [];
       // Said after the rest, so it doesn't take the place of Open.
-      const remembers = () => learned.length > 0 && toast("The helper will remember your choice", { action: { label: "Don't remember", onClick: () => void Promise.all(learned.map(forgetLesson)).catch((err: unknown) => toast(wordsFor(err))) } });
+      const remembers = () => learned.length > 0 && toast(`${check?.by === "claude" ? "Claude" : "The helper"} will remember your choice`, { action: { label: "Don't remember", onClick: () => void Promise.all(learned.map(forgetLesson)).catch((err: unknown) => toast(wordsFor(err))) } });
       // It isn't much use before its account is connected, so that comes next.
       if (added && hosted(added).length) {
         toast(`Added ${title}`);
