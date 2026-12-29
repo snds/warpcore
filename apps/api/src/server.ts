@@ -41,6 +41,7 @@ import { createClaudeCodeAdapter } from "./engines/claude-code";
 import { gatewaySpend } from "./engines/run-task";
 import { createSandboxClient } from "./engines/sandbox-client";
 import { createTaskKeys } from "./engines/task-keys";
+import { createPullReviews } from "./tasks/pull-review";
 import { createPullReader } from "./tasks/pulls";
 import { createRepoReader } from "./tasks/repo-reader";
 import { createApplier, createGitHub, heldBriefly } from "./tasks/apply";
@@ -185,6 +186,7 @@ const taskParts =
     : serverTasks;
 // Accept applies approved changes through GitHub: with a token only the server holds, never the VM, or with the
 // sign-in this computer has for the repo. From one computer it always opens a pull request, since no one said which owners are personal.
+const gitHubSignIn = tools ? tools.signInFor : async () => config.github?.token ?? null;
 const gitHub = tools ? createGitHub({ token: heldBriefly(tools.signInFor) }) : config.github ? createGitHub({ token: config.github.token }) : null;
 const applier = createApplier({
   github: gitHub,
@@ -326,7 +328,7 @@ const app = createApp(
   docs,
   sync.close,
   sources,
-  { store: taskStore, runner, workspace, files: createRepoReader({ github: gitHub, here: tools ? { git: tools.git, dirOf: tools.folderOf } : null }), pulls: createPullReader({ token: tools ? tools.signInFor : async () => config.github?.token ?? null }) },
+  { store: taskStore, runner, workspace, files: createRepoReader({ github: gitHub, here: tools ? { git: tools.git, dirOf: tools.folderOf } : null }), pulls: createPullReader({ token: gitHubSignIn }), pullReviews: createPullReviews({ token: gitHubSignIn }) },
   { service: monitor, ledger, pauser, appUrl: config.monitor.appUrl, workLedger, weekly },
   config.providerAdmin && createSpendCaps(config.providerAdmin),
   local ? null : { service: updates, isOwner: ownersFrom(config.updates.owners) },

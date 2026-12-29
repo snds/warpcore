@@ -4,7 +4,8 @@ import { AnswerTaskRequest, isTaskEnded, type ApiError, ApproveTaskRequest, Star
 import type { LatestFix, RepoFiles, RepoFileText } from "@warpcore/contracts/repo-files";
 import type { AccessVariables } from "../access";
 import { latestFix } from "./latest-fix";
-import type { WorkPulls } from "@warpcore/contracts/pulls";
+import type { PullReview, WorkPulls } from "@warpcore/contracts/pulls";
+import type { PullReviews } from "./pull-review";
 import type { PullReader } from "./pulls";
 import type { RepoReader } from "./repo-reader";
 import { TaskConflict, type TaskRunner } from "./runner";
@@ -36,6 +37,7 @@ export function taskRoutes(
   /** Reads a repo's files, with the same sign-in Accept pushes with, so for the same people. */
   files: { reader: RepoReader; repoOf: (ownerSub: string, sessionId: string) => Promise<TaskRepo | null> } | null = null,
   pulls: PullReader | null = null,
+  pullReviews: PullReviews | null = null,
 ) {
   const app = new Hono<{ Variables: AccessVariables }>();
   const view = (found: NonNullable<Awaited<ReturnType<TaskStore["get"]>>>) => toTaskView(found.task, found, runner.now(), runner.apply);
@@ -105,6 +107,23 @@ export function taskRoutes(
     const { sub } = c.get("identity");
     return c.json<WorkPulls>({ pulls: pulls && canAccept(c.get("identity")) ? await pulls(await store.results(sub, new Date(Date.now() - PULLS_FOR_MS))) : [] });
   });
+  /** The pull request this work opened. Read and closed with the server's sign-in, so for the people who may Accept. */
+  const pullOf = async (c: Context<{ Variables: AccessVariables }>) => {
+    const id = Id.safeParse(c.req.param("id"));
+    if (!id.success || !pullReviews || !canAccept(c.get("identity"))) return null;
+    return (await store.get(c.get("identity").sub, id.data))?.task.resultUrl ?? null;
+  };
+  app.get("/tasks/:id/pull", async (c) => {
+    const url = await pullOf(c);
+    const found = url && (await pullReviews!.read(url));
+    return found ? c.json<PullReview>(found) : notFound(c);
+  });
+  app.post("/tasks/:id/pull/close", async (c) => {
+    const url = await pullOf(c);
+    if (!url) return notFound(c);
+    return (await pullReviews!.close(url)) ? c.body(null, 204) : conflict(c, "GitHub didn't close it. Try again, or close it on GitHub.");
+  });
+
   app.get("/tasks/:id/files/text", async (c) => {
     const [id, path] = [Id.safeParse(c.req.param("id")), Path.safeParse(c.req.query("path"))];
     if (!path.success) return invalid(c, "Say which file.");

@@ -8,6 +8,7 @@ import { useClaimPrimary } from "../shell/primary";
 import { meta } from "../shell/format";
 import { goBack, navigate } from "../shell/navigation";
 import { wordsFor } from "./task-block";
+import { PullReviewPage, pullUrlOf } from "./pull-review";
 import { approveWord, approveConsequence, CHANGE_WORD, changedFiles, lineCounts, savePatch, type ChangedFile } from "./changed-files";
 import { useNeedsYou, usePolling } from "./tasks-state";
 
@@ -393,6 +394,8 @@ export function TaskReview({ taskId, file }: { taskId: string; file?: string }) 
 
   let content: ReactNode = body;
   if (missing && !task) content = <EmptyState data-part="gone" title="That work isn't here any more" />;
+  // Its changes were sent: what's left to review is the pull request they became.
+  if (task && pullUrlOf(task)) return <PullReviewPage task={task} />;
 
   return (
     <div data-review={taskId} className={phone ? "flex flex-col" : "flex min-h-0 flex-1 flex-col"}>
