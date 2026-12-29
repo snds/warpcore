@@ -1,6 +1,6 @@
 import { Hono, type Context } from "hono";
 import type { ApiError, Identity } from "@warpcore/contracts";
-import { AddAppRequest, ChangeAppRequest, LookAtAppRequest, type AddAppResponse, type ConnectedAppsResponse } from "@warpcore/contracts/connected-apps";
+import { AddAppRequest, ChooseAccountRequest, type AccountChoicesResponse, ChangeAppRequest, LookAtAppRequest, type AddAppResponse, type ConnectedAppsResponse } from "@warpcore/contracts/connected-apps";
 import type { AccessVariables } from "../access";
 import type { LinearHub } from "../linear/connection";
 import { AppError, type AppRefusal, type ConnectedApps } from "./apps";
@@ -52,6 +52,14 @@ export function connectedAppRoutes(apps: ConnectedApps | null, isOwner: (identit
     // On a server the sign-in took over Warpcore's own tab, so it goes straight back.
     return done ? c.redirect(page, 303) : c.html(signedInPage(false, page), 400);
   });
+  // Which account is used where.
+  app.get("/choices", with_(async (c, all, sub) => c.json<AccountChoicesResponse>({ choices: await all.choices(sub) })));
+  app.put("/choices", with_(async (c, all, sub) => {
+    const asked = ChooseAccountRequest.safeParse(await body(c));
+    if (!asked.success) return says(c, 400, "invalid_request", "An app, a place, and one of its accounts.");
+    await all.choose(sub, asked.data);
+    return c.json<AccountChoicesResponse>({ choices: await all.choices(sub) });
+  }));
   app.post("/look", with_(async (c, all) => {
     const asked = LookAtAppRequest.safeParse(await body(c));
     return asked.success ? c.json(await all.look(asked.data.url)) : says(c, 400, "invalid_request", BAD_ADDRESS);
@@ -59,9 +67,9 @@ export function connectedAppRoutes(apps: ConnectedApps | null, isOwner: (identit
   app.post("/", with_(async (c, all, sub) => {
     const asked = AddAppRequest.safeParse(await body(c));
     if (!asked.success) return says(c, 400, "invalid_request", BAD_ADDRESS);
-    const { url, rules, chat, integration } = asked.data;
-    const back = chat ? `/c/${chat}` : integration && `/settings/integrations/${integration}`;
-    return c.json<AddAppResponse>(await all.add(sub, url, rules, back));
+    const { url, rules, chat, integration, another, project } = asked.data;
+    const back = chat ? `/c/${chat}` : project ? `/projects/${project}?view=context` : integration && `/settings/integrations/${integration}`;
+    return c.json<AddAppResponse>(await all.add(sub, url, rules, back, { another, project }));
   }));
   app.post("/:id/sign-in", with_(async (c, all, sub) => c.json<AddAppResponse>(await all.signInAgain(sub, c.req.param("id")!))));
   app.patch("/:id", with_(async (c, all, sub) => {

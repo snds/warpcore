@@ -400,6 +400,13 @@
       "when": 1798443824225,
       "tag": "0056_integration_talk",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1798522654733,
+      "tag": "0057_account_choices",
+      "breakpoints": true
     }
   ]
 }
