@@ -240,6 +240,8 @@ export const ROUTES: Record<string, RouteRule> = {
   "POST /api/integrations/gallery/refresh": hidden,
   "POST /api/integrations/look": hidden,
   "POST /api/integrations/source-check": hidden,
+  "GET /api/integrations/safety": hidden,
+  "PUT /api/integrations/safety": hidden,
   "POST /api/integrations/:id/check-now": hidden,
   "POST /api/integrations/:id/issues": hidden,
   "PATCH /api/integrations/:id": hidden,

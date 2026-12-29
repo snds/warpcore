@@ -1,12 +1,12 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import { Issue, Noticed, PartRating, PartReason, type Integration, type IntegrationPart, type SourceCheck } from "@warpcore/contracts/integrations";
+import { Issue, Noticed, PartRating, PartReason, type Integration, type IntegrationPart, type SourceCheck, SourceChecker, type SourceSafety } from "@warpcore/contracts/integrations";
 import { z } from "zod";
 import type { Lessons } from "../learning/lessons";
 import type { Helper } from "../local/models/helper";
 import type { SourcesEngine } from "../skill-sources/engine";
-import { fits } from "./fits";
+import { type Claude, fits, misfits } from "./fits";
 
 /**
  * Checks each source again after the first look (Safer sources, approved 2026-12-28), one at a time and in the
@@ -15,7 +15,7 @@ import { fits } from "./fits";
  * 1. **The engine reads it** (`sources_reach`): each part's rating, and what its files reach for. Once a day for one
  *    that's added, so a problem published later shows up.
  * 2. **The helper compares** what each part reaches for with what it says it does. It can point something out, and never
- *    clears anything or approves a source. One version is compared once.
+ *    clears anything or approves a source. One version is compared once. The person may have Claude do it, or nobody.
  *
  * What's found belongs to one version of one repository. What the person hid is kept beside it, on this computer.
  */
@@ -42,7 +42,14 @@ const Found = z.object({
   noticed: z.array(Noticed).nullable(),
 });
 type Found = z.infer<typeof Found>;
-const Kept = z.object({ found: z.record(z.string(), Found), hidden: z.record(z.string(), z.string()) });
+const Kept = z.object({
+  found: z.record(z.string(), Found),
+  hidden: z.record(z.string(), z.string()),
+  /** Who compares, once the person chose. */
+  by: SourceChecker.nullable().default(null),
+  /** The issues each lesson put away, to bring back when it's undone. */
+  taught: z.record(z.string(), z.array(z.string())).default({}),
+});
 
 /** Telling an agent to keep something from the person. Nothing a tool says about itself explains that. */
 const CONCEAL = "conceal";
@@ -57,9 +64,11 @@ type Job = { key: string; location: string; commit: string | undefined; reached:
 const keyOf = (location: string, commit?: string) => `${location.replace(/(\.git)?\/?$/, "")}@${commit ?? ""}`;
 const idOf = (...words: string[]) => createHash("sha256").update(words.join("\0")).digest("hex").slice(0, 16);
 
-export function createChecks({ engine, helper, file, lessons = null, now = Date.now, again = LOOK_AGAIN_MS }: { engine: SourcesEngine; helper: Pick<Helper, "ready" | "status" | "yes">; lessons?: Lessons | null; /** Where it's kept. Null: only until this server stops. */ file: string | null; now?: () => number; again?: number }) {
+export function createChecks({ engine, helper, claude = null, file, lessons = null, now = Date.now, again = LOOK_AGAIN_MS }: { engine: SourcesEngine; helper: Pick<Helper, "ready" | "status" | "yes">; claude?: Claude | null; lessons?: Lessons | null; /** Where it's kept. Null: only until this server stops. */ file: string | null; now?: () => number; again?: number }) {
   let found: Record<string, Found> = {};
   let hidden: Record<string, string> = {};
+  let chosen: SourceChecker | null = null;
+  let taught: Record<string, string[]> = {};
   let queue: Job[] = [];
   let current: Job | null = null;
   const failed = new Map<string, number>();
@@ -70,7 +79,7 @@ export function createChecks({ engine, helper, file, lessons = null, now = Date.
   const loaded = (async () => {
     if (!file) return;
     const kept = Kept.safeParse(await readFile(file, "utf8").then(JSON.parse, () => null));
-    if (kept.success) ({ found, hidden } = kept.data);
+    if (kept.success) ({ found, hidden, by: chosen, taught } = kept.data);
   })();
   let saving: Promise<void> = Promise.resolve();
   const save = () => {
@@ -78,12 +87,15 @@ export function createChecks({ engine, helper, file, lessons = null, now = Date.
     saving = saving.then(async () => {
       found = Object.fromEntries(Object.entries(found).sort(([, a], [, b]) => b.at - a.at).slice(0, MOST));
       await mkdir(dirname(file), { recursive: true });
-      await writeFile(`${file}.new`, JSON.stringify({ found, hidden }));
+      await writeFile(`${file}.new`, JSON.stringify({ found, hidden, by: chosen, taught }));
       await rename(`${file}.new`, file);
     }).catch((error: unknown) => console.error("integration checks weren't saved:", error instanceof Error ? error.name : "unknown"));
   };
 
-  const hasHelper = () => !["missing", "off"].includes(helper.status().state);
+  /** A server has no helper, and nothing is sent to Claude until the person says so. */
+  const by = (): SourceChecker => chosen ?? (helper.status().state === "missing" ? "nobody" : "helper");
+  const someone = () => (by() === "claude" ? (claude?.can() ?? false) : by() === "helper" && !["missing", "off"].includes(helper.status().state));
+  const able = () => someone() && (by() === "claude" || helper.ready());
   const compared = (key: string) => found[key]?.noticed != null;
   const read = (key: string) => found[key] !== undefined && now() - found[key].at < DAY_MS;
 
@@ -107,32 +119,44 @@ export function createChecks({ engine, helper, file, lessons = null, now = Date.
   const compare = async (job: Job) => {
     if (!job.reached) await readIt(job);
     if (compared(job.key)) return;
-    const noticed: Noticed[] = [];
-    for (const p of job.reached!.parts)
-      for (const r of p.reaches) {
-        const says = `${p.name}: ${p.says}`;
-        if (r.kind === CONCEAL) noticed.push({ part: p.part, what: r.kind, says: null, file: r.file, lines: r.lines });
-        else if (!(await fine(says, r.kind))) noticed.push({ part: p.part, what: r.kind, says: { text: p.says, at: p.said }, file: r.file, lines: r.lines });
-      }
+    const noticed: Noticed[] = by() === "claude" ? await askClaude(job.reached!) : await askHelper(job.reached!);
     found[job.key] = { ...found[job.key]!, noticed };
     save();
+  };
+  const concealed = (p: Reached["parts"][number], r: Reached["parts"][number]["reaches"][number]): Noticed => ({ part: p.part, what: r.kind, says: null, file: r.file, lines: r.lines });
+  const mismatch = (p: Reached["parts"][number], r: Reached["parts"][number]["reaches"][number]): Noticed => ({ part: p.part, what: r.kind, says: { text: p.says, at: p.said }, file: r.file, lines: r.lines });
+  const askClaude = async (reached: Reached): Promise<Noticed[]> => {
+    const all = reached.parts.flatMap((p) => p.reaches.map((r) => ({ p, r })));
+    const asked = await Promise.all(all.filter(({ r }) => r.kind !== CONCEAL).map(async ({ p, r }) => ({ p, r, says: `${p.name}: ${p.says}`, what: r.kind, fine: ((await lessons?.about(r.kind)) ?? []).map((it) => it.says) })));
+    const wrong = asked.length ? await misfits(claude!, asked, AbortSignal.timeout(ANSWER_MS)) : new Set<number>();
+    return [...all.filter(({ r }) => r.kind === CONCEAL).map(({ p, r }) => concealed(p, r)), ...asked.filter((_, i) => wrong.has(i)).map(({ p, r }): Noticed => ({ ...mismatch(p, r), by: "claude" }))];
+  };
+  const askHelper = async (reached: Reached): Promise<Noticed[]> => {
+    const noticed: Noticed[] = [];
+    for (const p of reached.parts)
+      for (const r of p.reaches) {
+        const says = `${p.name}: ${p.says}`;
+        if (r.kind === CONCEAL) noticed.push(concealed(p, r));
+        else if (!(await fine(says, r.kind))) noticed.push(mismatch(p, r));
+      }
+    return noticed;
   };
 
   /** Reads what hasn't been read, then compares, one source at a time. Waits while the helper isn't ready. */
   const run = async () => {
     if (current || cant) return;
     clearTimeout(timer);
-    const job = queue.find((it) => !read(it.key) || (hasHelper() && helper.ready()));
+    const job = queue.find((it) => !read(it.key) || able());
     if (!job) {
-      if (queue.length && hasHelper()) (timer = setTimeout(() => void run(), again)).unref();
+      if (queue.length && someone()) (timer = setTimeout(() => void run(), again)).unref();
       return;
     }
     current = job;
     try {
-      if (hasHelper() && helper.ready()) await compare(job);
+      if (able()) await compare(job);
       else await readIt(job);
       failed.delete(job.key);
-      if (compared(job.key) || !hasHelper()) queue = queue.filter((it) => it !== job);
+      if (compared(job.key) || !someone()) queue = queue.filter((it) => it !== job);
     } catch (error) {
       const words = error instanceof Error ? error.message : "";
       cant = /^no method/.test(words);
@@ -148,7 +172,7 @@ export function createChecks({ engine, helper, file, lessons = null, now = Date.
 
   const ask = (location: string, commit?: string, first = false) => {
     const key = keyOf(location, commit);
-    if (cant || (read(key) && (compared(key) || !hasHelper()))) return;
+    if (cant || (read(key) && (compared(key) || !someone()))) return;
     const stopped = failed.get(key);
     if (!first && stopped !== undefined && now() - stopped < DAY_MS) return;
     failed.delete(key);
@@ -160,13 +184,13 @@ export function createChecks({ engine, helper, file, lessons = null, now = Date.
 
   const state = (location: string, commit?: string): SourceCheck => {
     const key = keyOf(location, commit);
-    const say = (state: SourceCheck["state"], more: Partial<SourceCheck> = {}): SourceCheck => ({ state, ahead: 0, got: null, noticed: found[key]?.noticed ?? [], ...more });
+    const say = (state: SourceCheck["state"], more: Partial<SourceCheck> = {}): SourceCheck => ({ state, ahead: 0, got: null, by: by(), noticed: found[key]?.noticed ?? [], ...more });
     const { state: helps, got, size } = helper.status();
     if (compared(key)) return say("done");
-    if (cant || !hasHelper()) return say("none");
+    if (cant || !someone()) return say("none");
     if (failed.has(key)) return say("failed");
-    if (helps === "no-space") return say("stuck");
-    if (!helper.ready()) return say("getting", { got: size ? got / size : null });
+    if (by() === "helper" && helps === "no-space") return say("stuck");
+    if (!able()) return say("getting", { got: size ? got / size : null });
     if (current?.key === key) return say("now");
     const ahead = queue.filter((it) => it !== current).findIndex((it) => it.key === key);
     return say("waiting", { ahead: Math.max(0, ahead) + (current ? 1 : 0) });
@@ -217,12 +241,38 @@ export function createChecks({ engine, helper, file, lessons = null, now = Date.
       const got = found[keyOf(i.location ?? "", versionOf(i))];
       const told = (got?.noticed ?? []).filter((n) => parts.includes(n.part) && n.says).map((n) => ({ part: n.part, what: n.what, says: `${got!.parts.find((p) => p.part === n.part)?.name ?? n.part}: ${n.says!.text}` }));
       const learned = await lessons.fine(i.name, told);
-      const known = new Set((await Promise.all([...new Set(told.map((it) => it.what))].map((it) => lessons.about(it)))).flat().map((it) => it.what));
-      await this.hide(i, issuesOf(i).filter((it) => it.says && parts.includes(it.part) && known.has(it.what)).map((it) => it.id), true);
+      const known = new Map((await Promise.all([...new Set(told.map((it) => it.what))].map(async (what) => [what, await lessons.about(what)] as const))).filter(([, all]) => all.length));
+      const put = issuesOf(i).filter((it) => !it.hidden && it.says && parts.includes(it.part) && known.has(it.what));
+      for (const it of put) {
+        const same = known.get(it.what)!;
+        const from = same.find((x) => it.says!.text && x.says.endsWith(it.says!.text.replace(/\s+/g, " ").slice(0, 60))) ?? same.at(-1)!;
+        taught[from.id] = [...(taught[from.id] ?? []), it.id];
+      }
+      await this.hide(i, put.map((it) => it.id), true);
       return learned;
     },
     first(i: Integration): void {
       if (i.location) ask(i.location, versionOf(i), true);
+    },
+    /** A lesson was undone: what it put away is an issue again. */
+    async forgot(lesson: string): Promise<void> {
+      await loaded;
+      for (const id of taught[lesson] ?? []) delete hidden[id];
+      delete taught[lesson];
+      save();
+    },
+    async safety(): Promise<SourceSafety> {
+      await loaded;
+      const { state } = helper.status();
+      return { by: by(), helper: state === "missing" || state === "off" ? state : "on", claude: claude?.can() ?? false };
+    },
+    /** Who compares from now on. What's been compared stays as it is. */
+    async choose(next: SourceChecker): Promise<void> {
+      await loaded;
+      chosen = next;
+      failed.clear();
+      save();
+      void run();
     },
     /** Once what's being saved has been. */
     saved: () => saving,

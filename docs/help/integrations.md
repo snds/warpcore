@@ -25,6 +25,17 @@ doesn't fit, such as a contrast checker that reads your browser history, is **Wo
 and it never sets **Clear risk**. It checks one source at a time: **Check now** moves this one to the front. You don't
 have to wait for it.
 
+**Safety**, on the Integrations page, picks who does this:
+
+| Done by | Meaning |
+|---|---|
+| On this computer | The helper. It's free, and nothing leaves the computer. |
+| Claude | A stronger model. It's sent each part's name and description, and what the part does, never its files. It uses your plan or key, within your budgets. |
+| Nobody | The files are still checked for harm. Nothing compares them with the description. |
+
+A server has no helper, so nobody does it there until you pick Claude. What you said is fine shows on the same page.
+**Undo** brings the issue back.
+
 A repo that publishes known malware can't be added at all. An update never brings in a new version with either rating:
 you keep the one you have.
 
