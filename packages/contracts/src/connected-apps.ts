@@ -27,6 +27,9 @@ export const LISTED_APPS: readonly ListedApp[] = [
   { id: "sentry", name: "Sentry", does: "Errors and crashes", kind: "code", url: "https://mcp.sentry.dev/mcp" },
 ];
 
+/** GitHub has accounts like any app here, but gh and git on this computer keep the sign-ins, and chats get no abilities from it. */
+export const GITHUB_URL = "https://github.com";
+
 export const listedApp = (url: string): ListedApp | null => LISTED_APPS.find((app) => app.url === url) ?? null;
 
 /** Https, a named host outside this server, and nothing secret in the address. */
@@ -49,6 +52,8 @@ const AccountName = z.string().trim().min(1).max(80);
 
 /** `integration` or `chat` is where the sign-in was started from, so a server's sign-in page goes back there. */
 export const AddAppRequest = z.object({ url: AppAddress, rules: AbilityRules.optional(), integration: z.string().regex(/^[a-z0-9-]{1,64}$/).optional(), chat: z.uuid().optional(), /** A second account of an app that has one already, instead of signing in to that one again. */ another: z.boolean().optional(), /** Only for this project, which uses it from then on. */ project: z.uuid().optional() }).strict();
+/** `chat` or `project`: where it was started from, so a server's sign-in page goes back there. */
+export const SignInAgainRequest = z.object({ chat: z.uuid().optional(), project: z.uuid().optional() }).strict();
 export const ChangeAppRequest = z.object({ enabled: z.boolean().optional(), rules: AbilityRules.optional(), account: AccountName.optional(), usedBy: AccountUse.optional(), kind: AccountKind.nullable().optional(), /** Null: every project. */ onlyProject: z.uuid().nullable().optional() }).strict();
 
 export const AppAbility = z.object({ name: z.string(), title: z.string(), kind: AbilityKind });
@@ -90,7 +95,7 @@ export const AccountChoicesResponse = z.object({ choices: z.array(AccountChoice)
 export type AccountChoicesResponse = z.infer<typeof AccountChoicesResponse>;
 
 /** An app's part of an address: `notion`, or for one added by address `tools-example-com-mcp`. */
-export const appKey = (url: string): string => listedApp(url)?.id ?? url.replace(/^https:\/\//i, "").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase();
+export const appKey = (url: string): string => (url === GITHUB_URL ? "github" : listedApp(url)?.id) ?? url.replace(/^https:\/\//i, "").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase();
 
 /** What to call an account nobody has named yet. */
 export const nameOfAccount = (account: Pick<ConnectedAppView, "id" | "account">, all: readonly Pick<ConnectedAppView, "id">[]): string => account.account || `Account ${all.findIndex((it) => it.id === account.id) + 1}`;
@@ -132,8 +137,21 @@ export const FoundApp = z.object({ name: z.string(), url: z.string(), listed: z.
 export type FoundApp = z.infer<typeof FoundApp>;
 
 /** Either it's added, or here is where to sign in; it's added once that finishes. */
-export const AddAppResponse = z.union([z.object({ app: ConnectedAppView }), z.object({ signIn: z.string().url() })]);
+export const AddAppResponse = z.union([z.object({ app: ConnectedAppView }), z.object({ signIn: z.string().url(), /** To type on that page. */ code: z.string().optional(), /** It's open in the person's browser already. */ opened: z.boolean().optional() })]);
 export type AddAppResponse = z.infer<typeof AddAppResponse>;
+
+/** GET /api/connectors/apps/:id/repos: the repos a GitHub account can open, and whether it may change each. */
+export const ReachResponse = z.object({ repos: z.array(z.object({ repo: z.string(), change: z.boolean() })), more: z.boolean() });
+export type ReachResponse = z.infer<typeof ReachResponse>;
+
+/**
+ * GET /api/connectors/apps/works-as: whose GitHub account changes to a repo go in as, from this chat. `picked`: the
+ * chat has its own pick. `can`: whether each account may change the repo; one that's missing wasn't asked about, and null means GitHub didn't say.
+ */
+export const WorksAsResponse = z.object({ account: z.string().nullable(), picked: z.boolean(), off: z.boolean(), can: z.record(z.string(), z.boolean().nullable()), /** The account that can share the repo with another. */ owner: z.string().nullable() });
+export type WorksAsResponse = z.infer<typeof WorksAsResponse>;
+/** POST /api/connectors/apps/:id/share: lets this account change a repo another of the person's accounts has. */
+export const ShareRepoRequest = z.object({ repo: z.string().regex(/^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/) }).strict();
 
 /** A chat asks before it uses an app. */
 export const AnswerAskRequest = z.object({ allow: z.boolean() }).strict();
