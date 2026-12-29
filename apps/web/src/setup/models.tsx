@@ -348,7 +348,7 @@ export function HelperRow({ helper, place, onRetry, leading = <IconTile icon={HE
   const end =
     helper.state === "ready" ? (
       <Added />
-    ) : helper.state === "no-space" ? (
+    ) : helper.state === "off" ? undefined : helper.state === "no-space" ? (
       <Small onClick={onRetry}>Try again</Small>
     ) : (
       <span className="block w-24">

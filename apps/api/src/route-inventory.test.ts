@@ -62,6 +62,9 @@ function fullApp() {
     null,
     // The app asks it for its tools and what a restart left, as it starts.
     new Proxy(stub("threads"), { get: (it, key) => (key === "tools" ? [] : key === "startWith" ? () => undefined : key === "recover" ? async () => [] : it[key]) }),
+    null,
+    null,
+    stub("lessons"),
   );
 }
 

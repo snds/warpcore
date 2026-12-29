@@ -11,6 +11,21 @@ app's own page. It joins the list once that's done.
 
 An app added by address says **Nobody has checked this app**. Add it only if you trust who runs it.
 
+## Use several accounts of one app
+
+Open the app and press **Add account**. Your browser may still be signed in to the first one, so pick or add the
+other on the app's own page. Then say who uses it:
+
+- **Your agents:** for the work they do.
+- **You:** agents ask you before they use it.
+
+A work account always asks first, unless you picked it for that project.
+
+**Which one to use** sets the account for your agents' work. **Change** beside the projects gives a project another
+account, or **None**. If the account a project uses is signed out, work there waits. It never moves to another one.
+
+Removing an account shows what uses it, so you can pick another first.
+
 ## Connect Linear
 
 Press **Connect** beside Linear, approve on Linear's page, and pick the team that gets the issues. A Linear
@@ -51,7 +66,7 @@ An app from the list may read without asking. One added by address asks for ever
 
 ## Pause or remove one
 
-The switch pauses it. **Remove** signs out and forgets the account. What's in the app stays there.
+The switch pauses it, with all its accounts. **Remove** signs out and forgets them. What's in the app stays there.
 
 **Signed out** means the app ended the sign-in. Press **Reconnect**.
 

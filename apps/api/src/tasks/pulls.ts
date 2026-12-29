@@ -9,7 +9,7 @@ import { checksOf, Pull, PULL_FIELDS, pullStanding } from "../local/tools/branch
 
 type Result = { taskId: string; sessionId: string | null; projectId: string; url: string };
 export type PullReader = (results: Result[]) => Promise<WorkPull[]>;
-type Known = Pick<WorkPull, "state" | "endedAt">;
+type Known = Pick<WorkPull, "state" | "waits" | "endedAt">;
 
 const ASK_MS = 60_000;
 const API_MS = 8_000;
@@ -17,7 +17,7 @@ const API_MS = 8_000;
 const ENDED_MS = 3 * 24 * 60 * 60_000;
 /** The newest ones. Past this a sidebar says nothing useful. */
 const MOST = 40;
-const PULL_URL = /^https:\/\/github\.com\/([A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100})\/pull\/(\d{1,9})$/;
+export const PULL_URL = /^https:\/\/github\.com\/([A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100})\/pull\/(\d{1,9})$/;
 const Answer = z.object({ data: z.object({ repository: z.record(z.string(), Pull.nullable()).nullable() }) });
 
 export function createPullReader({ token, fetchFn = fetch, now = Date.now }: { token: (repo: string) => Promise<string | null>; fetchFn?: typeof fetch; now?: () => number }): PullReader {
@@ -37,7 +37,11 @@ export function createPullReader({ token, fetchFn = fetch, now = Date.now }: { t
         signal: AbortSignal.timeout(API_MS),
       });
       if (!response.ok) return;
-      for (const pull of Object.values(Answer.parse(await response.json()).data.repository ?? {})) if (pull) known.set(`${repo}#${pull.number}`, { state: pullStanding({ ...pull, checks: checksOf(pull) }), endedAt: pull.closedAt });
+      for (const pull of Object.values(Answer.parse(await response.json()).data.repository ?? {})) if (pull) {
+        const checks = checksOf(pull);
+        const state = pullStanding({ ...pull, checks });
+        known.set(`${repo}#${pull.number}`, { state, waits: state === "open" && pull.mergeStateStatus === "BLOCKED" && checks === "SUCCESS" && pull.reviewDecision !== "APPROVED", endedAt: pull.closedAt });
+      }
     } catch {
       // What was known stands until GitHub answers again.
     }

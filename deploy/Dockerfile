@@ -19,9 +19,14 @@ RUN pnpm install --frozen-lockfile --prefer-offline && pnpm build
 # pinned commit, the same way the service app is built below. No token: a public clone.
 FROM rust:1.99-alpine@sha256:44819b27be4c97b0e4d7203bd2e02c4820f97700211b6a37fb4c246a2de59383 AS sy-sources
 RUN apk add --no-cache musl-dev git build-base
-ARG SYNAPSE_REV=969d9e6ab0f7cc119572ba2f02319200c321f074
+# The commit is in its own file, so moving it doesn't need Sean's approval the way this file does (.github/CODEOWNERS).
+# It has to be on Synapse's main, where the same approval applies. Any other commit stops the build.
+COPY deploy/synapse-rev /synapse-rev
 RUN git clone --filter=blob:none https://github.com/snds/synapse /src \
-    && cd /src && git checkout --detach "$SYNAPSE_REV" \
+    && cd /src && rev="$(cat /synapse-rev)" \
+    && case "$rev" in *[!0-9a-f]* | "") echo "deploy/synapse-rev isn't a commit" >&2; exit 1 ;; esac \
+    && { [ "${#rev}" = 40 ] && git merge-base --is-ancestor "$rev" origin/main || { echo "$rev isn't on Synapse's main" >&2; exit 1; }; } \
+    && git checkout --detach "$rev" \
     && rm -f rust-toolchain.toml \
     && cargo build --release --locked -p sy-sources \
     && cp target/release/sy-sources /sy-sources

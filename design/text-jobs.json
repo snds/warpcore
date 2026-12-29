@@ -358,5 +358,55 @@
     "text": "Get a key on GitHub for {…} only, then paste it here.",
     "job": "next-step",
     "without": "The key comes from GitHub's page, and one made for every repo would reach more than it needs."
+  },
+  {
+    "text": "Does more than it says",
+    "job": "state",
+    "without": "Nothing else on the row says why the part was left out."
+  },
+  {
+    "text": "Noticed by the helper. It can be wrong.",
+    "job": "limit",
+    "without": "A guess by a small model reads like a proven fact, and someone turns down a good tool."
+  },
+  {
+    "text": "{…}, line {…}",
+    "job": "state",
+    "without": "There's no way to tell where to look, or which of two like issues this is."
+  },
+  {
+    "text": "For the work they do in chats, threads, and automations",
+    "job": "consequence",
+    "without": "An account given to agents is used without asking, and nothing else says where."
+  },
+  {
+    "text": "Only for what you need to approve yourself",
+    "job": "consequence",
+    "without": "People expect agents to use every account they add, and this one makes them ask."
+  },
+  {
+    "text": "On {…}'s page, pick or add the other account.",
+    "job": "next-step",
+    "without": "Try again opens the same page, which signs in the same account unless they change it there."
+  },
+  {
+    "text": "Warpcore signs out and forgets all {…} accounts.",
+    "job": "consequence",
+    "without": "The row names one app, so signing out of several accounts at once would come as a surprise."
+  },
+  {
+    "text": "Rename a couple of chats, and new ones follow how you name them.",
+    "job": "next-step",
+    "without": "An empty list doesn't say what would ever fill it."
+  },
+  {
+    "text": "Your agents name chats instead, and new sources aren't compared.",
+    "job": "consequence",
+    "without": "Turning it off sends chat names to an agent and drops a safety check, and nothing shows either."
+  },
+  {
+    "text": "Up to {…} of {…} GB of memory while it works",
+    "job": "limit",
+    "without": "What it costs the computer is the reason to turn it off, and shows nowhere else."
   }
 ]

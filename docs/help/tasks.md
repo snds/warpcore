@@ -36,6 +36,14 @@ The card lists what changed. **See the changes** opens them beside the chat. **O
 **Push to <branch>**) sends them. **Discard** asks first, then throws them away. To change something, say
 so in the chat.
 
+Some repos ask for a person's approval before certain files change. The card then says **Needs your approval**,
+and **Review** lists those files first. **Approve on GitHub** opens the pull request there, where you approve it.
+**Turn down** closes it, and puts what you want changed in the chat's box, ready to send. If it changes after you
+approve, it asks again.
+
+To choose those files, add a [CODEOWNERS](https://docs.github.com/articles/about-code-owners) file to the repo and
+a rule that requires a code owner's review.
+
 If it didn't finish, **Try again** sends the same words once more. On Home and Board, work that stopped or
 failed has **Ask again**, which opens a new chat with the same words and repo.
 

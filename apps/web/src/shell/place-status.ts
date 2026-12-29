@@ -1,6 +1,7 @@
 import type { StatusDotKind, StatusStackItem, StatusStackPull } from "@unicron/ui";
 import type { Automation, AutomationRun, Session, TaskView } from "@warpcore/contracts";
 import type { WorkPull } from "@warpcore/contracts/pulls";
+import { taskReviewPath } from "../chat/route";
 
 /**
  * What each place in the sidebar is doing: its dots, its pull requests, and the lines of its card. One pass over what
@@ -36,7 +37,7 @@ export function dayWords(at: string, now = new Date()): string {
 }
 
 const PULL_WORDS: Record<WorkPull["state"], string> = { conflict: "can't merge yet", failed: "has failed checks", ready: "is ready to merge", checks: "has checks running", open: "is open", draft: "is a draft", merged: "merged", closed: "closed" };
-export const pullWords = (it: Pick<WorkPull, "number" | "state">) => `Pull request ${it.number} ${PULL_WORDS[it.state]}`;
+export const pullWords = (it: Pick<WorkPull, "number" | "state" | "waits">) => `Pull request ${it.number} ${it.waits ? "needs your approval" : PULL_WORDS[it.state]}`;
 
 const chatHref = (id: string, task?: string) => `/c/${id}${task ? `?beside=task:${task}` : ""}`;
 const taskHref = (it: Pick<TaskView, "id" | "sessionId" | "asked">) => (it.sessionId ? chatHref(it.sessionId, it.asked ? undefined : it.id) : `/tasks/${it.id}`);
@@ -44,10 +45,10 @@ const taskHref = (it: Pick<TaskView, "id" | "sessionId" | "asked">) => (it.sessi
 type Heap = { waiting: TaskView[]; running: TaskView[]; broken: AutomationRun[]; lost: Session[]; writing: number; planned: Automation[]; fresh: number; pulls: WorkPull[] };
 const empty = (): Heap => ({ waiting: [], running: [], broken: [], lost: [], writing: 0, planned: [], fresh: 0, pulls: [] });
 
-function needs(waiting: readonly TaskView[]): string {
+function needs(waiting: readonly TaskView[], approvals: number): string {
   const questions = waiting.filter((it) => it.waiting?.kind === "question").length;
   const rest = waiting.length - questions;
-  return [questions > 0 && `${counted(questions, "question")} for you`, rest > 0 && `${rest} ready for you`].filter(Boolean).join(", ");
+  return [questions > 0 && `${counted(questions, "question")} for you`, rest > 0 && `${rest} ready for you`, approvals > 0 && `${approvals} to approve`].filter(Boolean).join(", ");
 }
 
 function placeOf(heap: Heap, now: Date): Place {
@@ -55,7 +56,8 @@ function placeOf(heap: Heap, now: Date): Place {
   const add = (kind: StatusDotKind, label: string) => status.push({ kind, label });
   const next = [...heap.planned].filter((it) => it.enabled && it.nextRunAt).sort((a, b) => a.nextRunAt!.localeCompare(b.nextRunAt!));
   const working = heap.running.length + heap.writing;
-  if (heap.waiting.length) add("needs-you", needs(heap.waiting));
+  const approvals = heap.pulls.filter((it) => it.waits).length;
+  if (heap.waiting.length + approvals) add("needs-you", needs(heap.waiting, approvals));
   if (heap.broken.length + heap.lost.length) add("failed", [heap.broken.length > 0 && `${counted(heap.broken.length, "automation")} couldn't run`, heap.lost.length > 0 && (heap.lost.length === 1 ? "A reply didn't finish" : `${heap.lost.length} replies didn't finish`)].filter(Boolean).join(", "));
   if (working) {
     const only = heap.running.length === 1 && !heap.writing ? heap.running[0]!.progress : null;
@@ -66,6 +68,7 @@ function placeOf(heap: Heap, now: Date): Place {
   if (heap.fresh) add("new", heap.fresh === 1 ? "New reply" : `${heap.fresh} chats with new replies`);
   const lines: PlaceLine[] = [
     ...heap.waiting.map((it): PlaceLine => ({ kind: "needs-you", title: it.waiting?.kind === "question" ? it.waiting.question : it.title, ...(it.waiting?.kind === "question" ? { detail: it.title } : { detail: "Ready for you" }), href: taskHref(it), act: it.waiting?.kind === "question" ? "Answer" : "Look" })),
+    ...heap.pulls.filter((it) => it.waits).map((it): PlaceLine => ({ kind: "needs-you", title: pullWords(it), href: taskReviewPath(it.taskId), act: "Look" })),
     ...heap.pulls.filter((it) => it.state === "conflict" || it.state === "failed" || it.state === "ready").map((it): PlaceLine => ({ kind: "pull", pull: it.state, title: pullWords(it), href: it.url, act: "Open" })),
     ...heap.broken.map((it): PlaceLine => ({ kind: "failed", title: it.title, detail: it.message, href: "/automations", act: "Look" })),
     ...heap.running.map((it): PlaceLine => ({ kind: "working", title: it.title, ...(it.progress && { detail: `Step ${it.progress.step} of ${it.progress.of}` }), href: taskHref(it), act: "Look" })),

@@ -1,5 +1,5 @@
 import type { ApiError, Identity } from "@warpcore/contracts";
-import { AddWorkspaceProjectsRequest, LinkGitHubRequest, NewRepoRequest, type NewRepoResponse, OpenAtLogin, GitHubRepoName, type RepoBranches, type ReposHere, ServerSignInRequest, type ThisComputer, type ToolsHere, type WorkspaceProjectsResponse, type YourServer } from "@warpcore/contracts/this-computer";
+import { AddWorkspaceProjectsRequest, HelperRequest, LinkGitHubRequest, NewRepoRequest, type NewRepoResponse, OpenAtLogin, GitHubRepoName, type RepoBranches, type ReposHere, ServerSignInRequest, type ThisComputer, type ToolsHere, type WorkspaceProjectsResponse, type YourServer } from "@warpcore/contracts/this-computer";
 import { type ImportPreview, type ImportResponse, type PastWork, PastWorkRetry, PastWorkSettings, PastWorkSource } from "@warpcore/contracts";
 import { Hono } from "hono";
 import type { AccessVariables } from "../access";
@@ -57,7 +57,7 @@ export function thisComputerRoutes({ models, tools, projects, server, pastWork, 
     .post("/chatgpt/sign-in", async (c) => c.json<ThisComputer>(await models.chatGpt()))
     .post("/copilot/sign-in", async (c) => c.json<ThisComputer>(await models.copilot()))
     .post("/grok/sign-in", async (c) => c.json<ThisComputer>(await models.grok()))
-    .post("/helper", async (c) => c.json<ThisComputer>(await models.helper()))
+    .post("/helper", async (c) => c.json<ThisComputer>(await models.helper(HelperRequest.safeParse(await c.req.json().catch(() => null)).data?.on)))
     .get("/tools", async (c) => c.json<ToolsHere>(await tools.status()))
     .post("/tools/look", async (c) => c.json<ToolsHere>(await tools.look()))
     .post("/tools/github/sign-in", async (c) => c.json<ToolsHere>(await tools.signIn()))

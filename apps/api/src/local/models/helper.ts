@@ -1,11 +1,13 @@
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
-import { access, mkdir, readdir, rename, rm, stat, statfs } from "node:fs/promises";
+import { access, mkdir, readdir, rename, rm, stat, statfs, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
+import { totalmem } from "node:os";
 import { basename, join } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { z } from "zod";
 import type { ThisComputer } from "@warpcore/contracts/this-computer";
 import { GatewayError, readStream, toWire, type ChatMessage, type GatewayStream } from "../../gateway";
 import { environment } from "./programs";
@@ -41,6 +43,8 @@ const FULL_RETRY_MS = 10 * 60_000;
 /** A download with no word for this long has lost its connection. */
 const QUIET_MS = 45_000;
 const START_MS = 60_000;
+/** What it was measured to hold while it works (2026-12-28), rounded up. */
+const MEMORY = 3e9;
 /** It holds about 3 GB of memory, so it goes once there's nothing more to do. */
 const IDLE_MS = 3 * 60_000;
 /** Long enough for any job it's given, and it stops a small model that repeats itself. */
@@ -58,6 +62,16 @@ const it = spawn(file, args, { stdio: "ignore", windowsHide: true });
 it.once("error", () => process.exit(1)).once("exit", () => process.exit(1));
 process.stdin.on("error", () => {}).on("close", () => it.kill()).resume();
 `;
+
+const Odds = z.object({ choices: z.array(z.object({ logprobs: z.object({ content: z.array(z.object({ top_logprobs: z.array(z.object({ token: z.string(), logprob: z.number() })) })).min(1) }) })).min(1) });
+/** How much of what it might have said first is yes, against no. */
+function surely(answer: z.infer<typeof Odds>): number {
+  const first = answer.choices[0]!.logprobs.content[0]!.top_logprobs;
+  const of = (word: string) => first.filter((it) => it.token.trim().toLowerCase() === word).reduce((sum, it) => sum + Math.exp(it.logprob), 0);
+  const [yes, no] = [of("yes"), of("no")];
+  if (yes + no === 0) throw new GatewayError("gateway_error");
+  return yes / (yes + no);
+}
 
 const there = (file: string) => access(file).then(() => true, () => false);
 const sizeOf = (file: string) => stat(file).then((it) => it.size, () => 0);
@@ -162,6 +176,9 @@ export function createHelper({ folder, fetchFn = fetch, parts = usual(), waits =
   let got = 0;
   let short = 0;
   let stopped = false;
+  /** Turned off by the person. The mark sits beside its folder, which only holds what was downloaded. */
+  let off = false;
+  const offMark = `${folder}.off`;
   let getting: Promise<void> | null = null;
   let wake: (() => void) | null = null;
   const over = new AbortController();
@@ -284,13 +301,29 @@ export function createHelper({ folder, fetchFn = fetch, parts = usual(), waits =
   };
 
   return {
-    ready: () => state === "ready",
-    status: (): ThisComputer["helper"] => ({ state, got, size, short }),
+    ready: () => state === "ready" && !off,
+    status: (): ThisComputer["helper"] => ({ state: off && state !== "missing" ? "off" : state, got, size, short, memory: { takes: MEMORY, of: totalmem() } }),
     /** Gets it, now or after what's already under way. Asked again, it stops waiting for the next try. */
     get(): void {
-      if (!engine || stopped || state === "ready") return;
+      if (!engine || stopped || off || state === "ready") return;
       if (wake) wake();
       else getting ??= get().finally(() => (getting = null));
+    },
+    /** What the person chose the last time. Before the first `get`. */
+    async start(): Promise<void> {
+      off = await there(offMark);
+      this.get();
+    },
+    /** Off: what it's doing ends, and nothing more is asked of it. A download under way finishes. */
+    async turn(on: boolean): Promise<void> {
+      off = !on;
+      if (on) await rm(offMark, { force: true });
+      else {
+        await mkdir(folder, { recursive: true });
+        await writeFile(offMark, "");
+        end();
+      }
+      this.get();
     },
     stop(): void {
       stopped = true;
@@ -332,6 +365,26 @@ export function createHelper({ folder, fetchFn = fetch, parts = usual(), waits =
       }
       return { model: HELPER_NAME, routing: "primary", chunks: chunks() };
     },
+
+    /** How sure it is that the answer to a yes-or-no question is yes, 0 to 1. */
+    async yes(messages: ChatMessage[], signal: AbortSignal): Promise<number> {
+      busy += 1;
+      clearTimeout(idle);
+      try {
+        const { url, key } = await within(up(), signal);
+        const response = await fetch(`${url}/v1/chat/completions`, {
+          method: "POST",
+          redirect: "error",
+          headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
+          signal,
+          body: JSON.stringify({ messages: messages.map(toWire), temperature: 0, max_tokens: 2, logprobs: true, top_logprobs: 10 }),
+        });
+        if (!response.ok) throw new GatewayError("gateway_error");
+        return surely(Odds.parse(await response.json()));
+      } finally {
+        rest();
+      }
+    },
   };
 }
 export type Helper = ReturnType<typeof createHelper>;
@@ -341,6 +394,9 @@ export const noHelper = (): Helper => ({
   ready: () => false,
   status: () => ({ state: "missing", got: 0, size: 0, short: 0 }),
   get: () => undefined,
+  start: async () => undefined,
+  turn: async () => undefined,
   stop: () => undefined,
   stream: () => Promise.reject(new GatewayError("unreachable")),
+  yes: () => Promise.reject(new GatewayError("unreachable")),
 });

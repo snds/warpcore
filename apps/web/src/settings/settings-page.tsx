@@ -15,7 +15,7 @@ import {
 } from "@unicron/ui";
 import type { UpdateStatus } from "@warpcore/contracts";
 import { api } from "../chat/api";
-import { SETTINGS_PATH_ROOT, SPEND_PATH, settingsPath, type SettingsSection } from "../chat/route";
+import { HELPER_PAGE, SETTINGS_PATH_ROOT, SPEND_PATH, settingsPath, type SettingsSection } from "../chat/route";
 import { DetailChrome } from "../shell/detail-chrome";
 import { count } from "../shell/format";
 import { loadAgain } from "../shell/load-again";
@@ -34,6 +34,8 @@ import { ConnectorSettings } from "./connector-settings";
 import { ProfileSettings } from "./profile-settings";
 import { displayName, initialsOf, useAccountLine, useProfile } from "../shell/profile";
 
+const ConnectorPages = lazy(() => loadAgain(() => import("./connectors")));
+const HelperPage = lazy(() => loadAgain(() => import("./models/helper-page")).then((it) => ({ default: it.HelperPage })));
 const Integrations = lazy(() => loadAgain(() => import("./integrations")));
 
 /** The sections (Warpcore U-21), in order, with the one line under each title. */
@@ -165,13 +167,14 @@ export function SettingsPage({ section, theme, onTheme, viewer }: { section: Set
   const provider = useProviderAddress();
   const route = useRoute();
   const integration = route.kind === "settings" && section === "integrations" ? route.item : null;
+  const connector = route.kind === "settings" && section === "connectors" ? route.item : null;
   const open = section ?? (split ? "general" : null);
 
   // A provider's detail takes focus itself, as a layer or a pushed screen.
   // A row the command menu asked for: marked once this section has drawn it.
   useEffect(() => markPendingSetting(), [section]);
   useEffect(() => {
-    if (!section || provider || integration) return;
+    if (!section || provider || integration || connector) return;
     const heading = document.querySelector<HTMLElement>('[data-slot="settings-frame-head"] h2');
     if (!heading) return;
     if (!heading.hasAttribute("tabindex")) heading.tabIndex = -1;
@@ -207,6 +210,19 @@ export function SettingsPage({ section, theme, onTheme, viewer }: { section: Set
     return (
       <Suspense fallback={null}>
         <Integrations item={integration} />
+      </Suspense>
+    );
+  // So are an app and each of its accounts.
+  if (connector)
+    return (
+      <Suspense fallback={null}>
+        <ConnectorPages item={connector} />
+      </Suspense>
+    );
+  if (provider === HELPER_PAGE)
+    return (
+      <Suspense fallback={null}>
+        <HelperPage />
       </Suspense>
     );
   // A phone pushes a provider's detail as its own screen, in place of Settings (U-22).
