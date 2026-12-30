@@ -7,6 +7,9 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { FactoryRun } from "@warpcore/contracts/project-asks";
 import type { AccessVariables } from "../access";
 import type { Db } from "../db/client";
+import { scheduledFactoryRunner } from "../automations/factory-runner";
+import { runAutomation } from "../automations/scheduler";
+import { createAutomationStore, type AutomationRow } from "../automations/store";
 import type { ChatMessage, Gateway, GatewayChunk } from "../gateway";
 import { createContinue } from "../projects/continue";
 import { createProjectStore } from "../projects/store";
@@ -302,6 +305,47 @@ describe("a factory", () => {
     expect(await it.factories.remove(ALICE, draft.id)).toBe("gone");
     await it.factories.save(ALICE, draft.id, { name: "New screen", steps: [build!, check!] });
     expect(await it.factories.ofProject(ALICE, projectId)).toHaveLength(1);
+  });
+
+  it("is started by an automation the person said yes to, a new one each time and never two at once", async () => {
+    let finish = () => {};
+    const it = await setup(async (turn) => (turn.who === "front_end" ? (await new Promise<void>((done) => (finish = done)), text("Built.")) : well(turn)), [STEPS[2]!, STEPS[3]!]);
+    const { draft } = await it.keep();
+    let now = new Date("2026-12-28T17:00:00Z");
+    const automations = createAutomationStore(db, () => now);
+    const runtime = { factory: scheduledFactoryRunner({ factories: it.factories, alias: () => "draft" }) };
+    const work = { kind: "task" as const, title: "Weekly look", instructions: "Look at the week.", projectId: draft.projectId, factoryId: draft.id, enabled: true, schedule: { repeat: "daily" as const, time: "09:00", timeZone: "America/Los_Angeles" } };
+    // Only a factory of its own project, and only for work.
+    expect(await automations.create(ALICE, { ...work, projectId: null })).toBe("no_factory");
+    expect(await automations.create(ALICE, { ...work, kind: "checkin" })).toBe("no_factory");
+    const other = await projects.ensure(ALICE, "Elsewhere", undefined, "personal");
+    expect(await automations.create(ALICE, { ...work, projectId: other.id })).toBe("no_factory");
+    const made = (await automations.create(ALICE, work)) as AutomationRow;
+    const go = async () => runAutomation((await automations.get(ALICE, made.id))!, runtime);
+    expect(await go()).toMatchObject({ outcome: "needs_approval" });
+    await automations.approve(ALICE, made.id);
+    expect(await go()).toMatchObject({ outcome: "started", sessionId: it.chat });
+    expect(await go()).toMatchObject({ outcome: "skipped" });
+    const first = await it.runOf();
+    expect(first.subject).toMatch(/^Weekly look, \w+ \d+$/);
+    // Its card shows in the project's chat, as one the chat ran itself.
+    expect((await store.messages(ALICE, it.chat))!.at(-1)!.toolCalls).toMatchObject([{ name: "run_factory", arguments: expect.stringContaining(first.id) }]);
+    await soon(async () => expect(it.made("front_end")).toBe(1));
+    finish();
+    await soon(async () => expect(await it.runOf()).toMatchObject({ state: "done" }));
+    // The same day again is a new one, not the last one kept.
+    expect(await go()).toMatchObject({ outcome: "started" });
+    await soon(async () => expect(it.made("front_end")).toBe(2));
+    finish();
+    await soon(async () => expect(await it.runOf(1)).toMatchObject({ state: "done" }));
+    // New steps under the same name take its place here too.
+    await it.tell("make");
+    const next = (await it.factories.list(ALICE, it.chat))!.factories.at(-1)!;
+    await it.factories.keep(ALICE, next.id);
+    expect(await automations.get(ALICE, made.id)).toMatchObject({ factoryId: next.id, approved: true });
+    await it.factories.remove(ALICE, next.id);
+    expect(await go()).toMatchObject({ outcome: "failed", message: expect.stringContaining("removed") });
+    expect(await automations.update(ALICE, made.id, { factoryId: null })).toMatchObject({ factoryId: null, approved: false });
   });
 
   it("answers over HTTP, and says when it's too late or isn't theirs", async () => {

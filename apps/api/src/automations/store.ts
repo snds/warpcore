@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, or } from "drizzle-orm";
 import type { Automation, AutomationRun, CreateAutomationRequest, RunOutcome, Schedule, UpdateAutomationRequest } from "@warpcore/contracts";
 import type { Db } from "../db/client";
-import { automationRuns, automations, projects } from "../db/schema";
+import { automationRuns, automations, factories, projects } from "../db/schema";
 import { nextRun } from "./schedule";
 
 export type AutomationRow = typeof automations.$inferSelect;
@@ -18,6 +18,7 @@ export function toAutomation(row: AutomationRow): Automation {
     enabled: row.enabled,
     repo: row.repoRemote,
     spendCapUsd: row.spendCapUsd === null ? null : Number(row.spendCapUsd),
+    factoryId: row.factoryId,
     approved: row.approved,
     nextRunAt: row.nextRunAt?.toISOString() ?? null,
     lastRunAt: row.lastRunAt?.toISOString() ?? null,
@@ -54,6 +55,14 @@ export function createAutomationStore(db: Db, clock: () => Date = () => new Date
     return !!row;
   }
 
+  /** A factory the project keeps, or none at all. */
+  async function hasFactory(ownerSub: string, it: { kind: string; projectId?: string | null; factoryId?: string | null }): Promise<boolean> {
+    if (!it.factoryId) return true;
+    if (it.kind !== "task" || !it.projectId) return false;
+    const [row] = await db.select({ id: factories.id }).from(factories).where(and(eq(factories.ownerSub, ownerSub), eq(factories.id, it.factoryId), eq(factories.projectId, it.projectId), eq(factories.state, "kept")));
+    return !!row;
+  }
+
   return {
     async list(ownerSub: string): Promise<AutomationRow[]> {
       return db.select().from(automations).where(eq(automations.ownerSub, ownerSub)).orderBy(asc(automations.createdAt));
@@ -64,8 +73,9 @@ export function createAutomationStore(db: Db, clock: () => Date = () => new Date
       return row ?? null;
     },
 
-    async create(ownerSub: string, request: CreateAutomationRequest): Promise<AutomationRow | "no_project"> {
+    async create(ownerSub: string, request: CreateAutomationRequest): Promise<AutomationRow | "no_project" | "no_factory"> {
       if (!(await ownsProject(ownerSub, request.projectId))) return "no_project";
+      if (!(await hasFactory(ownerSub, request))) return "no_factory";
       const now = clock();
       const [row] = await db
         .insert(automations)
@@ -79,6 +89,7 @@ export function createAutomationStore(db: Db, clock: () => Date = () => new Date
           enabled: request.enabled,
           repoRemote: request.repo ?? null,
           spendCapUsd: request.spendCapUsd == null ? null : String(request.spendCapUsd),
+          factoryId: request.factoryId ?? null,
           nextRunAt: plan(request.schedule, request.enabled, now),
           createdAt: now,
           updatedAt: now,
@@ -87,15 +98,17 @@ export function createAutomationStore(db: Db, clock: () => Date = () => new Date
       return row!;
     },
 
-    async update(ownerSub: string, id: string, change: UpdateAutomationRequest): Promise<AutomationRow | null | "no_project"> {
+    async update(ownerSub: string, id: string, change: UpdateAutomationRequest): Promise<AutomationRow | null | "no_project" | "no_factory"> {
       const current = await this.get(ownerSub, id);
       if (!current) return null;
       if (change.projectId !== undefined && !(await ownsProject(ownerSub, change.projectId))) return "no_project";
+      // One that lost its factory can still be renamed or paused.
+      if ((change.projectId !== undefined || change.factoryId !== undefined) && !(await hasFactory(ownerSub, { ...current, ...change }))) return "no_factory";
       const now = clock();
       const schedule = change.schedule ?? current.schedule;
       const enabled = change.enabled ?? current.enabled;
-      // A new instruction, repo or cap is a new thing to say yes to.
-      const what = change.instructions !== undefined || change.repo !== undefined || change.spendCapUsd !== undefined;
+      // A new instruction, repo, cap or factory is a new thing to say yes to.
+      const what = change.instructions !== undefined || change.repo !== undefined || change.spendCapUsd !== undefined || change.factoryId !== undefined;
       const [row] = await db
         .update(automations)
         .set({
@@ -104,6 +117,7 @@ export function createAutomationStore(db: Db, clock: () => Date = () => new Date
           ...(change.projectId !== undefined && { projectId: change.projectId }),
           ...(change.repo !== undefined && { repoRemote: change.repo }),
           ...(change.spendCapUsd !== undefined && { spendCapUsd: change.spendCapUsd === null ? null : String(change.spendCapUsd) }),
+          ...(change.factoryId !== undefined && { factoryId: change.factoryId }),
           ...(what && { approved: false }),
           schedule,
           enabled,

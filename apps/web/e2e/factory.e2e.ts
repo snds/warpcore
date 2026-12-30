@@ -190,6 +190,22 @@ for (const [size, viewport] of [["laptop", { width: 1440, height: 900 }], ["phon
         await expect(form).toHaveCount(0);
         expect(served.presses).toEqual([[`/factories/${FACTORY}`, ["design", "front_end", "checker"]]]);
       });
+
+      test("can be what an automation runs", async ({ page }, info) => {
+        await serve(page, "choose");
+        const shot = shooter(page, info);
+        await page.route(/\/api\/automations(\?.*)?$/, (r) => r.fulfill({ json: { automations: [] } }));
+        await page.goto(`/projects/${PROJECT.id}/settings/automations`);
+        await page.getByRole("button", { name: "New automation" }).click();
+        const dialog = page.getByRole("dialog");
+        await dialog.getByRole("radio", { name: "Scheduled work" }).click();
+        await dialog.getByLabel("What to do").fill("Refresh the reports screen");
+        await dialog.getByLabel("Done by").selectOption("New screen");
+        await expect(dialog.getByText(/New screen works on: Refresh/)).toBeVisible();
+        await expect(dialog.getByRole("button", { name: /^Repo/ })).toHaveCount(0);
+        await expectNoBlockingViolations(page);
+        await shot("7-automation");
+      });
     });
   }
 }

@@ -777,6 +777,8 @@ export const automations = pgTable(
     /** A scheduled task's repo and per-run cap. */
     repoRemote: text("repo_remote"),
     spendCapUsd: numeric("spend_cap_usd"),
+    /** The factory a run starts. It outlasts the factory on purpose: without it, the run says so and never becomes other work. */
+    factoryId: uuid("factory_id"),
     /** The person's OK for runs that spend money or change a repo. Cleared when what it does changes. */
     approved: boolean("approved").notNull().default(false),
     nextRunAt: timestamp("next_run_at", { withTimezone: true }),

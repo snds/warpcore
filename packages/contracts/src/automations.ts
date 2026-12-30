@@ -74,6 +74,8 @@ export const Automation = z.object({
   /** For a scheduled task: the repo it works in, if any, and what one run may spend. */
   repo: z.string().nullable(),
   spendCapUsd: z.number().nullable(),
+  /** For scheduled work a factory of its project makes, in place of one agent in a repo. */
+  factoryId: z.string().uuid().nullable().default(null),
   /** Whether the person has said yes to runs that spend money or change a repo. Changing what it does asks again. */
   approved: z.boolean(),
   /** Null once a one-time automation has run, or while it's paused. */
@@ -114,6 +116,7 @@ export const CreateAutomationRequest = z.object({
   /** A scheduled task's https repo. Without one, it starts in an empty folder. */
   repo: z.string().trim().url().max(2048).nullable().optional(),
   spendCapUsd: z.number().min(0).max(10).nullable().optional(),
+  factoryId: z.string().uuid().nullable().optional(),
 });
 export type CreateAutomationRequest = z.infer<typeof CreateAutomationRequest>;
 
@@ -127,6 +130,7 @@ export const UpdateAutomationRequest = z
     enabled: z.boolean().optional(),
     repo: z.string().trim().url().max(2048).nullable().optional(),
     spendCapUsd: z.number().min(0).max(10).nullable().optional(),
+    factoryId: z.string().uuid().nullable().optional(),
   })
   .strict()
   .refine((v) => Object.keys(v).length > 0, "nothing to change");

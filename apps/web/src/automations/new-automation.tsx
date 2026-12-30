@@ -1,7 +1,8 @@
 import { useEffect, useId, useState } from "react";
 import { AdaptiveDialog, Button, ConfirmDialog, FilterChip, FilterChipGroup, Icon, Label, ListRow, NativeSelect, NativeSelectOption, SectionHeader, TextField } from "@unicron/ui";
 import { type Automation, type AutomationKind, type AutomationRun, type RunOutcome, RUNNABLE_KINDS, type Schedule } from "@warpcore/contracts";
-import { api } from "../chat/api";
+import { FactoriesResponse, type Factory } from "@warpcore/contracts/project-asks";
+import { api, apiRequest } from "../chat/api";
 import { wordsFor } from "../tasks/task-block";
 import { When } from "../shell/when";
 import { KIND_WORDS, scheduleWords } from "./words";
@@ -126,11 +127,16 @@ export function NewAutomation({
   const [repeat, setRepeat] = useState<Repeat>("once");
   const [repo, setRepo] = useState("");
   const [cap, setCap] = useState("2.00");
+  /** Empty: one agent does it. */
+  const [factoryId, setFactoryId] = useState("");
+  const [factories, setFactories] = useState<Factory[]>([]);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const formId = useId();
   const { asked, pass, clear } = useFieldCheck(formId);
   const repeatId = useId();
+  const factoryFieldId = useId();
+  const project = projectId ?? editing?.projectId ?? null;
   const [runs, setRuns] = useState<AutomationRun[] | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -143,6 +149,7 @@ export function NewAutomation({
     setRepeat(editing?.schedule.repeat ?? "once");
     setRepo(editing?.repo ?? "");
     setCap(editing?.spendCapUsd != null ? editing.spendCapUsd.toFixed(2) : "2.00");
+    setFactoryId(editing?.factoryId ?? "");
     setBusy(false);
     setProblem(null);
     clear();
@@ -151,12 +158,24 @@ export function NewAutomation({
     if (editing) api.automationRuns().then((all) => setRuns(all.filter((r) => r.automationId === editing.id).slice(0, RUNS_SHOWN)), () => setRuns([]));
   }, [open, editing, clear]);
 
+  // The steps its project repeats: without any, or when they can't be read, there's nothing to choose.
+  useEffect(() => {
+    setFactories([]);
+    if (!open || !project) return;
+    let live = true;
+    apiRequest(FactoriesResponse, `/projects/${project}/factories`).then((r) => live && setFactories(r.factories), () => live && setFactories([]));
+    return () => {
+      live = false;
+    };
+  }, [open, project]);
+
   const schedule = scheduleFrom(when, repeat);
   const past = repeat === "once" && schedule?.repeat === "once" && new Date(schedule.at).getTime() <= Date.now();
   const asking = kind === "checkin";
   const working = kind === "task";
   const capUsd = /^\$?\d+(\.\d{1,2})?$/.test(cap.trim()) ? Number(cap.trim().replace(/^\$/, "")) : null;
-  const badCap = working && (capUsd === null || capUsd > 10);
+  const factory = working && factoryId ? factories.find((it) => it.id === factoryId) : undefined;
+  const badCap = working && !factoryId && (capUsd === null || capUsd > 10);
   const ready = what.trim().length > 0 && schedule !== null && !past && !badCap;
   const text = what.trim();
   const noWords = asked && !text ? (asking ? "Say what to ask." : working ? "Say what to do." : "Say what to remind you of.") : undefined;
@@ -170,7 +189,7 @@ export function NewAutomation({
     : asking
       ? `${scheduleWords(schedule)}, Warpcore asks "${text}" and answers in a new chat.`
       : working
-        ? `${scheduleWords(schedule)}, Warpcore works on: ${text}`
+        ? `${scheduleWords(schedule)}, ${factory ? factory.name : "Warpcore"} works on: ${text}`
         : `${scheduleWords(schedule)}, Warpcore reminds you: ${text}`;
 
   const create = async () => {
@@ -180,10 +199,12 @@ export function NewAutomation({
     try {
       // A check-in's or a task's title is its words, cut to fit the list; the whole text is what it asks or does.
       const title = text.length > 80 ? `${text.slice(0, 79)}…` : text;
+      // A factory's steps have their own repos, and use their agents' limits.
+      const how = factoryId ? { factoryId, repo: null, spendCapUsd: null } : { ...(editing?.factoryId && { factoryId: null }), repo: repo || null, spendCapUsd: capUsd };
       if (editing) {
         const saved = await api.updateAutomation(
           editing.id,
-          asking ? { title, instructions: text, schedule } : working ? { title, instructions: text, schedule, repo: repo || null, spendCapUsd: capUsd } : { title: text, schedule },
+          asking ? { title, instructions: text, schedule } : working ? { title, instructions: text, schedule, ...how } : { title: text, schedule },
         );
         onMade(saved);
         onOpenChange(false);
@@ -194,7 +215,7 @@ export function NewAutomation({
         asking
           ? { kind, title, instructions: text, schedule, enabled: true, ...where }
           : working
-            ? { kind, title, instructions: text, schedule, enabled: true, repo: repo || null, spendCapUsd: capUsd, ...where }
+            ? { kind, title, instructions: text, schedule, enabled: true, ...how, ...where }
             : { kind, title: text, schedule, enabled: true, ...where },
       );
       onMade(made);
@@ -279,9 +300,23 @@ export function NewAutomation({
             </NativeSelect>
           </div>
         </div>
-        {working && (
+        {working && (factories.length > 0 || factoryId) && (
+          <div className="flex flex-col gap-2">
+            <Label htmlFor={factoryFieldId}>Done by</Label>
+            <NativeSelect id={factoryFieldId} value={factoryId} disabled={busy} onChange={(event) => setFactoryId(event.target.value)}>
+              <NativeSelectOption value="">One agent</NativeSelectOption>
+              {factories.map((it) => (
+                <NativeSelectOption key={it.id} value={it.id}>
+                  {it.name}
+                </NativeSelectOption>
+              ))}
+              {factoryId && !factory && <NativeSelectOption value={factoryId}>A removed factory</NativeSelectOption>}
+            </NativeSelect>
+          </div>
+        )}
+        {working && !factoryId && (
           <div className="grid grid-cols-2 gap-4">
-            <RepoPicker value={repo} project={projectId ?? editing?.projectId ?? null} disabled={busy} helper={repo ? undefined : NO_REPO_HELP} onChange={(next) => setRepo(next?.remote ?? "")} />
+            <RepoPicker value={repo} project={project} disabled={busy} helper={repo ? undefined : NO_REPO_HELP} onChange={(next) => setRepo(next?.remote ?? "")} />
             <TextField label="Spend up to, per run" value={cap} disabled={busy} inputMode="decimal" leading="$" invalid={badCap} error={badCap ? "$0 to $10." : undefined} onChange={(event) => setCap(event.target.value)} />
           </div>
         )}

@@ -117,6 +117,9 @@ Then ask for one, such as "release notes for 2.4". Each step starts by itself on
 Ask for several things at once, and each gets a line of its own: three are made at a time, and the rest wait their turn.
 To change a factory, say what should be different: the new steps take its place.
 
+To run one on a schedule, open the project's settings, then **Automations**. Make a new one for **Scheduled work**, and
+pick the factory under **Done by**. You approve it once, and it waits if the last one isn't finished.
+
 ## The panel
 
 What goes with this chat, on the right. **Show panel** at the end of the title bar opens it, and

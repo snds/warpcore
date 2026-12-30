@@ -153,7 +153,7 @@ export function createThreads(db: Db, store: SessionStore, chatOf: (ownerSub: st
     },
   };
   const goals = createGoals(db, store, between, own);
-  const factories = createFactories(db, store, own);
+  const factories = createFactories(db, store, own, chatOf);
 
   /** What a thread waits on when it would ask another project. */
   const permitOf = async (threadId: string) => {

@@ -428,6 +428,13 @@
       "when": 1798606281454,
       "tag": "0060_factories",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1798610691226,
+      "tag": "0061_automation_factory",
+      "breakpoints": true
     }
   ]
 }

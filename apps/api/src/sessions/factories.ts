@@ -4,7 +4,7 @@ import { EXPERTS, expertOf, type Identity, type Session, type TaskRepo } from "@
 import { FACTORY_RUN_TOOL, FACTORY_TOOL, GO_ON, MAX_FACTORY_STEPS, MAX_FACTORY_THINGS, PERSON_STEP, type AnswerStepRequest, type Factory, type FactoryRun, type FactoryRunStep, type FactoryStepState, type SaveFactoryRequest } from "@warpcore/contracts/project-asks";
 import { z } from "zod";
 import type { Db } from "../db/client";
-import { asks, factories, factoryRuns, factoryRunSteps, projects, type FactoryStep } from "../db/schema";
+import { asks, automations, factories, factoryRuns, factoryRunSteps, projects, type FactoryStep } from "../db/schema";
 import { QUOTED_SOURCES, quoteData } from "../prompt/quote";
 import { readReview } from "../tasks/expert-review";
 import { EXPERT_CHOICES, expertCalled } from "./experts";
@@ -82,7 +82,7 @@ const wrongOrder = (steps: { who: string }[]) => (steps[0]!.who === PERSON_STEP 
 const isMaker = (it: Step) => it.step.who !== PERSON_STEP && it.step.who !== "checker";
 const nameOf = (who: string) => (who === PERSON_STEP ? "The person" : (expertOf(who)?.name ?? "General"));
 
-export function createFactories(db: Db, store: SessionStore, threads: OwnThreads) {
+export function createFactories(db: Db, store: SessionStore, threads: OwnThreads, chatOf: (ownerSub: string, projectId: string) => Promise<string | null>) {
   /** One thing at a time for each run, so nothing is started twice. */
   const turns = new Map<string, Promise<unknown>>();
   function inTurn<T>(id: string, run: () => Promise<T>): Promise<T> {
@@ -354,14 +354,7 @@ export function createFactories(db: Db, store: SessionStore, threads: OwnThreads
             await lineUp(before.id, factory);
             ids.push(before.id);
           } else {
-            ids.push(
-              await db.transaction(async (tx) => {
-                // In the order they were asked for, which is the order they start in.
-                const [made] = await tx.insert(factoryRuns).values({ ownerSub: call.ownerSub, factoryId: factory.id, sessionId: from.chat.id, subject: it.subject, words: it.instructions.slice(0, WORDS_CHARS), alias, state: "waiting", createdAt: new Date(Date.now() + at) }).returning({ id: factoryRuns.id });
-                await tx.insert(factoryRunSteps).values(factory.steps.map((step, position) => ({ runId: made!.id, position, step })));
-                return made!.id;
-              }),
-            );
+            ids.push(await newRun(factory, from.chat.id, it, alias, at));
           }
         }
         await startNext(factory.id, call.identity);
@@ -375,6 +368,13 @@ export function createFactories(db: Db, store: SessionStore, threads: OwnThreads
     },
   };
 
+  /** In the order they were asked for, which is the order they start in. */
+  const newRun = (factory: FactoryRow, sessionId: string, it: { subject: string; instructions: string }, alias: string, at: number): Promise<string> =>
+    db.transaction(async (tx) => {
+      const [made] = await tx.insert(factoryRuns).values({ ownerSub: factory.ownerSub, factoryId: factory.id, sessionId, subject: it.subject, words: it.instructions.slice(0, WORDS_CHARS), alias, state: "waiting", createdAt: new Date(Date.now() + at) }).returning({ id: factoryRuns.id });
+      await tx.insert(factoryRunSteps).values(factory.steps.map((step, position) => ({ runId: made!.id, position, step })));
+      return made!.id;
+    });
   const isGoing = (it: Run) => it.state === "working" || it.state === "waiting";
 
   /** Puts a run that ended back in line: what's finished stays unless it's now given something else, and the rest is done. */
@@ -468,6 +468,7 @@ export function createFactories(db: Db, store: SessionStore, threads: OwnThreads
           if (!kept) return "gone" as const;
           if (old) {
             await tx.update(factoryRuns).set({ factoryId: id }).where(eq(factoryRuns.factoryId, old.id));
+            await tx.update(automations).set({ factoryId: id }).where(eq(automations.factoryId, old.id));
             await tx.update(factories).set({ state: "replaced", updatedAt: sql`now()` }).where(eq(factories.id, old.id));
           }
           return viewFactory(kept);
@@ -478,6 +479,27 @@ export function createFactories(db: Db, store: SessionStore, threads: OwnThreads
     async ofProject(ownerSub: string, projectId: string): Promise<Factory[] | null> {
       const [project] = await db.select({ id: projects.id }).from(projects).where(and(eq(projects.id, projectId), eq(projects.ownerSub, ownerSub)));
       return project ? (await keptIn(projectId)).map(viewFactory) : null;
+    },
+
+    /** One run by itself, for an automation the person has said yes to. Each day's is a thing of its own, and none starts while the last goes on. */
+    async startFor(ownerSub: string, id: string, it: { title: string; words: string; timeZone: string; alias: string }): Promise<{ sessionId: string } | "going" | "gone"> {
+      const [factory] = await db.select().from(factories).where(and(eq(factories.id, id), eq(factories.ownerSub, ownerSub), eq(factories.state, "kept")));
+      const chatId = factory && (await chatOf(ownerSub, factory.projectId));
+      if (!factory || !chatId) return "gone";
+      const about = `${it.title.slice(0, NAME_CHARS - 30).trim()}, `;
+      const made = await inTurn(factory.id, async () => {
+        const runs = await db.select().from(factoryRuns).where(eq(factoryRuns.factoryId, factory.id));
+        if (runs.some((run) => isGoing(run) && run.subject.startsWith(about))) return null;
+        const now = new Date();
+        const day = about + now.toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: it.timeZone });
+        const subject = runs.some((run) => same(run.subject, day)) ? `${day}, ${now.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: it.timeZone })}` : day;
+        return newRun(factory, chatId, { subject, instructions: it.words }, it.alias, 0);
+      });
+      if (!made) return "going";
+      // As the chat's own call would leave it, so its card and its questions show there.
+      await store.append(ownerSub, chatId, { role: "assistant", content: `It's time for ${it.title}.`, toolCalls: [{ id: `auto_${made}`, name: FACTORY_RUN_TOOL, arguments: JSON.stringify({ run: made, name: factory.name }) }] });
+      await startNext(factory.id, null);
+      return { sessionId: chatId };
     },
 
     /** The person's own changes. A run under way goes on with the steps it began with. */

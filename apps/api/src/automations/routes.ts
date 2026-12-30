@@ -21,6 +21,7 @@ export function automationRoutes(store: AutomationStore, runtime: AutomationRunt
   const notFound = () => ({ error: { code: "not_found", message: "No such automation." } }) satisfies ApiError;
   const invalid = (message: string) => ({ error: { code: "invalid_request", message } }) satisfies ApiError;
   const noProject = invalid("That project isn't one of yours.");
+  const noFactory = invalid("Its project doesn't have that factory any more.");
   const notYet = (kind: string) => invalid(`${kind[0]!.toUpperCase()}${kind.slice(1)} automations aren't available yet. Reminders, check-ins and scheduled work are.`);
 
   app.get("/", async (c) => {
@@ -34,6 +35,7 @@ export function automationRoutes(store: AutomationStore, runtime: AutomationRunt
     if (!runnable(body.data.kind)) return c.json(notYet(body.data.kind), 400);
     const row = await store.create(c.get("identity").sub, body.data);
     if (row === "no_project") return c.json(noProject, 400);
+    if (row === "no_factory") return c.json(noFactory, 400);
     return c.json<AutomationResponse>({ automation: toAutomation(row) }, 201);
   });
 
@@ -63,6 +65,7 @@ export function automationRoutes(store: AutomationStore, runtime: AutomationRunt
     if (!body.success) return c.json(invalid("Check what you changed."), 400);
     const row = await store.update(c.get("identity").sub, id.data, body.data);
     if (row === "no_project") return c.json(noProject, 400);
+    if (row === "no_factory") return c.json(noFactory, 400);
     return row ? c.json<AutomationResponse>({ automation: toAutomation(row) }) : c.json(notFound(), 404);
   });
 
