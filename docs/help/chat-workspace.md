@@ -102,6 +102,7 @@ under **Shared goals**.
 
 Say you want something done the same way every time, such as "make a factory for release notes, and I choose the
 title". The project's chat drafts the steps: who does each, and where it stops for you. **Make it** keeps them.
+When three things in a row went through the same experts, the project's chat offers this by itself, once.
 
 Then ask for one, such as "release notes for 2.4". Each step starts by itself once the one before is done.
 

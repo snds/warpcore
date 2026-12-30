@@ -1,10 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
-import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
 import { EXPERTS, expertOf, type Identity, type Session, type TaskRepo } from "@warpcore/contracts";
 import { FACTORY_RUN_TOOL, FACTORY_TOOL, GO_ON, MAX_FACTORY_STEPS, MAX_FACTORY_THINGS, PERSON_STEP, type AnswerStepRequest, type Factory, type FactoryRun, type FactoryRunStep, type FactoryStepState, type SaveFactoryRequest } from "@warpcore/contracts/project-asks";
 import { z } from "zod";
 import type { Db } from "../db/client";
-import { asks, automations, factories, factoryRuns, factoryRunSteps, projects, type FactoryStep } from "../db/schema";
+import { asks, automations, factories, factoryRuns, factoryRunSteps, projects, sessions, type FactoryStep } from "../db/schema";
 import { QUOTED_SOURCES, quoteData } from "../prompt/quote";
 import { readReview } from "../tasks/expert-review";
 import { EXPERT_CHOICES, expertCalled } from "./experts";
@@ -34,6 +34,10 @@ export const FACTORIES_RULE = [
   "When a run stops for the person, say in a sentence or two what came back. The choice shows on the run, so don't ask it again. When the run is done, say what they have now.",
   "Asked for several things, give them all in one call, each on its own. Warpcore starts a few at a time, and the rest by themselves.",
 ].join(" ");
+
+/** Things made the same way before the person is offered a factory for it. */
+const TIMES_THE_SAME = 3;
+export const SAME_WAY_RULE = `The last ${TIMES_THE_SAME} things here were made the same way, listed under "made the same way". Say what came back first. Then say in one short sentence that it's the third made the same way, and call make_factory once with exactly those steps, in that order and no others, so the person can keep them. Write each step for any such thing, not only these three. If the three have nothing else in common, don't call it.`;
 
 const CHECK_WORDS = "Begin with one line that is only PASS or only FIX. FIX is for a real problem: something wrong, missing, or not what was asked, and never a matter of taste. After FIX, list each problem in a line of its own, with what would put it right. After PASS, say in a sentence or two what you tried and what you couldn't check.";
 
@@ -237,6 +241,27 @@ export function createFactories(db: Db, store: SessionStore, threads: OwnThreads
   const keptIn = (projectId: string) => db.select().from(factories).where(and(eq(factories.projectId, projectId), eq(factories.state, "kept"))).orderBy(asc(factories.createdAt));
   const inProjectChat = (session: Session) => session.kind === "project_chat" && session.projectId !== null;
 
+  /** The threads of the last things this chat had made, when each went through the same experts in the same order. Counted, never judged by a model. Offered once: only what came after its last factory counts. */
+  async function sameWay(chatId: string): Promise<{ who: string; titles: string[] }[] | null> {
+    const [last] = await db.select({ at: factories.createdAt }).from(factories).where(eq(factories.sessionId, chatId)).orderBy(desc(factories.createdAt)).limit(1);
+    const rows = await db
+      .select({ id: asks.toSessionId, state: asks.state, forAskId: asks.forAskId, who: sessions.expert, title: sessions.title, at: sessions.createdAt, inRun: factoryRunSteps.id })
+      .from(asks)
+      .innerJoin(sessions, eq(sessions.id, asks.toSessionId))
+      .leftJoin(factoryRunSteps, eq(factoryRunSteps.threadId, asks.toSessionId))
+      .where(and(eq(asks.fromSessionId, chatId), last && gt(sessions.createdAt, last.at)))
+      .orderBy(asc(sessions.createdAt), asc(asks.createdAt));
+    // Asked more than once, a thread is one step, and stands where its last ask does.
+    const own = [...new Map(rows.filter((it) => !it.inRun && !it.forAskId).map((it) => [it.id, it])).values()];
+    for (let size = 2; size <= MAX_FACTORY_STEPS && size * TIMES_THE_SAME <= own.length; size++) {
+      const recent = own.slice(-size * TIMES_THE_SAME);
+      const steps = recent.slice(0, size).map((it, at) => ({ who: it.who ?? "general", titles: recent.filter((_, n) => n % size === at).map((one) => one.title ?? "") }));
+      const alike = recent.every((it, at) => it.state === "done" && (it.who ?? "general") === steps[at % size]!.who);
+      if (alike && new Set(steps.map((it) => it.who)).size > 1 && !wrongOrder(steps)) return steps;
+    }
+    return null;
+  }
+
   const make: ChatTool = {
     name: FACTORY_TOOL,
     description: [
@@ -275,7 +300,13 @@ export function createFactories(db: Db, store: SessionStore, threads: OwnThreads
       if (!args) return refused("Give the factory a name, and each step who does it and a title.");
       const from = await home(call.ownerSub, call.sessionId);
       if (!from || !call.reply?.keep) return refused("A factory can't be made from here.");
-      if (call.reply.telling || call.reply.forAsk) return refused("The person hasn't asked for a factory here.");
+      const seen = call.reply.telling ? await sameWay(from.chat.id) : null;
+      if (call.reply.forAsk || (call.reply.telling && !seen)) return refused("The person hasn't asked for a factory here.");
+      // Unasked, it's what was done and nothing made up. A stop is the person's to add.
+      if (seen) {
+        args.steps = args.steps.filter((it) => whoCalled(it.who) !== PERSON_STEP);
+        if (args.steps.map((it) => whoCalled(it.who)).join() !== seen.map((it) => it.who).join()) return refused(`Give exactly these steps, in this order: ${seen.map((it) => it.who).join(", ")}.`);
+      }
       if (args.steps.length < 2 || args.steps.length > MAX_FACTORY_STEPS) return refused(`A factory has 2 to ${MAX_FACTORY_STEPS} steps.`);
       const steps: FactoryStep[] = [];
       for (const it of args.steps) {
@@ -611,6 +642,12 @@ export function createFactories(db: Db, store: SessionStore, threads: OwnThreads
     /** At start-up: what ended while nobody could go on with it. */
     async recover(): Promise<void> {
       for (const { ownerSub, chatId } of await db.selectDistinct({ ownerSub: factoryRuns.ownerSub, chatId: factoryRuns.sessionId }).from(factoryRuns).where(inArray(factoryRuns.state, ["working", "waiting"]))) await this.moved(ownerSub, chatId);
+    },
+
+    /** What the last things a chat had made have in common, for it to offer as a factory. Null: nothing to offer. */
+    async toOffer(chatId: string): Promise<string | null> {
+      const steps = await sameWay(chatId);
+      return steps && steps.map((it, at) => `${at + 1}. ${nameOf(it.who)}: ${it.titles.join("; ")}`).join("\n");
     },
 
     /** What a project's chat knows of its factories before it answers. Null: none. */

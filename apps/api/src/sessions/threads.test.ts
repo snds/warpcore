@@ -76,6 +76,19 @@ beforeAll(() => migrate(drizzle(client), { migrationsFolder: resolve(import.meta
 beforeEach(() => db.execute(sql`truncate sessions, projects cascade`));
 
 describe("a project's chat and its threads", () => {
+  it("reads what it started as the calls it made, not only as words", async () => {
+    const it = await setup({ chat: starts(start("Export")) });
+    await it.ask("Make Export");
+    await soon(async () => expect(it.told).toHaveLength(1));
+    const { messages } = it.told[0]!;
+    const at = messages.findIndex((one) => one.role === "assistant" && one.toolCalls);
+    const made = messages[at] as Extract<ChatMessage, { role: "assistant" }>;
+    expect(made.toolCalls).toMatchObject([{ name: "start_thread" }]);
+    expect(JSON.parse(made.toolCalls![0]!.arguments)).toMatchObject({ title: "Export", instructions: "Do Export", expert: "general" });
+    expect(messages[at + 1]).toMatchObject({ role: "tool", toolCallId: made.toolCalls![0]!.id, content: expect.stringContaining('"started":true') });
+    expect(messages.slice(at + 2)).toContainEqual({ role: "assistant", content: "Started." });
+  });
+
   it("opens a thread for each job, and tells the person what each came to", async () => {
     const { ask, said, linked, thread, told, chatId, project } = await setup({ chat: starts(start("Menus"), start("Links")), thread: ({ last }) => [{ text: `${last}: finished.` }], told: ({ last }) => [{ text: last.includes("Do Menus: finished.") && last.includes("Do Links: finished.") ? "Both are finished." : last.includes("Do Menus") ? "Menus are finished." : "Links are finished." }] });
     await ask("Menus are too tall, and links are broken.");

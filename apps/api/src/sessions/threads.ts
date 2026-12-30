@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
-import { DEFAULT_TASK_ALIAS, EXPERTS, expertOf, TaskRepo, type Identity, type Session, type ThreadLink } from "@warpcore/contracts";
+import { DEFAULT_TASK_ALIAS, EXPERTS, expertOf, TaskRepo, type Identity, type Message, type Session, type ThreadLink } from "@warpcore/contracts";
 import { z } from "zod";
 import type { Db } from "../db/client";
 import { asks, messages, projects, sessions, tasks, type AskState } from "../db/schema";
@@ -8,6 +8,7 @@ import { createFactories, stepToCome } from "./factories";
 import { createGoals, partToCome, type OwnThreads } from "./goals";
 import { createProjectAsks } from "./project-asks";
 import { EXPERT_CHOICES, expertCalled } from "./experts";
+import type { MadeCall } from "./compactor";
 import type { ChatTool } from "./replies";
 import type { SessionStore } from "./store";
 
@@ -60,6 +61,9 @@ export type Starter = {
 
 const StartArgs = z.object({ title: z.string().trim().min(1).max(500), instructions: z.string().trim().min(1).max(100_000), expert: z.string().trim().max(100).nullish(), repo: z.string().trim().max(2048).nullish() });
 const SendArgs = z.object({ thread: z.string().trim().uuid(), message: z.string().trim().min(1).max(100_000) });
+
+/** Replies whose calls go back in the prompt: enough to show how work is given, without saying all of it twice. */
+const CALLS_SHOWN = 4;
 
 const UNTITLED = "Untitled chat";
 const titleOf = (title: string | null) => title?.trim() || UNTITLED;
@@ -242,6 +246,31 @@ export function createThreads(db: Db, store: SessionStore, chatOf: (ownerSub: st
       starter = it;
       // A shared goal hears first, so its next part is on its way when its chat is told.
       between.startWith(it, (ownerSub, chatId) => void goals.moved(ownerSub, chatId).finally(() => ended(ownerSub, chatId)));
+    },
+
+    /** The calls that gave work to threads in a chat's newest replies, by the reply's id, as the model made them. Only the words and the thread are kept of a call, so they're put back together from the thread. */
+    async callsIn(chatId: string, all: readonly Message[]): Promise<Map<string, MadeCall[]>> {
+      const gave = all.flatMap((it) => (it.role === "assistant" ? (it.threads ?? []).flatMap((link) => (link.way === "started" ? [{ message: it.id, thread: link.id }] : [])) : []));
+      const ids = [...new Set(gave.map((it) => it.thread))];
+      if (!ids.length) return new Map();
+      const [rows, said] = await Promise.all([
+        db.select({ id: sessions.id, title: sessions.title, expert: sessions.expert, repo: sessions.repoRemote }).from(sessions).where(inArray(sessions.id, ids)),
+        db.select({ thread: messages.sessionId, content: messages.content, threads: messages.threads }).from(messages).where(and(inArray(messages.sessionId, ids), eq(messages.role, "user"))).orderBy(asc(messages.seq)),
+      ]);
+      const made = new Map<string, MadeCall[]>();
+      const nth = new Map<string, number>();
+      for (const { message, thread } of gave) {
+        const at = nth.get(thread) ?? 0;
+        nth.set(thread, at + 1);
+        const it = rows.find((row) => row.id === thread);
+        const words = said.filter((one) => one.thread === thread && one.threads?.some((link) => link.way === "from" && link.id === chatId))[at]?.content;
+        if (!it || !words) continue;
+        const call: MadeCall = at
+          ? { name: "send_to_thread", arguments: JSON.stringify({ thread, message: words }), answered: JSON.stringify({ sent: true, thread }) }
+          : { name: "start_thread", arguments: JSON.stringify({ title: titleOf(it.title), instructions: words, expert: it.expert ?? "general", ...(it.repo && { repo: it.repo }) }), answered: JSON.stringify({ started: true, thread }) };
+        made.set(message, [...(made.get(message) ?? []), call]);
+      }
+      return new Map([...made].slice(-CALLS_SHOWN));
     },
 
     /** What the project's chat knows of its repos and threads before it answers. */

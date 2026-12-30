@@ -18,7 +18,7 @@ import { NEAR_MISS_CALL, type NearMiss } from "@warpcore/contracts/near-miss";
 import { questionIn, type AnswerQuestionRequest } from "@warpcore/contracts/question";
 import type { Queued, SessionStore } from "./store";
 import { ANSWER_RULE, answersText, askIn, ASKED_RULE, checkText, plainAnswers, PROJECTS_RULE, type Answer } from "./project-asks";
-import { FACTORIES_RULE } from "./factories";
+import { FACTORIES_RULE, SAME_WAY_RULE } from "./factories";
 import { GOALS_RULE } from "./goals";
 import { linksOf, plainReport, PROJECT_CHAT_RULE, REPORT_RULE, reportsText, type Over, type Report, type Threads } from "./threads";
 import { tracer } from "../telemetry";
@@ -335,7 +335,9 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
     } catch (err) {
       console.error(`preparing a reply's prompt failed: ${err instanceof Error ? err.name : "unknown"}`);
     }
-    const prompt = promptFor(messages, summary);
+    // A model that reads "I've started a thread" with no call beside it says so again, and makes none.
+    const calls = reply.chat && reply.tools.length ? await threads!.callsIn(reply.chat.id, messages).catch(() => undefined) : undefined;
+    const prompt = promptFor(messages, summary, undefined, calls);
     // An imported chat's resume brief (decision 20) goes first, as quoted data: where it stood when it came in.
     const brief = await store.importBrief(reply.ownerSub, reply.sessionId).catch(() => null);
     if (brief) prompt.unshift({ role: "user", content: quoteData(QUOTED_SOURCES.resumeBrief, brief) });
@@ -388,6 +390,12 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
     if (reply.telling?.reports.length) {
       head.push({ role: "system", content: REPORT_RULE });
       prompt.push({ role: "user", content: reportsText(reply.telling.reports) });
+      const again = await threads!.factories.toOffer(reply.sessionId).catch(() => null);
+      if (again) {
+        prompt.splice(prompt.length - 1, 0, { role: "user", content: quoteData("made the same way", again) });
+        // Last of all: before the reports, a small model tells what came back and stops there.
+        prompt.push({ role: "system", content: SAME_WAY_RULE });
+      }
     }
     if (reply.telling?.answers.length) {
       head.push({ role: "system", content: ANSWER_RULE });
@@ -479,6 +487,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
           // A model that can't take tools refuses the whole request. It still answers, without them.
           if (!(offered.length && err instanceof GatewayError && err.code === "gateway_error")) throw err;
           tools = [];
+          history = history.filter((it) => it.role !== "tool" && !(it.role === "assistant" && it.toolCalls));
           // It can't open a thread, so in a project's chat with a repo the agent takes the work on right here.
           if (reply.chat?.repo && !reply.telling && work?.takes(reply.chat)) {
             const started = await work.start(reply.ownerSub, reply.chat, asked, reply.alias);
