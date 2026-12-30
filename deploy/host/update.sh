@@ -238,7 +238,8 @@ install() { # `now`: setup, which doesn't ask Warpcore first
   s_state=updating s_hold=1 s_ask=''
   step before
   out=$(docker exec warpcore-backup-1 sh /backup/backup.sh once 2>&1) || { say "$out"; stop_unchanged "The backup didn't finish, so nothing changed."; return 1; }
-  s_backup=$(sed -nE 's/.*"name":"([0-9TZ-]+)".*/\1/p' <<< "$out" | tail -n 1)
+  # Only the one just made: old backups it removed are named after it.
+  s_backup=$(sed -nE 's/.*"backup":"done".*"name":"([0-9TZ-]+)".*/\1/p' <<< "$out" | tail -n 1)
   s_previous='' s_previous_commit='' # until the images kept are this version's
   save
   keep_previous || { stop_unchanged "Couldn't keep the version that runs now, so nothing changed."; return 1; }
