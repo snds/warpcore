@@ -211,3 +211,61 @@ test("your own folder stays open while the chat starts work", async ({ page }) =
   await expect(editor).toHaveValue("mine");
   expect(world.asked).toHaveLength(1);
 });
+
+test("a chat's copy has its changes and its comments, and what's said about a line there reaches the chat", async ({ page }) => {
+  const work = taskOf(1, { state: "needs_you", asked: true, waiting: proposal([{ path: "hello.txt", change: "added" }]) });
+  const place = { kind: "line", taskId: work.id, path: "hello.txt", line: 1, side: "new", code: "hi" };
+  const note = { id: "66666666-6666-4666-8666-666666666666", place, body: "Friendlier?", messageId: null, resolved: false, createdAt: NOW };
+  const diff = "diff --git a/hello.txt b/hello.txt\nnew file mode 100644\n--- /dev/null\n+++ b/hello.txt\n@@ -0,0 +1 @@\n+hi\n";
+  await open(page, { kept: { state: "open" }, has: { me: "you@this-computer.local", tasks: [work], diffs: { [work.id]: diff }, comments: [note, { ...note, id: "66666666-6666-4666-8666-666666666667", place: { ...place, side: "old" } }] } });
+  const sent: unknown[] = [];
+  await page.route(/\/api\/sessions\/[0-9a-f-]{36}\/messages$/, (r) => {
+    if (r.request().method() !== "POST") return r.fallback();
+    sent.push(r.request().postDataJSON());
+    return r.fulfill({ status: 500, json: { error: { code: "internal", message: "No." } } });
+  });
+  await page.route(/\/api\/this-computer\/editor(\/open)?$/, (r) => r.fulfill({ json: r.request().method() === "POST" ? { url: FRAME } : { state: "ready", got: 0, size: SIZE, short: 0 } }));
+  // Stands in for our extension in VS Code: says what it's told, and shows what it hears.
+  await page.route(`${FRAME}**`, (r) =>
+    r.fulfill({
+      contentType: "text/html",
+      body: `<title>VS Code</title><script>
+        window.heard = [];
+        addEventListener("message", (e) => heard.push(e.data.said));
+        window.say = (said) => parent.postMessage({ warpcore: "code", said }, "*");
+        parent.postMessage({ warpcore: "ready" }, "*");
+      </script>`,
+    }),
+  );
+  await page.reload();
+  await page.getByRole("button", { name: "Open code mode" }).click();
+  await expect(page.locator('[data-code-mode="ready"]')).toBeVisible();
+  const code = page.frames().find((it) => it.url().startsWith(FRAME))!;
+  type Heard = { chat?: { diff: string; canSend: boolean; comments: { body: string; note: boolean }[] }; done?: number; ok?: boolean };
+  const say = (said: object) => code.evaluate((it) => (window as unknown as { say: (it: object) => void }).say(it), said);
+  const heard = () => code.evaluate(() => (window as unknown as { heard: Heard[] }).heard);
+  const chat = async () => [...(await heard())].reverse().find((it) => it.chat)?.chat;
+  await say({ to: "chat", did: "started" });
+  await expect.poll(chat).toMatchObject({ diff, canSend: true, comments: [{ body: "Friendlier?", note: true }] });
+
+  const line = { path: "hello.txt", line: 1, code: "hi" };
+  await say({ do: "add", id: 1, ...line, body: "Keep it short", send: false });
+  await expect.poll(async () => (await chat())?.comments.map((it) => it.body)).toEqual(["Friendlier?", "Keep it short"]);
+  await say({ do: "resolve", id: 2, comment: note.id });
+  await expect.poll(async () => (await chat())?.comments.map((it) => it.body)).toEqual(["Keep it short"]);
+
+  // What didn't reach the chat is said, so its words stay where they were written.
+  await say({ do: "add", id: 3, ...line, body: "Say hello", send: true });
+  await expect.poll(async () => [...(await heard())].reverse().find((it) => it.done === 3)).toEqual({ done: 3, ok: false });
+  expect(sent).toEqual([expect.objectContaining({ content: "Say hello", about: { ...line, side: "new", taskId: work.id } })]);
+
+  // Anything else it asks for goes nowhere.
+  const before = (await heard()).length;
+  await say({ do: "accept", id: 4 });
+  await say({ do: "add", id: 5, ...line, line: -1, body: "x", send: true });
+  await say({ do: "resolve", id: 6, comment: "../../projects" });
+  await say({ do: "resolve", id: 7, comment: "66666666-6666-4666-8666-666666666667" });
+  await expect.poll(async () => (await heard()).some((it) => it.done === 7)).toBe(true);
+  expect((await heard()).slice(before).map((it) => it.done).filter(Boolean)).toEqual([7]);
+  expect(sent).toHaveLength(1);
+});

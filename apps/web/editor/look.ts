@@ -149,14 +149,34 @@ function shapes(): string {
   return [face("Geist Variable", "geist-latin"), face("Geist Mono Variable", "geist-mono-latin"), `:root { ${names.map((name) => `${name}: ${value(name)};`).join(" ")} }`, ""].join("\n");
 }
 
-/** The manifest of the extension that brings the themes. VS Code reads it as `package.json`. */
+/** The manifest of the extension that brings the themes, a chat's changes, and its comments. VS Code reads it as `package.json`. */
 const manifest = {
   name: "warpcore",
   publisher: "snds",
   displayName: "Warpcore",
   version: "1.0.0",
   engines: { vscode: "^1.100.0" },
+  // In VS Code's page, where the app can reach it. It runs nothing from the folder, so it works in a copy nobody has trusted.
+  browser: "./main.js",
+  extensionKind: ["web"],
+  activationEvents: ["onStartupFinished"],
+  capabilities: { untrustedWorkspaces: { supported: true }, virtualWorkspaces: true },
   contributes: {
+    commands: [
+      { command: "warpcore.comment.send", title: "Send to agent" },
+      { command: "warpcore.comment.note", title: "Save note" },
+      { command: "warpcore.comment.resolve", title: "Resolve", icon: "$(pass)" },
+      { command: "warpcore.comment.delete", title: "Delete", icon: "$(trash)" },
+    ],
+    menus: {
+      commandPalette: ["send", "note", "resolve", "delete"].map((it) => ({ command: `warpcore.comment.${it}`, when: "false" })),
+      "comments/commentThread/context": [
+        { command: "warpcore.comment.send", group: "inline@1", when: "commentController == warpcore && warpcore.canSend" },
+        { command: "warpcore.comment.note", group: "inline@2", when: "commentController == warpcore" },
+      ],
+      "comments/commentThread/title": [{ command: "warpcore.comment.resolve", group: "navigation", when: "commentController == warpcore && !commentThreadIsEmpty" }],
+      "comments/comment/title": [{ command: "warpcore.comment.delete", group: "inline@1", when: "commentController == warpcore && comment == note" }],
+    },
     themes: [
       { id: THEMES.light, label: THEMES.light, uiTheme: "vs", path: "./light.json" },
       { id: THEMES.dark, label: THEMES.dark, uiTheme: "vs-dark", path: "./dark.json" },
@@ -175,6 +195,7 @@ export function editorLook(): Plugin {
       add("extension/package.json", JSON.stringify(manifest));
       for (const mode of ["light", "dark"] as const) add(`extension/${mode}.json`, JSON.stringify(colorTheme(mode)));
       for (const file of ["files.json", "ui.json", "ms.woff2", "msf.woff2"]) add(`extension/icons/${file}`, read(`./icons/${file}`));
+      add("extension/main.js", read("./extension.cjs"));
       add("code.js", read("./code.js"));
       add("defaults.json", JSON.stringify(DEFAULTS));
       add("workbench.css", shapes() + read("./workbench.css").toString());
