@@ -701,7 +701,7 @@ export function createTaskRunner(options: RunnerOptions) {
       return options.applier.behind(row, row.baseSha);
     },
 
-    async approve(id: string, leaveOut: readonly string[] = []) {
+    async approve(id: string, leaveOut: readonly string[] = [], as?: "pull_request") {
       if (!(await bringIn(id))) throw new TaskConflict(NOTHING_LEFT);
       const row = await loadOrConflict(id);
       if (row.state !== "needs_you" || row.waiting?.kind !== "proposal" || !row.diff) throw new TaskConflict("There are no changes waiting.");
@@ -714,7 +714,7 @@ export function createTaskRunner(options: RunnerOptions) {
       try {
         let applied;
         try {
-          applied = await applier.apply(row, row.diff, leaveOut);
+          applied = await applier.apply(row, row.diff, leaveOut, as);
         } catch (error) {
           // Its own words for what went wrong. Nothing else from GitHub, which could quote the request.
           if (error instanceof PatchError || error instanceof GitHubError) throw new TaskConflict(error.message);

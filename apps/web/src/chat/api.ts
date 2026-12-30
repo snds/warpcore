@@ -268,7 +268,7 @@ export const api = {
   /** ↓N: commits the task's base branch has gained since it started, or null when that can't be known. */
   taskBehind: (id: string) => request(z.object({ behind: z.number().int().nonnegative().nullable() }), `/tasks/${id}/behind`).then((r) => r.behind),
   /** Accept, without the files the person left out at review. */
-  approveTask: (id: string, leaveOut: string[]) => request(z.object({ task: TaskView }), `/tasks/${id}/approve`, { leaveOut }).then((r) => r.task),
+  approveTask: (id: string, leaveOut: string[], as?: "pull_request") => request(z.object({ task: TaskView }), `/tasks/${id}/approve`, { leaveOut, ...(as && { as }) }).then((r) => r.task),
   /** T1.6: projects this conversation looks like, if any. */
   suggestions: (sessionId: string) => request(SuggestionsResponse, `/sessions/${sessionId}/suggestions`).then((r) => r.suggestions),
   /** TH.3: rename a project, archive it, or set its icon and colour (null goes back to the defaults). */

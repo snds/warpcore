@@ -212,7 +212,7 @@ export function taskRoutes(
     // No body is Accept with every file, as before.
     const body = ApproveTaskRequest.safeParse((await readBody(c)) ?? {});
     if (!body.success) return invalid(c, "Leave out up to 500 files, by their paths.");
-    return act(c, (id) => runner.approve(id, body.data.leaveOut));
+    return act(c, (id) => runner.approve(id, body.data.leaveOut, body.data.as));
   });
   app.post("/tasks/:id/reject", (c) => act(c, runner.reject));
   /** D13 (T1.7): a result with no changes is what they wanted. Their own task; it pushes nothing. */
