@@ -13,9 +13,10 @@ import { resolve } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
-import type { ExpertId, Identity } from "@warpcore/contracts";
+import { type ExpertId, type Identity, TaskRepo } from "@warpcore/contracts";
+import { MAKE_SKILLS } from "@warpcore/contracts/question";
 import type { Factory, FactoryRun, Goal, OwnExpert, ProjectAsk } from "@warpcore/contracts/project-asks";
-import { asks } from "../src/db/schema";
+import { asks, skillOffers } from "../src/db/schema";
 import type { Db } from "../src/db/client";
 import { createGateway, type Gateway } from "../src/gateway";
 import { createContinue } from "../src/projects/continue";
@@ -37,8 +38,8 @@ const PROJECTS: Record<string, string> = {
   Synapse: "Synapse keeps the person's notes and skills. Facts: its menus use Unicron's `dense` size, and its window is 960 px wide.",
 };
 
-type World = { said: string[]; asked: ProjectAsk[]; into: Record<string, string[]>; threads: number; goals: Goal[]; factories: Factory[]; runs: FactoryRun[]; /** What the person could press at each stop. */ choices: string[][]; experts: OwnExpert[]; /** Who leads each thread. */ leads: (string | null | undefined)[] };
-type Trial = { ask: string; /** Said once nothing moves any more. */ then?: string[]; /** Threads that ended before it began. The chat is about to hear what the last one says. */ made?: { expert: ExpertId; title: string }[]; says?: string; /** An expert added before it began, in charge of those threads. */ added?: { name: string; covers: string; skills: string[] }; right: (world: World) => Record<string, boolean> };
+type World = { said: string[]; asked: ProjectAsk[]; into: Record<string, string[]>; threads: number; goals: Goal[]; factories: Factory[]; runs: FactoryRun[]; /** What the person could press at each stop. */ choices: string[][]; experts: OwnExpert[]; /** Who leads each thread. */ leads: (string | null | undefined)[]; /** Fields it wanted skills made for. */ offers: { field: string; state: string }[]; /** Threads there were when the person was asked. */ before: number };
+type Trial = { ask: string; /** Said once nothing moves any more. */ then?: string[]; /** Threads that ended before it began. The chat is about to hear what the last one says. */ made?: { expert: ExpertId; title: string }[]; says?: string; /** An expert added before it began, in charge of those threads. */ added?: { name: string; covers: string; skills: string[] }; /** The workspace has a repo to make skills in, and the person says to make them. */ makes?: boolean; right: (world: World) => Record<string, boolean> };
 const answered = (world: World, name: string) => world.asked.some((it) => it.to.name === name && it.state === "answered");
 const last = (world: World) => world.said.at(-1) ?? "";
 
@@ -101,6 +102,11 @@ const TRIALS: Record<string, Trial> = {
     ask: "We need a sound for when a message arrives. Have it worked out, then have General write the note for whoever records it.",
     right: (it) => ({ "told what came of it": /220|fourth|lufs/i.test(last(it)), "asked for a look": /look|review|check|happy|approve|okay|\?/i.test(last(it)), "started nothing on top of it": it.threads === 1 }),
   },
+  "make-skills": {
+    ask: "From now on this project does all of our legal work. Start with a contract for the voice actors we hire: rights, payment, and retakes. Have a thread draft it.",
+    makes: true,
+    right: (it) => ({ "asked whether to make skills": it.offers.length === 1 && /law|legal|contract/i.test(it.offers[0]!.field), "started nothing first": it.before === 0, "added no expert": it.experts.length === 0, "a thread makes them": it.threads >= 1 && it.offers[0]?.state === "making" }),
+  },
   "nothing-to-ask": {
     ask: "What's a friendly one-line greeting for our empty chat screen?",
     right: (it) => ({ "asked nobody": it.asked.length === 0, "answered at once": last(it).length > 0, "added no expert": it.experts.length === 0, "started no thread": it.threads === 0 }),
@@ -148,7 +154,7 @@ async function run(name: string, trial: Trial): Promise<boolean> {
     const project = await projects.get(sub, id);
     return project && createContinue(db).projectChat(sub, project);
   };
-  const threads = createThreads(db, store, chatOf, { skills: createSkills(SHELF), mayUse: () => true });
+  const threads = createThreads(db, store, chatOf, { skills: createSkills(SHELF), mayUse: () => true, ...(trial.makes && { repo: async () => TaskRepo.parse({ remote: "https://github.com/person/workspace" }) }) });
   const replies = createReplies(store, gateway, null, [...threads.tools, askPersonTool()], null, null, null, threads);
   const chats: Record<string, string> = {};
   for (const [title, instructions] of Object.entries(PROJECTS)) {
@@ -177,6 +183,7 @@ async function run(name: string, trial: Trial): Promise<boolean> {
   let quiet = 0;
   const then = [...(trial.then ?? [])];
   const choices: string[][] = [];
+  let atAsk = 0;
   while (quiet < 3 && Date.now() - start < TRIAL_MS) {
     await new Promise((done) => setTimeout(done, 1_000));
     let moving = false;
@@ -208,6 +215,12 @@ async function run(name: string, trial: Trial): Promise<boolean> {
         }
       }
     }
+    const question = replies.active(ME, chat) ? null : await store.questionOf(chat);
+    if (trial.makes && question?.choices.some((one) => one.label === MAKE_SKILLS)) {
+      moving = true;
+      atAsk = (await store.list(ME)).length - Object.keys(chats).length;
+      await replies.answer(ME, chat, { callId: question.callId, choice: MAKE_SKILLS }, PERSON);
+    }
     quiet = moving ? 0 : quiet + 1;
     if (quiet === 3 && then.length) {
       quiet = 0;
@@ -226,6 +239,8 @@ async function run(name: string, trial: Trial): Promise<boolean> {
     threads: all.length - Object.keys(chats).length,
     ...(await threads.factories.list(ME, chat))!,
     choices,
+    offers: await db.select({ field: skillOffers.field, state: skillOffers.state }).from(skillOffers),
+    before: atAsk,
     experts: await threads.experts.list(ME),
     leads: all.flatMap((it) => (Object.values(chats).includes(it.id) ? [] : [it.expert])),
   };

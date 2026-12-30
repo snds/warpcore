@@ -61,7 +61,7 @@ export type ChatTool = ToolDefinition & {
   /** A call that was kept is the reply's last word: the person speaks next. */
   ends?: true;
   /** `reply`: the one that called it: what it uses, and how a thread is tied to the message it writes. */
-  run(args: string, call: { ownerSub: string; sessionId: string; identity: Identity | null; signal?: AbortSignal; reply?: { alias: string; link: (thread: ThreadLink) => void; /** Has the same model answer something on the side, within the reply's limits and counted with it. */ think?: (messages: ChatMessage[], signal: AbortSignal) => Promise<string>; /** Changes what's kept of this call, and shows it at once. */ keep?: (args: string) => void; /** What another project asked that this turn is about. */ forAsk?: string | null; /** Nobody asked for this turn: it only tells the person what ended. The threads it tells of. */ telling?: string[] } }): Promise<string>;
+  run(args: string, call: { ownerSub: string; sessionId: string; identity: Identity | null; signal?: AbortSignal; reply?: { alias: string; link: (thread: ThreadLink) => void; /** Has the same model answer something on the side, within the reply's limits and counted with it. */ think?: (messages: ChatMessage[], signal: AbortSignal) => Promise<string>; /** Changes what's kept of this call, and shows it at once. */ keep?: (args: string) => void; /** Keeps nothing of this call after all, so a reply it would have ended goes on. */ drop?: () => void; /** What another project asked that this turn is about. */ forAsk?: string | null; /** Nobody asked for this turn: it only tells the person what ended. The threads it tells of. */ telling?: string[] } }): Promise<string>;
 };
 
 /** Rounds of tool calls in one reply. Enough to start a task and say so; a model that keeps calling is stopped. */
@@ -527,6 +527,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
         }
         if (calls.length === 0) break;
         history = [...history, { role: "assistant", content: said, toolCalls: calls }];
+        const before = kept.length;
         for (const call of calls) {
           const id = call.id || randomUUID();
           emit(reply, { type: "tool_call", call: { id, name: call.name, arguments: call.arguments } });
@@ -538,16 +539,17 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
             its.arguments = args;
             emit(reply, { type: "tool_call", call: { ...its } });
           };
+          const drop = () => void kept.splice(0, kept.length, ...kept.filter((it) => it.id !== id));
           const ask = tool?.ask ?? (await tool?.askFor?.(call.arguments));
           const answer = ask ? await allowed(reply, id, ask) : "allowed";
           const refused = answer === "refused" ? "The person said no. Don't try it again unless they ask." : answer === "no_answer" ? "The person didn't answer, so it wasn't done." : null;
           const result = await tracer().run(`tool ${call.name}`, { "gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": call.name, "gen_ai.tool.call.id": id, "warpcore.tool_known": Boolean(tool) }, () =>
-            refused ? Promise.resolve(JSON.stringify({ done: false, reason: refused })) : tool ? tool.run(call.arguments, { ownerSub: reply.ownerSub, sessionId: reply.sessionId, identity: reply.identity, signal: reply.abort.signal, reply: { alias: reply.alias, link, think, keep, forAsk: reply.forAsks[0] ?? null, telling: reply.telling?.reports.map((it) => it.threadId) } }) : Promise.resolve(JSON.stringify({ error: `There's no tool called ${call.name}.` })),
+            refused ? Promise.resolve(JSON.stringify({ done: false, reason: refused })) : tool ? tool.run(call.arguments, { ownerSub: reply.ownerSub, sessionId: reply.sessionId, identity: reply.identity, signal: reply.abort.signal, reply: { alias: reply.alias, link, think, keep, drop, forAsk: reply.forAsks[0] ?? null, telling: reply.telling?.reports.map((it) => it.threadId) } }) : Promise.resolve(JSON.stringify({ error: `There's no tool called ${call.name}.` })),
           );
           emit(reply, { type: "tool_result", toolCallId: id, content: result });
           history.push({ role: "tool", toolCallId: id, content: result });
         }
-        if (calls.some((call) => offered.some((it) => it.ends && it.name === call.name && it.keepCall?.(call.arguments)))) break;
+        if (kept.slice(before).some((call) => offered.some((it) => it.ends && it.name === call.name))) break;
         emit(reply, { type: "phase", phase: "next_step" });
         // Steered while the tool ran: the person's words go in now, before the next step, and into the chat.
         for (const item of await store.takeQueued(reply.sessionId, { steeredOnly: true }).catch(() => [])) {
@@ -687,6 +689,11 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
     }
     await (after as (() => Promise<void>) | null)?.();
     return true;
+  }
+
+  /** Skills the person approved are in the workspace: who they were for is added, and its project's chat goes on. */
+  async function skillsCame() {
+    for (const it of (await threads?.making?.arrived()) ?? []) await tell(it.ownerSub, it.chatId);
   }
 
   /** pi-desktop's suggested next steps: written after the reply, kept on its message, never sent by themselves. */
@@ -923,6 +930,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
      * failing that its chat is asked how it stands. Still silent after that, the chat that asked hears so.
      */
     async checkAsks(): Promise<void> {
+      await skillsCame().catch((error: unknown) => console.error(`looking for new skills failed: ${error instanceof Error ? error.name : "unknown"}`));
       for (const ask of (await threads?.between.silent()) ?? []) {
         if (activeBySession.has(ask.chatId) || answering.has(ask.chatId) || telling.has(ask.chatId)) continue;
         if (ask.checked) {
@@ -955,6 +963,8 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       const alias = last && known.includes(last) ? last : (known[0] ?? null);
       const message = await store.answer(ownerSub, sessionId, given, alias);
       if (message === null || message === "gone") return message;
+      // "Make them" is work for a thread, which code starts and says so itself.
+      if (alias && (await threads?.making?.answered(ownerSub, sessionId, given, alias, identity))) return { message, started: null };
       return { message, started: alias ? await self.start(ownerSub, sessionId, alias, identity) : null };
     },
 

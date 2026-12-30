@@ -35,3 +35,12 @@ describe("a sign-in", () => {
     expect(readQuestion({ question: "Sign in?", choices: ["Yes", "No"], signIn: { integration: "motion", why: "x" } })).not.toHaveProperty("signIn");
   });
 });
+
+describe("an offer to make skills", () => {
+  it("is the app's own question, and nothing without its offer", () => {
+    const ask = (args: object) => questionIn([{ id: "1", name: "offer_skills", arguments: JSON.stringify(args) }]);
+    expect(ask({ offer: "66666666-6666-4666-8666-666666666666", field: "Sound" })).toEqual({ callId: "1", question: "There are no skills for Sound yet. Make some?", choices: [{ label: "Make them" }, { label: "Not now" }] });
+    // What the model wrote, before the app has looked at it.
+    expect(ask({ field: "Sound", covers: "Music", main: true })).toBeNull();
+  });
+});
