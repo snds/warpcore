@@ -83,7 +83,7 @@ export type OwnThreads = {
   open: (ownerSub: string, chat: Session, how: { title: string; words: string; expert: string; repo: TaskRepo | null; alias: string; identity: Identity | null; forAskId: string | null }) => Promise<{ id: string } | { reason: string }>;
   /** The repo by that address, or why it can't be used. */
   repoCalled: (ownerSub: string, chat: Session, remote: string) => Promise<TaskRepo | string>;
-  say: (ownerSub: string, chat: Session, threadId: string, words: string, alias: string, identity: Identity | null) => Promise<string | null>;
+  say: (ownerSub: string, chat: Session, threadId: string, words: string, alias: string, identity: Identity | null, forAskId?: string | null) => Promise<string | null>;
   stop: (ownerSub: string, chatId: string, threadIds: string[]) => Promise<void>;
 };
 

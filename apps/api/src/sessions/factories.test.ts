@@ -1,10 +1,11 @@
 import { resolve } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
+import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { Hono } from "hono";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import type { FactoryRun } from "@warpcore/contracts/project-asks";
+import type { Factory, FactoryRun } from "@warpcore/contracts/project-asks";
 import type { AccessVariables } from "../access";
 import type { Db } from "../db/client";
 import { scheduledFactoryRunner } from "../automations/factory-runner";
@@ -26,6 +27,8 @@ const projects = createProjectStore(db);
 const ALICE = "alice";
 beforeAll(() => migrate(drizzle(client), { migrationsFolder: resolve(import.meta.dirname, "../../drizzle") }));
 
+/** Who takes 40 minutes over their step. */
+let slow: string | null = null;
 type Turn = { who: "chat" | "report" | "design" | "front_end" | "checker"; last: string; all: string; afterTool: string | null };
 type Say = (turn: Turn) => GatewayChunk[] | Promise<GatewayChunk[]>;
 const text = (words: string): GatewayChunk[] => [{ text: words }];
@@ -53,6 +56,7 @@ async function setup(say: Say, steps = STEPS) {
         const who = system.includes("threads have stopped") ? "report" : system.includes("the Design expert in charge") ? "design" : system.includes("the Front end expert in charge") ? "front_end" : system.includes("You're the Checker") ? "checker" : "chat";
         const turn: Turn = { who, last: messages.filter((it) => it.role === "user").at(-1)!.content, all: messages.map((it) => it.content).join("\n"), afterTool };
         turns.push(turn);
+        if (who === slow) await db.execute(sql`update messages set created_at = created_at - interval '40 minutes' where role = 'user' and content = ${turn.last}`);
         // The person's words in the project's chat decide what it calls.
         const asked = who === "chat" && !afterTool ? /^(make|run)(?: ([\w, ]+?))?(?: but (.+))?$/.exec(turn.last) : null;
         const start = who === "chat" && !afterTool ? /^start (\w+) (.+)$/.exec(turn.last) : null;
@@ -265,6 +269,28 @@ describe("a factory", () => {
     expect(it.turns.find((turn) => turn.afterTool?.includes("kept: Export"))).toBeDefined();
     await soon(async () => expect((await it.factories.list(ALICE, it.chat))!.runs.map((run) => [run.subject, run.state])).toEqual([["Export", "done"], ["Trash", "done"]]));
     expect(it.made("front_end")).toBe(2);
+  });
+
+  it("stops at its time limit between steps, tells the chat, and goes on with a fresh one", async () => {
+    const it = await setup(well, STEPS.filter((one) => one.who !== "you"));
+    const { kept } = await it.keep();
+    const factory = kept as Factory;
+    const steps = factory.steps.map(({ id, who, title, words }) => ({ id, who, title, words }));
+    expect(await it.factories.save(ALICE, factory.id, { name: factory.name, steps, limitMinutes: 30 })).toMatchObject({ limitMinutes: 30 });
+    // Left out, it stays.
+    expect(await it.factories.save(ALICE, factory.id, { name: factory.name, steps })).toMatchObject({ limitMinutes: 30 });
+    // The first step takes 40 minutes: what it was told is dated back while it works.
+    slow = "design";
+    await it.tell("run Export");
+    await soon(async () => expect(await it.runOf()).toMatchObject({ state: "stopped", atLimit: true }));
+    slow = null;
+    expect(await it.states()).toEqual(["done", "waiting", "waiting"]);
+    expect(it.made("front_end")).toBe(0);
+    await soon(async () => expect(it.turns.some((one) => one.who === "report" && one.all.includes("stopped at its time limit"))).toBe(true));
+    // What was used before doesn't count against what it has now.
+    expect(await it.factories.again(ALICE, (await it.runOf()).id, null)).toMatchObject({ atLimit: false });
+    await soon(async () => expect(await it.runOf()).toMatchObject({ state: "done", atLimit: false }));
+    expect(it.made("design")).toBe(1);
   });
 
   it("tries a step again that couldn't finish, and goes on after a restart", async () => {

@@ -20,7 +20,9 @@ export const FactoryStepShown = z.object({ id: z.string(), who: z.string(), titl
 export type FactoryStepShown = z.infer<typeof FactoryStepShown>;
 
 /** A project's steps that repeat (agent roles canvas, "Factories: steps that repeat"). */
-export const Factory = z.object({ id: z.string().uuid(), projectId: z.string().uuid(), name: z.string(), state: FactoryState, steps: z.array(FactoryStepShown) });
+export const Factory = z.object({ id: z.string().uuid(), projectId: z.string().uuid(), name: z.string(), state: FactoryState, steps: z.array(FactoryStepShown), /** How long one run may work before it stops and waits. Null: no limit. */ limitMinutes: z.number().int().positive().nullable().default(null) });
+/** What a person can pick for it. */
+export const FACTORY_LIMITS = [30, 60, 120, 240] as const;
 export type Factory = z.infer<typeof Factory>;
 /** GET /api/projects/:id/factories: the ones it keeps. */
 export const FactoriesResponse = z.object({ factories: z.array(Factory) });
@@ -29,6 +31,8 @@ export const SaveFactoryRequest = z
   .object({
     name: z.string().trim().min(1).max(80),
     steps: z.array(z.object({ id: z.string().max(100).optional(), who: z.string().max(100), title: z.string().trim().min(1).max(80), words: z.string().trim().max(8_000) }).strict()).min(2).max(MAX_FACTORY_STEPS),
+    /** Left out: it stays as it was. */
+    limitMinutes: z.number().int().min(1).max(10_000).nullable().optional(),
   })
   .strict();
 export type SaveFactoryRequest = z.infer<typeof SaveFactoryRequest>;
@@ -54,7 +58,7 @@ export const FactoryRunStep = FactoryStepShown.extend({
 export type FactoryRunStep = z.infer<typeof FactoryRunStep>;
 
 /** One thing going through a factory. */
-export const FactoryRun = z.object({ id: z.string().uuid(), factoryId: z.string().uuid(), sessionId: z.string().uuid(), name: z.string(), subject: z.string(), state: FactoryRunState, steps: z.array(FactoryRunStep) });
+export const FactoryRun = z.object({ id: z.string().uuid(), factoryId: z.string().uuid(), sessionId: z.string().uuid(), name: z.string(), subject: z.string(), state: FactoryRunState, /** Stopped because it had worked as long as it may, not by the person. */ atLimit: z.boolean().default(false), steps: z.array(FactoryRunStep) });
 export type FactoryRun = z.infer<typeof FactoryRun>;
 export const FactoryRunResponse = z.object({ run: FactoryRun });
 

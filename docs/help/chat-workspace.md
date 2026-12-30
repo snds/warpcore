@@ -118,6 +118,7 @@ title". The project's chat drafts the steps: who does each, and where it stops f
 When three things in a row went through the same experts, the project's chat offers this by itself, once.
 
 Then ask for one, such as "release notes for 2.4". Each step starts by itself once the one before is done.
+Another project can ask for one too, once you've let it ask this project.
 
 - **A stop for you** shows its choices at the end of the chat and on **Home**. **Something else** sends your words back
   to whoever made it, and you're asked again.
@@ -127,6 +128,8 @@ Then ask for one, such as "release notes for 2.4". Each step starts by itself on
 - **Ask for the same thing again** and what's finished is kept. Say what should be different, and only what that
   changes is made again.
 - **Stop** ends what's under way. **Go on** picks it up where it was.
+- **Time limit** is under **Change the steps**. When a run has worked that long, it finishes
+  the step it's on, stops, and tells you. **Go on** gives it the same time again. Waiting for you doesn't count.
 
 Ask for several things at once, and each gets a line of its own: three are made at a time, and the rest wait their turn.
 To change a factory, say what should be different: the new steps take its place.
