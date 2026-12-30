@@ -452,7 +452,7 @@ export function createAdmin(options) {
   /** Without it OpenRouter still answers, so a copy that can't be kept never stops a connect. */
   const keepKey = async (apiKey) => {
     const iv = randomBytes(12);
-    const cipher = createCipheriv("aes-256-gcm", sealingKey, iv);
+    const cipher = createCipheriv("aes-256-gcm", sealingKey, iv, { authTagLength: 16 });
     const sealed = Buffer.concat([iv, cipher.update(apiKey, "utf8"), cipher.final(), cipher.getAuthTag()]).toString("base64");
     await forgetKey();
     await gateway("/credentials", { credential_name: LIMITS_CREDENTIAL, credential_values: { note: "sealed by provider-admin" }, credential_info: { sealed } }).catch(() => {});
@@ -465,7 +465,7 @@ export function createAdmin(options) {
     let key;
     try {
       const raw = Buffer.from(sealed, "base64");
-      const open = createDecipheriv("aes-256-gcm", sealingKey, raw.subarray(0, 12));
+      const open = createDecipheriv("aes-256-gcm", sealingKey, raw.subarray(0, 12), { authTagLength: 16 });
       open.setAuthTag(raw.subarray(-16));
       key = Buffer.concat([open.update(raw.subarray(12, -16)), open.final()]).toString("utf8");
     } catch {
