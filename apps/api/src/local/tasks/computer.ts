@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, cp, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { SandboxHandle } from "@warpcore/contracts";
-import { type EnginePlace, ENGINE_TOOLS, OPTIONS_NOTE, stageAll } from "../../engines/claude-code";
+import { type EnginePlace, ENGINE_TOOLS, type Git, OPTIONS_NOTE, stageAll } from "../../engines/claude-code";
 import { codexOverrides } from "../../engines/codex";
 import { type SandboxClient, SandboxError } from "../../engines/sandbox-client";
 import { DATA_RULE } from "../../prompt/quote";
@@ -92,8 +92,35 @@ const noteFor = (sandboxed: boolean) =>
     DATA_RULE,
   ].join(" ");
 
+/** What a git command said, or null when it didn't work. */
+async function heard(it: Running): Promise<string | null> {
+  const timer = setTimeout(it.stop, FETCH_MS);
+  let code = -1;
+  let text = "";
+  try {
+    for await (const part of it) {
+      if (part.type === "exit") code = part.code;
+      else if (part.type === "stdout") text += part.text;
+    }
+  } catch {
+    // Couldn't be started: not a success.
+  } finally {
+    clearTimeout(timer);
+  }
+  return code === 0 ? text : null;
+}
+
+/** Which repo a copy is of, and everything in it by one name, so a file lost from it since shows. */
+async function stateOf(git: Git, repo: unknown): Promise<string> {
+  const files = (await stageAll(git, "HEAD")) ? await git(["write-tree"]) : null;
+  if (!files) throw new Error("the copy couldn't be read");
+  return JSON.stringify({ repo, files: files.trim() });
+}
+
 /** Nothing here may ask for a password in a window nobody expects. */
 const QUIET = { GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never", GIT_ASKPASS: "", SSH_ASKPASS: "", SSH_ASKPASS_REQUIRE: "never", GIT_LFS_SKIP_SMUDGE: "1" };
+/** For Warpcore's own git in a copy: through a git folder the task can't write to. */
+const gitEnvOf = (folder: string) => ({ ...environment(), ...QUIET, GIT_DIR: join(folder, "review.git"), GIT_WORK_TREE: join(folder, "work") });
 /** Names of settings that hold a key or a sign-in, which a task has no use for. Git's come as a set, so all of them go. */
 const SECRET = /^GIT_CONFIG_|TOKEN|SECRET|PASSW|CREDENTIAL|_KEY$|_KEY_|_PAT$|_AUTH$|^SSH_AUTH_SOCK$/i;
 const forTask = () => Object.fromEntries(Object.entries(environment()).filter(([name]) => !SECRET.test(name)));
@@ -192,6 +219,37 @@ export function createComputer(root: string, { claude, chatGpt = async () => nul
         if (name.startsWith(KEPT) && !wanted.has(task) && !inUse.has(task)) await drop(join(root, name));
       }
     },
+    async change(task, { path, before, after }) {
+      await swept;
+      const folder = join(root, `${KEPT}${task}`);
+      const was = await readFile(join(folder, WHOLE), "utf8").catch(() => null);
+      if (was === null || inUse.has(task)) return;
+      inUse.add(task);
+      try {
+        const git = await findGit();
+        if (!git) throw new Error("no git");
+        const workdir = join(folder, "work");
+        const hear: Git = (args) => heard(start(git, args, { cwd: workdir, env: gitEnvOf(folder) }));
+        const { repo } = JSON.parse(was) as { repo: unknown };
+        if ((await stateOf(hear, repo)) !== was) throw new Error("the copy isn't as it was left");
+        const file = join(await realpath(workdir), path);
+        const about = await lstat(file);
+        // A link the task left could lead anywhere on this computer.
+        if (!about.isFile() || (await realpath(file)) !== file || (await readFile(file, "utf8")) !== before) throw new Error("the file isn't as it was left");
+        await rm(join(folder, WHOLE));
+        // Written beside it and moved over it, so another name for the same file elsewhere keeps what it had.
+        const fresh = join(folder, "changed");
+        await writeFile(fresh, after, { mode: 0o600 });
+        await chmod(fresh, about.mode & 0o777);
+        await rename(fresh, file);
+        await writeFile(join(folder, WHOLE), await stateOf(hear, repo), { mode: 0o600 });
+      } catch {
+        // A copy in doubt is no use: the next run makes a new one from the changes in the database.
+        await drop(folder);
+      } finally {
+        inUse.delete(task);
+      }
+    },
     async create({ repo, limits, gatewayKey = "", keep }) {
       await swept;
       const git = await findGit();
@@ -217,37 +275,16 @@ export function createComputer(root: string, { claude, chatGpt = async () => nul
        * Warpcore's own git reads the work through a git folder the task can't write to. The one inside the repo is the
        * task's: settings planted there would otherwise run as programs, outside the sandbox.
        */
-      const gitEnv = { ...environment(), ...QUIET, GIT_DIR: gitDir, GIT_WORK_TREE: workdir };
+      const gitEnv = gitEnvOf(folder);
       const track = (it: Running): Running => {
         running.add(it);
         void it.done.then(() => running.delete(it));
         return it;
       };
       /** What git said, or null when it didn't work. */
-      const hearGit = async (args: string[], more: Record<string, string> = {}): Promise<string | null> => {
-        const it = track(start(git, args, { cwd: workdir, env: { ...gitEnv, ...more } }));
-        const timer = setTimeout(it.stop, FETCH_MS);
-        let code = -1;
-        let text = "";
-        try {
-          for await (const part of it) {
-            if (part.type === "exit") code = part.code;
-            else if (part.type === "stdout") text += part.text;
-          }
-        } catch {
-          // Couldn't be started: not a success.
-        } finally {
-          clearTimeout(timer);
-        }
-        return code === 0 ? text : null;
-      };
+      const hearGit = (args: string[], more: Record<string, string> = {}) => heard(track(start(git, args, { cwd: workdir, env: { ...gitEnv, ...more } })));
       const runGit = async (args: string[], more?: Record<string, string>) => (await hearGit(args, more)) !== null;
-      /** Which repo a copy is of, and everything in it by one name, so a file lost from it since shows. */
-      const asItIs = async () => {
-        const files = (await stageAll(hearGit, "HEAD")) ? await hearGit(["write-tree"]) : null;
-        if (!files) throw new Error("the copy couldn't be read");
-        return JSON.stringify({ repo, files: files.trim() });
-      };
+      const asItIs = () => stateOf(hearGit, repo);
       const kill = () => {
         stopped = true;
         for (const it of running) it.stop();

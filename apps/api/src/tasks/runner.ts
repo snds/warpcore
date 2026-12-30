@@ -8,6 +8,7 @@ import { MAX_SENT_BACK, sentBackText } from "./expert-review";
 import type { TaskSource } from "../sources/store";
 import { quoteContext } from "../workspace/context";
 import { type Applier, GitHubError, PatchError } from "./apply";
+import { editLine, type LineEdit } from "./edit-line";
 import { type GamingMove, type GamingSignal, gamingMove, type Lanes } from "./gaming";
 import type { TaskRow, TaskStore } from "./store";
 import { errorType, type Span, tracer } from "../telemetry";
@@ -125,6 +126,8 @@ export function createTaskRunner(options: RunnerOptions) {
   const idle = new Set<() => void>();
   /** Accepts under way, so a second press can't apply the same changes twice. */
   const applying = new Set<string>();
+  /** The last change by hand to each task, until it's in. */
+  const editing = new Map<string, Promise<void>>();
   /** Told when a run stops, before the change shows, so what it said is in its chat by then. */
   let chat: ChatEar | null = null;
   const tell = async (row: TaskRow, text: string) => {
@@ -501,6 +504,7 @@ export function createTaskRunner(options: RunnerOptions) {
      * changes it already made. False when it has moved on, so the words need a task of their own.
      */
     async goOn(id: string, words: string, seq: number): Promise<boolean> {
+      await editing.get(id);
       const row = await loadOrConflict(id);
       if (row.state !== "needs_you" || applying.has(id)) return false;
       if (row.waiting?.kind === "question") {
@@ -509,13 +513,43 @@ export function createTaskRunner(options: RunnerOptions) {
         return true;
       }
       if (row.waiting?.kind !== "proposal" || !row.diff) return false;
-      const change = await furtherWork(row, `After seeing your changes, the person said:\n${words}`, row.waiting.summary);
+      const byHand = await store.editedByHand(id);
+      const theirs = byHand.length ? `The person changed lines in these files themselves, which are in your copy now. Keep what they changed, unless they ask for something else:\n${byHand.map((path) => `- ${JSON.stringify(path)}`).join("\n")}\n\n` : "";
+      const change = await furtherWork(row, `${theirs}After seeing your changes, the person said:\n${words}`, row.waiting.summary);
       if (!change) return false;
       const moved = await store.transition(id, ["needs_you"], { ...change, earlierDiff: row.diff, askedSeq: seq, stopAskedAt: null });
       if (!moved) return false;
       await store.append(id, { type: "went_on", said: words });
       enqueue(id);
       return true;
+    },
+
+    /** The person changed a line of the changes themselves. One at a time, and whatever comes next waits for it. */
+    async edit(id: string, change: LineEdit, read: (path: string) => Promise<string | null>): Promise<void> {
+      const mine = (editing.get(id) ?? Promise.resolve()).then(async () => {
+        const row = await loadOrConflict(id);
+        if (row.state !== "needs_you" || row.waiting?.kind !== "proposal" || !row.diff || applying.has(id)) throw new TaskConflict("There are no changes waiting.");
+        let edited;
+        try {
+          edited = await editLine(row.diff, change, read);
+        } catch (error) {
+          if (error instanceof PatchError) throw new TaskConflict(error.message);
+          throw error;
+        }
+        if (edited.before === edited.after) return;
+        const { diff, gone, before, after } = edited;
+        await parts?.sandboxes.change?.(id, { path: change.path, before, after });
+        const waiting = gone ? { ...row.waiting, files: row.waiting.files.filter((it) => it.path !== change.path) } : row.waiting;
+        if (!(await store.edit(id, row.diff, { diff, waiting }))) {
+          await parts?.sandboxes.change?.(id, { path: change.path, before: after, after: before });
+          throw new TaskConflict("There are no changes waiting.");
+        }
+        await store.append(id, { type: "edited", path: change.path });
+      });
+      const settled = mine.catch(() => undefined);
+      editing.set(id, settled);
+      void settled.then(() => editing.get(id) === settled && editing.delete(id));
+      return mine;
     },
 
     get available() {
@@ -623,6 +657,7 @@ export function createTaskRunner(options: RunnerOptions) {
     },
 
     async approve(id: string, leaveOut: readonly string[] = []) {
+      await editing.get(id);
       const row = await loadOrConflict(id);
       if (row.state !== "needs_you" || row.waiting?.kind !== "proposal" || !row.diff) throw new TaskConflict("There are no changes waiting.");
       const applier = options.applier;

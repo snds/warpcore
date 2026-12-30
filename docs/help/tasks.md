@@ -34,7 +34,8 @@ When it has a question, the card shows it with the answers it offers. Press one,
 
 The card lists what changed. **See the changes** opens them beside the chat. **Open pull request** (or
 **Push to <branch>**) sends them. **Discard** asks first, then throws them away. To change something, say
-so in the chat.
+so in the chat. For a small fix, point at a line in the changes and press the pencil (on a phone, hold the
+line). Enter saves it, and the agent carries on from your version.
 
 Some repos ask for a person's approval before certain files change. The card then says **Needs your approval**,
 and **Review** lists those files first. **Approve on GitHub** opens the pull request there, where you approve it.

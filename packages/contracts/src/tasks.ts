@@ -119,6 +119,10 @@ export type AnswerTaskRequest = z.infer<typeof AnswerTaskRequest>;
 export const ApproveTaskRequest = z.object({ leaveOut: z.array(z.string().min(1).max(1000)).max(500).default([]) }).strict();
 export type ApproveTaskRequest = z.infer<typeof ApproveTaskRequest>;
 
+/** A small fix by hand: `line` in the file as it is now, what it says there, and what it should say, which may be several lines. */
+export const EditTaskRequest = z.object({ path: z.string().min(1).max(4096), line: z.number().int().positive(), code: z.string().max(20_000), text: z.string().max(20_000) }).strict();
+export type EditTaskRequest = z.infer<typeof EditTaskRequest>;
+
 export const FileChange = z.object({ path: z.string(), change: z.enum(["added", "modified", "deleted", "renamed"]) });
 export type FileChange = z.infer<typeof FileChange>;
 
@@ -259,6 +263,8 @@ export const TaskLifecycleEvent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("answered"), how: AnswerHow, answer: z.string() }),
   /** The person said something more in the chat, and it went on with that. */
   z.object({ type: z.literal("went_on"), said: z.string() }),
+  /** The person changed a line of its changes themselves. */
+  z.object({ type: z.literal("edited"), path: z.string() }),
   /** Other experts read its changes. `sentBack`: it went on, to fix what they found. */
   z.object({ type: z.literal("reviewed"), reviews: z.array(ExpertReview), sentBack: z.boolean() }),
   z.object({ type: z.literal("stop_asked") }),

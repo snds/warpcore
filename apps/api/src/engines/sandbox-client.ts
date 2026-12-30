@@ -13,6 +13,8 @@ export type SandboxClient = {
   create(input: { repo: { remote: string; baseRef: string } | null; gatewayKey?: string; limits?: SandboxLimits; sources?: TaskSource[]; /** The task whose copy of the repo this is. Where copies are kept, its next run carries on in the same one. */ keep?: string }): Promise<RemoteSandbox>;
   /** Removes every kept copy but these tasks'. A VM keeps none. */
   keepOnly?(tasks: string[]): Promise<void>;
+  /** The person changed a file themselves. A kept copy that can't take the change goes, and is made again from the task's changes. */
+  change?(task: string, file: { path: string; before: string; after: string }): Promise<void>;
 };
 
 export class SandboxError extends Error {

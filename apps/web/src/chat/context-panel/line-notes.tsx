@@ -4,12 +4,19 @@ import type { Message } from "@warpcore/contracts";
 import { displayName, initialsOf, useProfile } from "../../shell/profile";
 import { useViewer } from "../../shell/status";
 
+/** Ready to type at the end, with the buttons under the field in view too. */
+function begin(field: HTMLTextAreaElement) {
+  field.focus({ preventScroll: true });
+  field.setSelectionRange(field.value.length, field.value.length);
+  field.parentElement?.scrollIntoView?.({ block: "nearest" });
+}
+
 /** What someone says about a line, under it. Kept while the file is folded or the panel is put away, and sent into the chat. */
 export function ReplyBox({ line, start, onChange, onSend, onCancel }: { line: number; start: string; onChange: (words: string) => void; onSend: (words: string) => Promise<boolean>; onCancel: () => void }) {
   const [words, setWords] = useState(start);
   const [sending, setSending] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => field.current?.focus(), []);
+  useEffect(() => void (field.current && begin(field.current)), []);
   const send = () => {
     if (!words.trim() || sending) return;
     setSending(true);
@@ -46,6 +53,56 @@ export function ReplyBox({ line, start, onChange, onSend, onCancel }: { line: nu
           </Button>
           <Button size="sm" loading={sending} disabled={!words.trim()} onClick={send}>
             Send
+          </Button>
+        </span>
+      </InputGroupAddon>
+    </InputGroup>
+  );
+}
+
+/** A line of the changes, changed by hand before they're sent. */
+export function EditBox({ line, start, onChange, onSave, onCancel }: { line: number; start: string; onChange: (code: string) => void; onSave: (code: string) => Promise<boolean>; onCancel: () => void }) {
+  const [code, setCode] = useState(start);
+  const [saving, setSaving] = useState(false);
+  const field = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => void (field.current && begin(field.current)), []);
+  const save = () => {
+    if (saving) return;
+    setSaving(true);
+    void onSave(code).finally(() => setSaving(false));
+  };
+  return (
+    <InputGroup>
+      <InputGroupTextarea
+        ref={field}
+        rows={1}
+        aria-label={`Line ${line}`}
+        spellCheck={false}
+        autoCapitalize="off"
+        autoCorrect="off"
+        value={code}
+        onChange={(event) => {
+          setCode(event.target.value);
+          onChange(event.target.value);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            onCancel();
+          } else if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            save();
+          }
+        }}
+      />
+      <InputGroupAddon align="block-end">
+        <span className="ms-auto flex items-center gap-1">
+          <Button variant="ghost" size="sm" onClick={onCancel}>
+            Cancel
+          </Button>
+          <Button size="sm" loading={saving} onClick={save}>
+            Save
           </Button>
         </span>
       </InputGroupAddon>

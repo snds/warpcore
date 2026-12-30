@@ -62,9 +62,16 @@ const linesOf = (text: string | null) => (text === null || text === "" ? [] : te
 /** One file's part of a unified diff, or null when nothing changed. */
 function fileDiff(path: string, before: string | null, after: string | null): string | null {
   if (before === after) return null;
-  const edits = lineEdits(linesOf(before), linesOf(after));
-  if (!edits) return null;
+  const out = hunksOf(linesOf(before), linesOf(after));
+  if (!out) return null;
   const head = [`diff --git a/${path} b/${path}`, ...(before === null ? ["new file mode 100644"] : after === null ? ["deleted file mode 100644"] : []), `--- ${before === null ? "/dev/null" : `a/${path}`}`, `+++ ${after === null ? "/dev/null" : `b/${path}`}`];
+  return [...head, ...out].join("\n") + "\n";
+}
+
+/** The parts of a unified diff, line by line, or null when they differ too much. */
+export function hunksOf(before: readonly string[], after: readonly string[]): string[] | null {
+  const edits = lineEdits(before, after);
+  if (!edits) return null;
   const out: string[] = [];
   let [oldAt, newAt] = [1, 1];
   for (let at = 0; at < edits.length; ) {
@@ -87,7 +94,7 @@ function fileDiff(path: string, before: string | null, after: string | null): st
     }
     at = start + part.length;
   }
-  return [...head, ...out].join("\n") + "\n";
+  return out;
 }
 
 /**

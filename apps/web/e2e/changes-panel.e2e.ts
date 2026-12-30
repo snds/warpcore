@@ -90,6 +90,39 @@ test.describe("on a laptop", () => {
     expect(sent.messages[0]).toMatchObject({ content: "Is this light enough?", about: { taskId: TASK, path: CSS, line: 9, side: "new" } });
   });
 
+  test("a line can be changed by hand: Enter saves it, Escape leaves it, and what went wrong is said", async ({ page }) => {
+    await open(page, { kept: { state: "open", tab: "changes" }, has: withWork });
+    const edits: unknown[] = [];
+    let fails = true;
+    await page.route(/\/api\/tasks\/[0-9a-f-]{36}\/edit$/, (r) => {
+      edits.push(r.request().postDataJSON());
+      return fails ? r.fulfill({ status: 409, json: { error: { code: "conflict", message: "That line has changed since. Look at it again, then try once more." } } }) : r.fulfill({ json: { task: work() } });
+    });
+    const was = "  color: var(--text-secondary);";
+    const box = page.getByRole("textbox", { name: "Line 9" });
+    const start = async () => {
+      await line(page, was.trim()).hover();
+      await page.getByRole("button", { name: "Edit line" }).last().click();
+      await expect(box).toBeFocused();
+      await expect(box).toHaveValue(was);
+    };
+    await start();
+    await clean(page);
+    await page.keyboard.press("Escape");
+    await expect(box).toHaveCount(0);
+    await expect(panel(page)).toHaveAttribute("data-state", "open");
+    await start();
+    await box.fill("  color: var(--text-primary);");
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("That line has changed since.")).toBeVisible();
+    // Nothing typed is lost.
+    await expect(box).toHaveValue("  color: var(--text-primary);");
+    fails = false;
+    await page.keyboard.press("Enter");
+    await expect(box).toHaveCount(0);
+    expect(edits.at(-1)).toEqual({ path: CSS, line: 9, code: was, text: "  color: var(--text-primary);" });
+  });
+
   test("after a fix, only what it changed shows first, with what was said where it was said; the chat's message leads to the line", async ({ page }) => {
     await open(page, { kept: { state: "open", tab: "changes" }, has: { ...withWork, messages: ABOUT, latest: LATEST } });
     await expect(page.getByRole("radio", { name: "Latest fix" })).toBeChecked();
@@ -161,7 +194,7 @@ for (const theme of ["light", "dark"] as const) {
   test.describe(`on a phone, ${theme}`, () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-    test("the list first, then one file at a time; a held line has Reply and Copy", async ({ page }) => {
+    test("the list first, then one file at a time; a held line has Reply, Edit, and Copy", async ({ page }) => {
       await open(page, { theme, has: withWork });
       await page.getByRole("button", { name: "See the changes" }).click();
       await expect(sheet(page)).toContainText("6 files");
@@ -173,6 +206,7 @@ for (const theme of ["light", "dark"] as const) {
       await line(page, ".settings-hint").dispatchEvent("pointerdown", { pointerType: "touch", bubbles: true });
       const held24 = page.getByRole("dialog", { name: "Line 24" });
       await expect(held24).toBeVisible();
+      await expect(held24.getByRole("button", { name: "Edit line" })).toBeVisible();
       await held24.getByRole("button", { name: "Reply" }).click();
       await expect(page.getByRole("textbox", { name: "Reply about line 24" })).toBeVisible();
       await sheet(page).getByRole("button", { name: "Next file" }).click();

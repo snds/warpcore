@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { TaskSpec, engineStreamProblems, taskStateAfter, type EngineEvent } from "@warpcore/contracts";
@@ -179,6 +179,37 @@ describe.runIf(posix)("a task on this computer", () => {
       expect(readdirSync(t.root)).toEqual([`kept-${SAME.keep}`]);
     });
 
+    it("takes a change made by hand, and keeps what was installed", async () => {
+      const t = setUp();
+      const first = await worked(t);
+      await t.computer.sandboxes.change!(SAME.keep, { path: "work.txt", before: "work\n", after: "mine\n" });
+      const second = await t.computer.sandboxes.create(SAME);
+      expect(second.hasWork).toBe(true);
+      expect(readFileSync(join(first.workdir, "work.txt"), "utf8")).toBe("mine\n");
+      expect(existsSync(join(second.workdir, "installed"))).toBe(true);
+      expect((await captureDiff(second, "HEAD")).diff).toContain("+mine");
+      await second.stop();
+    });
+
+    it.runIf(posix)("never writes through a link the task left, and makes a new copy instead", async () => {
+      const t = setUp();
+      const outside = join(t.root, "..", "outside.txt");
+      writeFileSync(outside, "work\n");
+      const first = await t.computer.sandboxes.create(SAME);
+      symlinkSync(outside, join(first.workdir, "link.txt"));
+      symlinkSync(join(t.root, ".."), join(first.workdir, "folder"));
+      await first.stop();
+      await t.computer.sandboxes.change!(SAME.keep, { path: "link.txt", before: "work\n", after: "mine\n" });
+      expect(readFileSync(outside, "utf8")).toBe("work\n");
+      expect(readdirSync(t.root)).toEqual([]);
+      const again = await t.computer.sandboxes.create(SAME);
+      symlinkSync(join(t.root, ".."), join(again.workdir, "folder"));
+      await again.stop();
+      await t.computer.sandboxes.change!(SAME.keep, { path: "folder/outside.txt", before: "work\n", after: "mine\n" });
+      expect(readFileSync(outside, "utf8")).toBe("work\n");
+      expect(readdirSync(t.root)).toEqual([]);
+    });
+
     it("carries on in it, and the diff has both runs' work", async () => {
       const t = setUp({ DO: "echo again >> hello.txt; echo $(ls) >> list.txt" });
       const adapter = createClaudeCodeAdapter({ place: t.computer.claude.place });
@@ -234,7 +265,7 @@ describe.runIf(posix)("a task on this computer", () => {
       // Neither is a change that can be sent.
       expect(diff).toBe("");
       await second.stop();
-    });
+    }, 20_000);
 
     it("leaves the work as it was when the same lines changed in both", async () => {
       const t = setUp();

@@ -408,6 +408,28 @@ describe("the changes beside the chat", () => {
     expect(fix).toContain("+hello!");
   });
 
+  it("takes a line changed by hand, and the agent goes on from it", async () => {
+    const { runner, call, chat, say } = setup();
+    const { id } = await chat();
+    engine.scripts.push(changes("Added a greeting.", "hi"), changes("Done.", "hi"));
+    const { body } = await say(id, "Add a greeting.");
+    await runner.settled();
+    const { diff } = (await call<{ diff: string }>("GET", `/tasks/${body.work}/diff`)).body;
+    const path = /^\+\+\+ b\/(.+)$/m.exec(diff)![1]!;
+    const line = Number(/^@@ -\S+ \+(\d+)/m.exec(diff)![1]) + diff.split("\n").slice(diff.split("\n").findIndex((it) => it.startsWith("@@")) + 1).filter((it) => !it.startsWith("-")).indexOf("+hi");
+    const edit = (over: object = {}) => call("POST", `/tasks/${body.work}/edit`, { path, line, code: "hi", text: "good day", ...over });
+    expect((await edit({ path: "../x" })).status).toBe(400);
+    expect((await edit({ code: "other" })).status).toBe(409);
+    expect((await edit()).status).toBe(200);
+    // Sent twice: the line says something else now.
+    expect((await edit()).status).toBe(409);
+    expect((await call<{ diff: string }>("GET", `/tasks/${body.work}/diff`)).body.diff).toContain("+good day");
+    await say(id, "Now the tests.");
+    await runner.settled();
+    expect(engine.work[1]).toContain("+good day");
+    expect(engine.given[1]).toContain(`The person changed lines in these files themselves, which are in your copy now. Keep what they changed, unless they ask for something else:\n- "${path}"`);
+  });
+
   it("reads no repo for anyone but the owner", async () => {
     const { runner, call, chat, say } = setup(null, { owner: "someone-else" });
     const { id } = await chat();
@@ -416,6 +438,7 @@ describe("the changes beside the chat", () => {
     await runner.settled();
     read.length = 0;
     for (const path of [`/sessions/${id}/files`, `/sessions/${id}/files/text?path=README.md`, `/tasks/${body.work}/files/text?path=README.md`]) expect((await call("GET", path)).status).toBe(404);
+    expect((await call("POST", `/tasks/${body.work}/edit`, { path: "README.md", line: 1, code: "hi", text: "x" })).status).toBe(404);
     expect(read).toEqual([]);
   });
 
