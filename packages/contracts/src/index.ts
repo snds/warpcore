@@ -268,7 +268,7 @@ export const WorkspaceGlanceResponse = z.object({ glance: WorkspaceGlance.nullab
 export type WorkspaceGlanceResponse = z.infer<typeof WorkspaceGlanceResponse>;
 /** POST /api/connectors/linear (G3): a Linear OAuth app's client id and secret, and the team its tasks go to. */
 /** GET /api/connectors/linear/sign-in: how the sign-in on Linear's own page is going. */
-export const LinearSignInView = z.discriminatedUnion("state", [z.object({ state: z.enum(["none", "waiting", "done"]) }), z.object({ state: z.literal("failed"), /** What happened, to show as it is. */ why: z.string().optional() }), z.object({ state: z.literal("choose"), teams: z.array(z.object({ key: z.string(), name: z.string() })) })]);
+export const LinearSignInView = z.discriminatedUnion("state", [z.object({ state: z.enum(["none", "waiting", "done", "failed"]), /** What happened when it failed, to show as it is. */ why: z.string().optional() }), z.object({ state: z.literal("choose"), teams: z.array(z.object({ key: z.string(), name: z.string() })) })]);
 export type LinearSignInView = z.infer<typeof LinearSignInView>;
 export const ChooseLinearTeamRequest = z.object({ teamKey: z.string().min(1).max(10) }).strict();
 export const ConnectLinearRequest = z.object({ clientId: z.string().trim().min(1).max(200), clientSecret: z.string().trim().min(1).max(500), teamKey: z.string().trim().min(1).max(10) }).strict();
