@@ -317,6 +317,22 @@ describe.runIf(posix)("a task on this computer", () => {
       await second.stop();
     }, 20_000);
 
+    it("reads the rest of the work when the task made a repo inside with nothing committed in it", async () => {
+      const t = setUp();
+      const first = await t.computer.sandboxes.create(SAME);
+      writeFileSync(join(first.workdir, "work.txt"), "work\n");
+      const inner = join(first.workdir, "inner");
+      mkdirSync(inner);
+      writeFileSync(join(inner, "a.txt"), "a\n");
+      execFileSync("git", ["init", "-q"], { cwd: inner });
+      expect((await captureDiff(first, "HEAD")).diff).toContain("+++ b/work.txt");
+      await first.stop();
+      const second = await t.computer.sandboxes.create(SAME);
+      expect(second.hasWork).toBe(true);
+      expect(readFileSync(join(second.workdir, "inner", "a.txt"), "utf8")).toBe("a\n");
+      await second.stop();
+    });
+
     it("leaves the work as it was when the same lines changed in both", async () => {
       const t = setUp();
       const base = t.git("rev-parse", "HEAD").trim();

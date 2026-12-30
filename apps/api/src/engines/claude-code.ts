@@ -203,7 +203,13 @@ export async function stageAll(git: Git, base: string): Promise<boolean> {
   };
   const inside = async () => repos(await git(["ls-files", "-s", "-z"])).map(pathOf);
   const had = repos(await git(["ls-tree", "-r", "-z", base]));
-  if (!(await drop(await inside())) || (await git(["add", "-A"])) === null) return false;
+  if (!(await drop(await inside()))) return false;
+  if ((await git(["add", "-A"])) === null) {
+    // A repo inside with no commit yet stops git before it stages anything. The rest is staged, and only such repos may be left out.
+    await git(["add", "-A", "--ignore-errors"]);
+    const out = await git(["ls-files", "-o", "--exclude-standard", "-z"]);
+    if (out === null || out.split("\0").some((it) => it && !it.endsWith("/")) || (await git(["diff", "--quiet", "--ignore-submodules=all"])) === null) return false;
+  }
   if (!had.length) return true;
   const again = new Set(await inside());
   if (!(await drop(had.map(pathOf).filter((path) => again.has(path))))) return false;
