@@ -269,3 +269,28 @@ test("a chat's copy has its changes and its comments, and what's said about a li
   expect((await heard()).slice(before).map((it) => it.done).filter(Boolean)).toEqual([7]);
   expect(sent).toHaveLength(1);
 });
+
+test("a chat's work is sent from beside the code, as a pull request or straight to the branch", async ({ page }) => {
+  const work = taskOf(1, { state: "needs_you", asked: true, repo: { remote: REMOTE, baseRef: "main" }, waiting: { ...proposal([{ path: "hello.txt", change: "added" }]), applyAs: "push" } });
+  await open(page, { kept: { state: "open" }, has: { me: "you@this-computer.local", tasks: [work], diffs: { [work.id]: "" } } });
+  await page.route(/\/api\/this-computer\/editor(\/open)?$/, (r) => r.fulfill({ json: r.request().method() === "POST" ? { url: FRAME } : { state: "ready", got: 0, size: SIZE, short: 0 } }));
+  await page.route(`${FRAME}**`, (r) => r.fulfill({ contentType: "text/html", body: `<title>VS Code</title><script>parent.postMessage({ warpcore: "ready" }, "*");</script>` }));
+  const asked: unknown[] = [];
+  await page.route(/\/api\/tasks\/[0-9a-f-]{36}\/approve$/, (r) => {
+    asked.push(r.request().postDataJSON());
+    if (asked.length === 1) return r.fulfill({ status: 409, json: { error: { code: "conflict", message: "GitHub couldn't be reached." } } });
+    return r.fulfill({ json: { task: { ...work, state: "done", waiting: null, resolution: "applied", outcome: "Opened a pull request.", resultUrl: `${REMOTE}/pull/9` } } });
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Open code mode" }).click();
+  const mode = page.getByRole("region", { name: "Code mode" });
+  await mode.getByRole("button", { name: "Other ways to finish" }).click();
+  await expectNoBlockingViolations(page);
+  await page.getByRole("menuitem", { name: "Push to main" }).click();
+  // Not sent: it says why, and stays.
+  await expect(mode.getByRole("alert")).toHaveText("GitHub couldn't be reached.");
+  await mode.getByRole("button", { name: "Open pull request" }).click();
+  await expect(mode).toBeHidden();
+  await expect(page.getByText("Opened a pull request", { exact: true })).toBeVisible();
+  expect(asked).toEqual([{ leaveOut: [] }, { leaveOut: [], as: "pull_request" }]);
+});

@@ -330,13 +330,13 @@ export function createApplier(options: { github: GitHub | null; /** GitHub as th
       if (!github || !repo || !task.repoBaseRef) return null;
       return github.aheadOf(repo, sha, task.repoBaseRef).catch(() => null);
     },
-    async apply(task: ApplyTask, diff: string, leaveOut: readonly string[] = []): Promise<Applied> {
+    async apply(task: ApplyTask, diff: string, leaveOut: readonly string[] = [], as?: "pull_request"): Promise<Applied> {
       if (!task.repoRemote || !task.repoBaseRef) throw new PatchError(NO_REPO);
       const repo = githubRepo(task.repoRemote);
       if (!github) throw new PatchError(NO_TOKEN);
       if (!repo) throw new PatchError(NOT_GITHUB);
       const hub = options.as ? await options.as(task, repo) : github;
-      const conduct = conductFor(profileFor(repo, options.personalOwners));
+      const conduct = as ?? conductFor(profileFor(repo, options.personalOwners));
       const out = new Set(leaveOut);
       const files = parsePatch(diff).filter((file) => !out.has(file.path) && !out.has(file.fromPath));
       if (files.length === 0) throw new PatchError(ALL_LEFT_OUT);

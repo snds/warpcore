@@ -38,12 +38,14 @@ within five minutes and your files are open as you left them.
 
 **Your own folder:** files you save are saved there, as in any editor.
 
-**A chat's copy:** what you save joins the chat's changes in a few seconds. **Changes** shows it, **Accept**
-sends it, and the agent goes on from it. You can keep the window open while the agent works again. Once the work
+**A chat's copy:** what you save joins the chat's changes in a few seconds. **Changes** shows it, and the agent goes on from it. You can keep the window open while the agent works again. Once the work
 is sent or discarded, its copy closes and you're back in the chat.
 
 **Source Control** lists what the chat changed, and pressing a file shows it before and after. A bar beside a
-line marks it as changed. Pull requests are still made from **Changes**, in Chat mode.
+line marks it as changed.
+
+**Send it:** press **Open pull request**, at the top right. In a repo of your own, the arrow beside it also has **Push to main**. Files
+you left out in **Changes** stay out.
 
 **Comment on a line:** in a chat's copy, point just left of a line and press **+**. **Send to agent** puts it in the
 chat, and the answer shows under the line. **Save note** keeps it to yourself. The check at the top of a comment
