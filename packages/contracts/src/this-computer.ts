@@ -25,8 +25,11 @@ export type CodeEditor = {
   /** Bytes to free up first. */
   short: number;
 };
-/** POST /api/this-computer/editor/open: a window on the person's own folder for a repo, as light or dark as the app is. */
-export const OpenEditorRequest = z.object({ repo: z.string().max(200).regex(/^[\w.-]+\/[\w.-]+$/), dark: z.boolean().default(false) }).strict();
+/** POST /api/this-computer/editor/open: a window on the person's own folder for a repo, or on the copy a task works in, as light or dark as the app is. */
+export const OpenEditorRequest = z
+  .object({ repo: z.string().max(200).regex(/^[\w.-]+\/[\w.-]+$/).optional(), task: z.string().uuid().optional(), dark: z.boolean().default(false) })
+  .strict()
+  .refine((it) => (it.repo === undefined) !== (it.task === undefined));
 export type OpenEditorResponse = { url: string };
 
 /** What Warpcore knows of the Claude Code on this computer. It never sees the sign-in itself, only whether there is one. */

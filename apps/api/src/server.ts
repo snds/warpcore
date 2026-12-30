@@ -23,6 +23,7 @@ import { createClaudeCode } from "./local/models/claude-code";
 import { createChecks } from "./integrations/checks";
 import { createClaude } from "./integrations/claude";
 import { createLessons } from "./learning/lessons";
+import { createCopies } from "./local/editor/copies";
 import { createEditor } from "./local/editor/editor";
 import { createLook } from "./local/editor/look";
 import { createHelper, noHelper } from "./local/models/helper";
@@ -174,10 +175,11 @@ const chatGateway = localModels ? counted(localModels.gateway) : serverGateway &
 const askOne = config.gateway && serverGateway && serverProviders ? createAskProvider({ url: config.gateway.url, providers: serverProviders, heard: left?.heard }) : null;
 const askProvider: AskProvider | null = askOne && ((id, ...ask) => counted({ ...serverGateway!, stream: (...it) => askOne(id, ...it) }).stream(...ask));
 const door = localModels ? createModelDoor({ route: (alias) => localModels.keyRoute(OPENROUTER, alias), onUsed: usage.add }) : null;
+const copiesIn = local?.folder ? process.env.WARPCORE_TASKS_DIR || tasksFolder(local.folder) : null;
 // On one computer there's no VM and no key service: the person's own agents work in a copy of the repo.
 const computer =
   local?.folder && localModels && tools && door
-    ? createComputer(process.env.WARPCORE_TASKS_DIR || tasksFolder(local.folder), { claude: localModels.claudeProgram, chatGpt: localModels.codexProgram, copilot: localModels.copilotProgram, grok: localModels.grokProgram, openRouter: { codex: localModels.codex, url: door.url, blocked: () => (localModels.trains(OPENROUTER) ? TRAINS : null) }, repoDir: tools.folderOf, signIn: tools.signInFor })
+    ? createComputer(copiesIn!, { claude: localModels.claudeProgram, chatGpt: localModels.codexProgram, copilot: localModels.copilotProgram, grok: localModels.grokProgram, openRouter: { codex: localModels.codex, url: door.url, blocked: () => (localModels.trains(OPENROUTER) ? TRAINS : null) }, repoDir: tools.folderOf, signIn: tools.signInFor })
     : null;
 const usedBy = (provider: string) => (used: ModelUse[]) => used.forEach((it) => usage.add({ provider, ...it, model: it.model === "auto" ? `${provider}/auto` : it.model }));
 const REPO_AGENTS = [CLAUDE_CODE, CHATGPT, COPILOT, GROK, OPENROUTER];
@@ -371,7 +373,8 @@ const workspaceRepo = !local && ownWorkspace && config.sourcesKey && sourcesEngi
 await workspaceRepo?.start().catch((error: unknown) => console.error(`workspace repo: ${error instanceof Error ? error.message : "unknown"}`));
 const engineForChanges = sourcesEngine && (workspaceRepo?.around(sourcesEngine) ?? sourcesEngine);
 /** VS Code, for code mode. */
-const editor = local?.folder && "localKey" in config.access ? createEditor({ folder: join(local.folder, "editor"), key: config.access.localKey, appOrigin: `http://127.0.0.1:${config.port}`, look: createLook(local.web) }) : null;
+const editor = local?.folder && "localKey" in config.access ? createEditor({ folder: join(local.folder, "editor"), key: config.access.localKey, appOrigin: `http://127.0.0.1:${config.port}`, look: createLook(local.web), copies: copiesIn }) : null;
+const copies = editor && createCopies({ runner, editor });
 const app = createApp(
   auth,
   sessionStore,
@@ -397,7 +400,7 @@ const app = createApp(
   profiles,
   glance,
   engineForChanges,
-  localModels && tools && yourServer ? { models: localModels.thisComputer, tools, projects: createWorkspaceProjects({ store: projectStore, contexts: contextFolders, workspaceDir: config.workspaceDir, repos: tools.repos }), server: yourServer, pastWork, shell: createShell({ input: process.stdin, output: process.stdout }), upkeep: createUpkeep(), editor, workspaceRepo: createWorkspaceForServer({ dir: config.workspaceDir, tools, server: yourServer }) } : null,
+  localModels && tools && yourServer ? { models: localModels.thisComputer, tools, projects: createWorkspaceProjects({ store: projectStore, contexts: contextFolders, workspaceDir: config.workspaceDir, repos: tools.repos }), server: yourServer, pastWork, shell: createShell({ input: process.stdin, output: process.stdout }), upkeep: createUpkeep(), editor, copies, workspaceRepo: createWorkspaceForServer({ dir: config.workspaceDir, tools, server: yourServer }) } : null,
   push,
   tray,
   chatCopies,
@@ -446,6 +449,7 @@ const stop = () => {
   computer?.stop();
   door?.stop();
   localModels?.stop();
+  copies?.stop();
   editor?.stop();
   yourServer?.stop();
   workspaceRepo?.stop();

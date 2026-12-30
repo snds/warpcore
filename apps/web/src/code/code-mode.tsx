@@ -12,8 +12,11 @@ const SLOW_MS = 60_000;
 
 type At = { is: "getting"; share: number | null } | { is: "opening"; url: string | null } | { is: "ready"; url: string } | { is: "no-space"; short: number } | { is: "failed" };
 
+/** What it opens: the person's own folder for a repo, or the copy a chat's work is in, by that work's id. */
+export type Place = { repo: string; task?: string };
+
 /** Gets VS Code if it isn't here, then opens the folder. Pressed again, it starts over from what's already there. */
-function useEditor(repo: string) {
+function useEditor({ repo, task }: Place) {
   const [at, setAt] = useState<At>({ is: "opening", url: null });
   const [round, setRound] = useState(0);
   useEffect(() => {
@@ -31,12 +34,12 @@ function useEditor(repo: string) {
       if (now.state === "no-space") return setAt({ is: "no-space", short: now.short });
       if (now.state !== "ready") return setAt({ is: "failed" });
       setAt({ is: "opening", url: null });
-      const { url } = await apiRequest(Opened, "/this-computer/editor/open", { repo, dark: document.documentElement.classList.contains("dark") });
+      const { url } = await apiRequest(Opened, "/this-computer/editor/open", { ...(task ? { task } : { repo }), dark: document.documentElement.classList.contains("dark") });
       if (live) setAt({ is: "opening", url });
     };
     go().catch(() => live && setAt({ is: "failed" }));
     return () => void (live = false);
-  }, [repo, round]);
+  }, [repo, round, task]);
   useEffect(() => {
     if (at.is !== "opening") return;
     const timer = setTimeout(() => setAt({ is: "failed" }), SLOW_MS);
@@ -51,17 +54,17 @@ const mac = () => modKey() === "Cmd";
 const goesBack = (event: KeyboardEvent) => event.code === "KeyH" && event.ctrlKey && !event.shiftKey && (mac() ? event.metaKey && !event.altKey : event.altKey && !event.metaKey);
 
 /**
- * Code mode: VS Code over the whole window, on the person's own folder for a repo. While it's open the keyboard is its
+ * Code mode: VS Code over the whole window, on the person's own folder for a repo or a chat's own copy. While it's open the keyboard is its
  * own, and the app's shortcuts wait. Away from it the page stays as it was, so coming back is where they left off.
  */
-export function CodeMode({ repo, shown, onLeave }: { repo: string; shown: boolean; onLeave: () => void }) {
-  const { at, ready, again } = useEditor(repo);
+export function CodeMode({ place, title, shown, onLeave }: { place: Place; title?: string; shown: boolean; onLeave: () => void }) {
+  const { at, ready, again } = useEditor(place);
   const frame = useRef<HTMLIFrameElement>(null);
   const back = useRef<HTMLButtonElement>(null);
   const leave = useRef(onLeave);
   leave.current = onLeave;
   const url = "url" in at ? at.url : null;
-  const name = repo.split("/").at(-1)!;
+  const name = place.repo.split("/").at(-1)!;
 
   useEffect(() => {
     if (!url) return;
@@ -115,7 +118,8 @@ export function CodeMode({ repo, shown, onLeave }: { repo: string; shown: boolea
           />
           <TooltipContent side="bottom">{mac() ? "⌃⌘H" : "Ctrl Alt H"}</TooltipContent>
         </Tooltip>
-        <span className="min-w-0 truncate text-body font-medium">{name}</span>
+        <span className="shrink-0 text-body font-medium">{name}</span>
+        {title ? <span className="min-w-0 truncate text-body text-text-muted">{title}</span> : null}
         <span className="ms-auto">
           <DesktopWindowControls />
         </span>

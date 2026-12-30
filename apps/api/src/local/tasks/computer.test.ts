@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { TaskSpec, engineStreamProblems, taskStateAfter, type EngineEvent } from "@warpcore/contracts";
@@ -189,6 +189,56 @@ describe.runIf(posix)("a task on this computer", () => {
       expect(existsSync(join(second.workdir, "installed"))).toBe(true);
       expect((await captureDiff(second, "HEAD")).diff).toContain("+mine");
       await second.stop();
+    });
+
+    it("opens for the person, and their work there is part of the changes", async () => {
+      const t = setUp();
+      const first = await worked(t);
+      const { sandboxes } = t.computer;
+      // Never opened: nothing in it is the person's.
+      expect(await sandboxes.byHand!(SAME.keep)).toBeNull();
+      const open = () => sandboxes.openCopy!(SAME.keep, { repo: SAME.repo, diff: "" });
+      const dir = (await open())!;
+      expect(dir).toBe(realpathSync(first.workdir));
+      expect(existsSync(join(dir, ".git"))).toBe(false);
+      expect(await sandboxes.byHand!(SAME.keep)).toBeNull();
+
+      writeFileSync(join(dir, "work.txt"), "mine\n");
+      writeFileSync(join(dir, "new.txt"), "new\n");
+      const work = (await sandboxes.byHand!(SAME.keep))!;
+      expect(work.diff).toContain("+mine");
+      expect(work.diff).toContain("+++ b/new.txt");
+      // Until it's kept, it's still to be taken in.
+      expect(await sandboxes.byHand!(SAME.keep)).not.toBeNull();
+      await work.keep();
+      expect(await sandboxes.byHand!(SAME.keep)).toBeNull();
+
+      // Saved as the next run starts: the agent finds it there, and has the copy to itself.
+      writeFileSync(join(dir, "late.txt"), "late\n");
+      const second = await sandboxes.create(SAME);
+      expect(second.hasWork).toBe(true);
+      expect(await open()).toBeNull();
+      expect(await sandboxes.byHand!(SAME.keep)).toBeNull();
+      expect((await captureDiff(second, "HEAD")).diff).toContain("+late");
+      await second.stop();
+      expect(await open()).toBe(dir);
+    });
+
+    it("is made again from the changes when it's gone, and not opened without them", async () => {
+      const t = setUp();
+      const first = await worked(t);
+      const { diff } = await (async () => {
+        const again = await t.computer.sandboxes.create(SAME);
+        const it = await captureDiff(again, "HEAD");
+        await again.stop();
+        return it;
+      })();
+      rmSync(join(first.workdir, "..", "whole.json"));
+      const dir = (await t.computer.sandboxes.openCopy!(SAME.keep, { repo: SAME.repo, diff }))!;
+      expect(readFileSync(join(dir, "work.txt"), "utf8")).toBe("work\n");
+      rmSync(join(dir, "..", "whole.json"));
+      await expect(t.computer.sandboxes.openCopy!(SAME.keep, { repo: SAME.repo, diff: "diff --git a/no b/no\nnonsense\n" })).rejects.toThrow();
+      expect(readdirSync(t.root)).toEqual([]);
     });
 
     it.runIf(posix)("never writes through a link the task left, and makes a new copy instead", async () => {

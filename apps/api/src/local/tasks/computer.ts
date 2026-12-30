@@ -3,7 +3,7 @@ import { chmod, cp, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rename, 
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { SandboxHandle } from "@warpcore/contracts";
-import { type EnginePlace, ENGINE_TOOLS, type Git, OPTIONS_NOTE, stageAll } from "../../engines/claude-code";
+import { type EnginePlace, ENGINE_TOOLS, type Git, MAX_DIFF, OPTIONS_NOTE, restoreWork, stageAll } from "../../engines/claude-code";
 import { codexOverrides } from "../../engines/codex";
 import { type SandboxClient, SandboxError } from "../../engines/sandbox-client";
 import { DATA_RULE } from "../../prompt/quote";
@@ -183,6 +183,8 @@ export function createComputer(root: string, { claude, chatGpt = async () => nul
   const open = new Map<string, { stop: () => Promise<void>; kill: () => void }>();
   /** Tasks whose copy is in use now. */
   const inUse = new Set<string>();
+  /** Tasks whose copy the person has had open since the app started. What's different in one since a run is their work, not a loss. */
+  const opened = new Set<string>();
   const drop = (folder: string) => rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => undefined);
   const copies = () => readdir(root).catch((): string[] => []);
   // Left by a run that ended with the app. One server holds this computer's folder, so nothing here is in use.
@@ -216,7 +218,58 @@ export function createComputer(root: string, { claude, chatGpt = async () => nul
       const wanted = new Set(tasks);
       for (const name of await copies()) {
         const task = name.slice(KEPT.length);
-        if (name.startsWith(KEPT) && !wanted.has(task) && !inUse.has(task)) await drop(join(root, name));
+        if (name.startsWith(KEPT) && !wanted.has(task) && !inUse.has(task)) {
+          opened.delete(task);
+          await drop(join(root, name));
+        }
+      }
+    },
+    async openCopy(task, { repo, diff }) {
+      await swept;
+      const folder = join(root, `${KEPT}${task}`);
+      const workdir = join(folder, "work");
+      if (inUse.has(task)) return null;
+      const git = await findGit();
+      if (!git) throw new SandboxError("invalid", NO_GIT);
+      const asLeft = async () => {
+        const was = await readFile(join(folder, WHOLE), "utf8").catch(() => null);
+        if (was === null || opened.has(task)) return was !== null;
+        const hear: Git = (args) => heard(start(git, args, { cwd: workdir, env: gitEnvOf(folder) }));
+        return was === (await stateOf(hear, repo).catch(() => null));
+      };
+      if (!(await asLeft())) {
+        opened.delete(task);
+        const fresh = await sandboxes.create({ repo, keep: task });
+        let back = false;
+        try {
+          await restoreWork(fresh, { base: "0000000", diff }, claudePlace.patch);
+          back = true;
+        } finally {
+          await fresh.stop();
+          // Without its changes in it, it isn't this task's work.
+          if (!back) await drop(folder);
+        }
+        if (!(await asLeft())) return null;
+      }
+      opened.add(task);
+      return realpath(workdir);
+    },
+    async byHand(task) {
+      if (!opened.has(task) || inUse.has(task)) return null;
+      const folder = join(root, `${KEPT}${task}`);
+      const was = await readFile(join(folder, WHOLE), "utf8").catch(() => null);
+      const git = was === null ? null : await findGit();
+      if (was === null || !git || inUse.has(task)) return null;
+      inUse.add(task);
+      try {
+        const hear: Git = (args) => heard(start(git, args, { cwd: join(folder, "work"), env: gitEnvOf(folder) }));
+        const now = await stateOf(hear, (JSON.parse(was) as { repo: unknown }).repo);
+        if (now === was) return null;
+        const diff = await hear(["diff", "--cached", "--binary", "--no-ext-diff", "--no-textconv", "HEAD"]);
+        if (diff === null || diff.length > MAX_DIFF) throw new Error("the changes couldn't be read");
+        return { diff, keep: () => writeFile(join(folder, WHOLE), now, { mode: 0o600 }) };
+      } finally {
+        inUse.delete(task);
       }
     },
     async change(task, { path, before, after }) {
@@ -349,7 +402,7 @@ export function createComputer(root: string, { claude, chatGpt = async () => nul
         };
 
         const was = kept ? await readFile(join(folder, WHOLE), "utf8").catch(() => null) : null;
-        carriesOn = was !== null && was === (await asItIs().catch(() => null));
+        carriesOn = was !== null && (opened.has(kept!) || was === (await asItIs().catch(() => null)));
         if (carriesOn) {
           // Until this run ends well, it isn't known to be whole.
           await rm(join(folder, WHOLE));

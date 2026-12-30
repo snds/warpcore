@@ -9,8 +9,10 @@ import { Editor, size } from "./editor";
 /** Closed for this long, code mode lets go of its window, and the next one opens afresh. */
 const KEEP_MS = 5 * 60_000;
 
-/** Opens the person's own folder for this repo in code mode. Nothing where this computer has no such folder, or no VS Code to run. */
-export function CodeButton({ remote }: { remote: string }) {
+export type CodeAt = { remote: string; /** The work whose copy it opens, instead of the person's own folder. */ task?: string; title?: string; /** Its agent is at work: a window that's open stays, and a new one waits. */ busy?: boolean };
+
+/** Opens code mode. Nothing where this computer has no such folder, or no VS Code to run. */
+export function CodeButton({ remote, task, title, busy = false, onBack }: CodeAt & { onBack?: () => void }) {
   const repo = repoName(remote);
   const [editor, setEditor] = useState<CodeEditor | null>(null);
   const [asking, setAsking] = useState(false);
@@ -18,18 +20,20 @@ export function CodeButton({ remote }: { remote: string }) {
   const [mode, setMode] = useState<"off" | "on" | "away">("off");
   useEffect(() => {
     let live = true;
-    Promise.all([apiRequest(ReposHere, "/this-computer/tools/repos"), apiRequest(Editor, "/this-computer/editor")]).then(
-      ([here, now]) => live && setEditor(here.repos.some((it) => it.repo.toLowerCase() === repo.toLowerCase()) ? now : null),
+    // Work's copy is made here either way. The person's own is only where they have one.
+    const has = task ? true : apiRequest(ReposHere, "/this-computer/tools/repos").then((here) => here.repos.some((it) => it.repo.toLowerCase() === repo.toLowerCase()));
+    Promise.all([has, apiRequest(Editor, "/this-computer/editor")]).then(
+      ([here, now]) => live && setEditor(here ? now : null),
       () => {},
     );
     return () => void (live = false);
-  }, [repo]);
+  }, [repo, task]);
   useEffect(() => {
     if (mode !== "away") return;
     const timer = setTimeout(() => setMode("off"), KEEP_MS);
     return () => clearTimeout(timer);
   }, [mode]);
-  if (!editor || editor.state === "missing") return null;
+  if (!editor || editor.state === "missing" || (busy && mode === "off")) return null;
   return (
     <>
       <IconButton icon="code" size="icon-sm" label="Open code mode" onClick={() => (editor.state === "absent" ? setAsking(true) : setMode("on"))} />
@@ -45,7 +49,7 @@ export function CodeButton({ remote }: { remote: string }) {
           setMode("on");
         }}
       />
-      {mode === "off" ? null : <CodeMode repo={repo} shown={mode === "on"} onLeave={() => setMode("away")} />}
+      {mode === "off" ? null : <CodeMode place={{ repo, ...(task && { task }) }} title={title} shown={mode === "on"} onLeave={() => (setMode("away"), onBack?.())} />}
     </>
   );
 }
