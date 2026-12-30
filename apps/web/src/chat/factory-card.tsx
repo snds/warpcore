@@ -1,7 +1,7 @@
 import type { Session, ToolCall } from "@warpcore/contracts";
 import { ChatFactoriesResponse, FACTORY_RUN_TOOL, PERSON_STEP, type Factory, type FactoryRun, type FactoryRunStep, type FactoryStepShown } from "@warpcore/contracts/project-asks";
 import { Button, Collapsible, CollapsibleContent, CollapsibleTrigger, Icon, StatusOrb, type StatusOrbState } from "@unicron/ui";
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useRef, useId, useState, type ReactNode } from "react";
 import { apiRequest, wordsFor } from "./api";
 import { keptIn, toBox } from "./card-bits";
 import { useConversation } from "./conversation-state";
@@ -17,11 +17,13 @@ const CHECK_MS = 4_000;
 /** Some of the chat's factories or runs, in the order of `ids`, looked at again while one can still change. */
 function useSome<T extends { id: string; state: string }>(sessionId: string, ids: string, moved: unknown, pick: (all: ChatFactories) => T[]) {
   const [some, setSome] = useState<T[] | undefined>();
+  /** Counts presses: a look that began before one would show what it was. */
+  const presses = useRef(0);
   const going = some === undefined || some.some((it) => it.state === "draft" || it.state === "working" || it.state === "waiting");
   useEffect(() => {
     if (!ids) return;
     let live = true;
-    const read = () => apiRequest(ChatFactoriesResponse, `/sessions/${sessionId}/factories`).then((r) => live && setSome(ids.split(",").flatMap((id) => pick(r).find((it) => it.id === id) ?? [])), () => undefined);
+    const read = (at = presses.current) => apiRequest(ChatFactoriesResponse, `/sessions/${sessionId}/factories`).then((r) => live && at === presses.current && setSome(ids.split(",").flatMap((id) => pick(r).find((it) => it.id === id) ?? [])), () => undefined);
     void read();
     const timer = going ? setInterval(() => document.visibilityState === "visible" && void read(), CHECK_MS) : undefined;
     return () => {
@@ -29,7 +31,7 @@ function useSome<T extends { id: string; state: string }>(sessionId: string, ids
       clearInterval(timer);
     };
   }, [sessionId, ids, going, moved, pick]);
-  const put = (it: T) => setSome((all) => all?.map((one) => (one.id === it.id ? it : one)));
+  const put = (it: T) => (presses.current++, setSome((all) => all?.map((one) => (one.id === it.id ? it : one))));
   return [some, put] as const;
 }
 type ChatFactories = { factories: Factory[]; runs: FactoryRun[] };
