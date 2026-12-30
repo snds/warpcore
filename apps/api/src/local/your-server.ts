@@ -1,11 +1,12 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { hostname } from "node:os";
 import { isIP } from "node:net";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { MeResponse, Profile } from "@warpcore/contracts";
-import { type AskServerAgent, ServerAgents } from "@warpcore/contracts/sync";
+import { type AskServerAgent, type ChoiceDevice, Choices, ChoicesResponse, ServerAgents } from "@warpcore/contracts/sync";
 import type { ServerTrouble, YourServer } from "@warpcore/contracts/this-computer";
+import type { ChoiceStore } from "../choices/store";
 import type { Db } from "../db/client";
 import { appSettings } from "../db/schema";
 import { codeFor } from "../devices/connect";
@@ -40,6 +41,8 @@ const Kept = z.object({
   base: Profile,
   projects: z.array(Pair).default([]),
   chats: z.array(ChatPair).default([]),
+  /** The person's choices as both sides last had them. */
+  choices: Choices.default({}),
 });
 type Kept = z.infer<typeof Kept>;
 
@@ -108,12 +111,14 @@ const lateStart = (): [AbortController, NodeJS.Timeout] => {
  * The person's own Warpcore server, joined from the desktop app so both show the same person. Optional: with none, or
  * with it out of reach, this computer works as before and catches up later.
  */
-export function createYourServer({ db, profiles, projects, chats, sealer, port, open = openBrowser, ask = fetch, now = Date.now }: {
+export function createYourServer({ db, profiles, projects, chats, choices = null, sealer, port, open = openBrowser, ask = fetch, now = Date.now }: {
   db: Db;
   profiles: ProfileStore;
   projects: ProjectStore;
   /** `busy`: a reply is being written in it here. */
   chats: { copies: ChatCopies; store: Pick<SessionStore, "remove">; busy: (id: string) => boolean };
+  /** Null in a test that has none. */
+  choices?: ChoiceStore | null;
   sealer: Sealer | null;
   port: number;
   open?: (url: string) => Promise<void>;
@@ -121,6 +126,8 @@ export function createYourServer({ db, profiles, projects, chats, sealer, port, 
   now?: () => number;
 }) {
   const computer = hostname().replace(/\.local$/, "").slice(0, 60) || "this computer";
+  /** Never the computer's own ids: this says only that it's the same one as last time, for this server. */
+  const device = (was: Kept): ChoiceDevice => ({ id: createHash("sha256").update(`${was.url} ${was.sub} ${computer}`).digest("hex").slice(0, 32), name: computer, kind: "computer" });
   let kept: Kept | null = null;
   let token: string | null = null;
   let expired = false;
@@ -173,9 +180,11 @@ export function createYourServer({ db, profiles, projects, chats, sealer, port, 
 
   const attempt = async (what: string, work: (was: Kept, as: string) => Promise<void>): Promise<boolean> => {
     if (!kept || !token) return false;
+    const before = expired;
     try {
       await work(kept, token);
-      expired = false;
+      // Found to have run out while this was on its way: the later answer is the one that counts.
+      if (before) expired = false;
       reached = true;
       told.delete(what);
       return true;
@@ -204,6 +213,19 @@ export function createYourServer({ db, profiles, projects, chats, sealer, port, 
       if (!alike(both, was.base)) await save({ ...was, base: both });
     });
 
+  const syncChoices = async () => {
+    if (!choices) return;
+    await attempt("your choices", async (was, as) => {
+      const mine = await choices.choices(LOCAL_IDENTITY.sub);
+      const said = ChoicesResponse.nullable().parse(await call(was.url, as, "/sync/choices", { device: device(was), base: was.choices, mine }));
+      // A server from before it shared them.
+      if (!said) return;
+      // Changed here while the server answered: the change stays, for the next turn.
+      await choices.join(LOCAL_IDENTITY.sub, "another device", mine, said.choices);
+      if (JSON.stringify(said.choices) !== JSON.stringify(was.choices)) await save({ ...kept!, choices: said.choices });
+    });
+  };
+
   const syncAgents = () => attempt("agents", async (was, as) => void (agents = ServerAgents.safeParse(await call(was.url, as, "/sync/agents")).data ?? null));
 
   const syncWork = () =>
@@ -225,6 +247,7 @@ export function createYourServer({ db, profiles, projects, chats, sealer, port, 
   const sync = () =>
     inTurn(async () => {
       if (!(await syncPerson())) return;
+      await syncChoices();
       await syncAgents();
       synced = await syncWork();
     });
@@ -258,6 +281,10 @@ export function createYourServer({ db, profiles, projects, chats, sealer, port, 
 
   return {
     status,
+    /** What this computer is called. */
+    computer,
+    /** Which of the server's devices this computer is. */
+    device: () => (kept ? device(kept).id : null),
     /** Who the person is on their server, for the line under their name. */
     email: () => kept?.email ?? null,
     start: async () => {
@@ -344,12 +371,13 @@ export function createYourServer({ db, profiles, projects, chats, sealer, port, 
       await inTurn(async () => {
         const { identity } = MeResponse.parse(await call(mine.url, as, "/me"));
         const same = kept?.url === mine.url && kept.sub === identity.sub;
-        await save({ url: mine.url, email: identity.email, sub: identity.sub, token: sealer ? Buffer.from(sealer.seal(as, BINDING)).toString("base64") : null, base: same ? kept!.base : {}, projects: same ? kept!.projects : [], chats: same ? kept!.chats : [] });
+        await save({ url: mine.url, email: identity.email, sub: identity.sub, token: sealer ? Buffer.from(sealer.seal(as, BINDING)).toString("base64") : null, base: same ? kept!.base : {}, projects: same ? kept!.projects : [], chats: same ? kept!.chats : [], choices: same ? kept!.choices : {} });
         token = as;
         expired = false;
         failed = null;
         agents = null;
         await syncPerson();
+        await syncChoices();
         await syncAgents();
       });
       // The first time can be long. The browser needn't wait for it.

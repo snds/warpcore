@@ -152,6 +152,16 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
     const idle = window.requestIdleCallback(fetchLayers, { timeout: 5_000 });
     return () => window.cancelIdleCallback(idle);
   }, [started]);
+  useEffect(() => {
+    if (!started) return;
+    let stop: (() => void) | undefined;
+    let left = false;
+    void import("../follow/follow").then((it) => void (!left && (stop = it.follow())), () => {});
+    return () => {
+      left = true;
+      stop?.();
+    };
+  }, [started]);
   // Search from anywhere (decision 10): on a desktop the Search layer, over the place it starts in; on a
   // phone the Search page. On the Search page already, the caret goes back to its field.
   const openSearch = () => {

@@ -1,8 +1,9 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { FieldRow, NativeSelect, NativeSelectOption, RadioGroup, RadioGroupItem, SectionHeader, SegmentedToggle, SegmentedToggleItem, ToggleRow, useAppFrame } from "@unicron/ui";
 import { onTouch, readSendKey, saveSendKey, sendKeys, type SendKey } from "../chat/send-key";
 import { FINISH, readFinishWith, saveFinishWith, WAYS } from "../code/finish-with";
 import { apiRequest } from "../chat/api";
+import { useHeard } from "../follow/heard";
 import { modKey } from "../shell/keys";
 import { setKeepsOffline, useKeepsOffline, useKept, type Kept } from "../offline/setting";
 import { readAutoUpdate, saveAutoUpdate } from "../shell/new-version";
@@ -12,8 +13,6 @@ import { useToast } from "../shell/toasts";
 import { isTextSize, useTextSize, type TextSize } from "../text-size";
 import type { Theme } from "../theme";
 import { z } from "zod";
-
-const BringSetupRow = lazy(() => import("../code/bring-setup").then((m) => ({ default: m.BringSetupRow })));
 
 /**
  * The three choices, in the words people know (Sean, 2026-12-22; they were the grounds' names, Stone and
@@ -170,6 +169,12 @@ export function GeneralSettings({ theme, onTheme }: { theme: Theme; onTheme: (th
   const [touch] = useState(onTouch);
   const [sendKey, setSendKey] = useState(() => readSendKey(touch));
   const [finish, setFinish] = useState(() => readFinishWith() ?? "pull_request");
+  useHeard(
+    useCallback(() => {
+      setSendKey(readSendKey(touch));
+      setFinish(readFinishWith() ?? "pull_request");
+    }, [touch]),
+  );
   const [auto, setAuto] = useState(readAutoUpdate);
   const mac = modKey() === "Cmd";
   const enter = mac || touch ? "Return" : "Enter";
@@ -232,9 +237,6 @@ export function GeneralSettings({ theme, onTheme }: { theme: Theme; onTheme: (th
               ))}
             </NativeSelect>
           </FieldRow>
-          <Suspense>
-            <BringSetupRow />
-          </Suspense>
         </div>
       )}
       <div>

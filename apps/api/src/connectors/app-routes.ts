@@ -3,6 +3,7 @@ import type { ApiError, Identity } from "@warpcore/contracts";
 import { AddAppRequest, appKey, ChooseAccountRequest, type AccountChoicesResponse, ChangeAppRequest, LookAtAppRequest, SignInAgainRequest, type AddAppResponse, type ConnectedAppsResponse, type ReachResponse, ShareRepoRequest, type WorksAsResponse } from "@warpcore/contracts/connected-apps";
 import type { AccessVariables } from "../access";
 import type { LinearHub } from "../linear/connection";
+import { SignInFailed } from "../linear/sign-in";
 import { AppError, type AppRefusal, type ConnectedApps } from "./apps";
 import { signedInPage } from "./signed-in-page";
 
@@ -51,11 +52,15 @@ export function connectedAppRoutes(apps: ConnectedApps | null, isOwner: (identit
     const back = new URL(c.req.url).searchParams;
     const from = apps?.startedFrom(back);
     const page = from?.page ?? "/settings/connectors";
-    const done = await finish(back, c.get("identity").sub).catch(() => false);
+    let why: string | undefined;
+    const done = await finish(back, c.get("identity").sub).catch((err: unknown) => {
+      if (err instanceof SignInFailed) why = err.message;
+      return false;
+    });
     // On a server the sign-in took over Warpcore's own tab, so it goes straight back.
     // The page it was started from asks about a new account.
     const at = typeof done === "object" && from?.another ? `${page}${page.includes("?") ? "&" : "?"}account=${done.id}` : page;
-    return done ? c.redirect(at, 303) : c.html(signedInPage(false, page), 400);
+    return done ? c.redirect(at, 303) : c.html(signedInPage(false, page, why), 400);
   });
   // Which account is used where.
   app.get("/choices", with_(async (c, all, sub) => c.json<AccountChoicesResponse>({ choices: await all.choices(sub) })));

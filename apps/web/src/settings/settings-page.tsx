@@ -37,12 +37,14 @@ import { displayName, initialsOf, useAccountLine, useProfile } from "../shell/pr
 const ConnectorPages = lazy(() => loadAgain(() => import("./connectors")));
 const HelperPage = lazy(() => loadAgain(() => import("./models/helper-page")).then((it) => ({ default: it.HelperPage })));
 const ExpertSettings = lazy(() => loadAgain(() => import("./experts")).then((it) => ({ default: it.ExpertSettings })));
+const SyncSettings = lazy(() => loadAgain(() => import("./sync")).then((it) => ({ default: it.SyncSettings })));
 const Integrations = lazy(() => loadAgain(() => import("./integrations")));
 
 /** The sections (Warpcore U-21), in order, with the one line under each title. */
 const SECTIONS: { value: SettingsSection; label: string; icon: FrameSection["icon"]; description?: string }[] = [
   { value: "profile", label: "Profile", icon: "user--avatar", description: "Your name and photo." },
   { value: "general", label: "General", icon: "settings", description: "How Warpcore looks and behaves on this device." },
+  { value: "sync", label: "Sync", icon: "renew" },
   { value: "past-work", label: "Past work", icon: "download", description: "Chats and projects from the apps you used before Warpcore." },
   { value: "about", label: "About", icon: "information", description: "Versions of this app and the server." },
   { value: "models", label: "Providers", icon: "machine-learning-model", description: "Where answers come from." },
@@ -192,7 +194,7 @@ export function SettingsPage({ section, theme, onTheme, viewer }: { section: Set
     general: `${THEME_CHOICES.find((c) => c.value === theme)?.label} theme`,
     about: offered || newerBuild ? "Update ready" : undefined,
   };
-  const group: Record<string, string> = { general: "App", "past-work": "App", about: "App", models: "Agents", experts: "Agents", integrations: "Agents", connectors: "Agents", spending: "Agents" };
+  const group: Record<string, string> = { general: "App", sync: "App", "past-work": "App", about: "App", models: "Agents", experts: "Agents", integrations: "Agents", connectors: "Agents", spending: "Agents" };
   // Grouped the same on a phone and a desktop. Profile has no row: the account row above the list opens it.
   // No counts on rows (page review issue 3): only About's update mark, which needs the person.
   const sections: FrameSection[] = [...SECTIONS, ...(onThisComputer(viewer) ? [] : [SPENDING])].map((s) => ({
@@ -286,6 +288,11 @@ export function SettingsPage({ section, theme, onTheme, viewer }: { section: Set
           )}
           {open === "past-work" && <PastWorkSettings />}
           {open === "general" && <GeneralSettings theme={theme} onTheme={onTheme} />}
+          {open === "sync" && (
+            <Suspense fallback={null}>
+              <SyncSettings />
+            </Suspense>
+          )}
           {open === "about" && <AboutSettings newerBuild={newerBuild} />}
         </AppFrameInset>
       </SettingsFrame>

@@ -2,11 +2,14 @@ import { randomBytes } from "node:crypto";
 import { resolve } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
+import { Hono } from "hono";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Profile } from "@warpcore/contracts";
-import { ACCESS_HEADER } from "../access";
+import { ACCESS_HEADER, type AccessVariables } from "../access";
 import { createApp } from "../app";
+import { choiceRoutes } from "../choices/routes";
+import { createChoiceStore } from "../choices/store";
 import type { Db } from "../db/client";
 import { appSettings } from "../db/schema";
 import { makeDeviceKey, openWith, sealFor } from "../devices/envelope";
@@ -81,6 +84,38 @@ describe("the person's own server, from the desktop app", () => {
     await expect(it.askAgent(body, AbortSignal.timeout(5_000))).rejects.toThrow();
     expect(it.status().state).toBe("expired");
     expect(it.agents()).toBeNull();
+  });
+
+  it("keeps the person's choices the same on both, and what was changed while apart", async () => {
+    const [there, mine, theirs] = [server(), createChoiceStore(db), createChoiceStore(db)];
+    const pages = choiceRoutes(theirs, null);
+    const app = new Hono<{ Variables: AccessVariables }>()
+      .use("*", async (c, next) => {
+        c.set("identity", { email: "ana@example.com", sub: "ana" });
+        await next();
+      })
+      .route("/choices", pages);
+    const chats = there.at.chats;
+    there.at.chats = async (path, init) => (path.startsWith("/choices") ? app.request(path, { method: init?.method, body: init?.body, headers: { "content-type": "application/json" } }) : chats(path, init));
+    const page = { id: "page-0000001", name: "Mac", kind: "computer" as const };
+    await theirs.join("ana", { id: "phone-000001", name: "iPhone", kind: "phone" }, {}, { "app/theme": "dark" });
+    await mine.join(HERE, page, {}, { "app/theme": "light", "app/text-size": "large" });
+    const it = link(there, memoryProfiles(), { choices: mine });
+    await connect(it);
+    await it.sync();
+    const both = { "app/theme": "dark", "app/text-size": "large" };
+    expect(await mine.choices(HERE)).toEqual(both);
+    expect(await theirs.choices("ana")).toEqual(both);
+    there.at.up = false;
+    await mine.join(HERE, page, both, { ...both, "app/theme": "system" });
+    await it.sync();
+    await theirs.join("ana", { id: "phone-000001", name: "iPhone", kind: "phone" }, both, { ...both, "app/text-size": "small" });
+    there.at.up = true;
+    await it.sync();
+    const now = { "app/theme": "system", "app/text-size": "small" };
+    expect(await mine.choices(HERE)).toEqual(now);
+    expect(await theirs.choices("ana")).toEqual(now);
+    expect((await theirs.kept("ana")).devices.map((one) => one.id)).toContain(it.device());
   });
 
   it("does without them on a server from before it shared them", async () => {

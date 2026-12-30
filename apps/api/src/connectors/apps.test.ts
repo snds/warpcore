@@ -17,6 +17,7 @@ import { appTools, toolName } from "./app-tools";
 import { createConnectedApps } from "./apps";
 import { fakeApp } from "./fake-app";
 import { kindOf, resultText } from "./mcp";
+import { SignInFailed } from "../linear/sign-in";
 import { isPublicAddress, MAX_ANSWER_BYTES, outsideFetch, publicLookup } from "./reach";
 
 const sealer = createSealer(Buffer.alloc(32, 7).toString("base64"));
@@ -260,6 +261,17 @@ describe("/api/connectors/apps", () => {
     // Signing in to it again is nothing new to ask about.
     expect(await go(`/${id}/sign-in`, { chat: chatId })).toBe(`/c/${chatId}`);
     expect(await go(`/${id}/sign-in`, { chat: "//evil.example" })).toBe("/settings/connectors");
+  });
+
+  it("says on the page why Linear's sign-in failed, as text and nothing else", async () => {
+    const page = async (error: Error) => {
+      const app = new Hono<{ Variables: AccessVariables }>();
+      app.use("*", async (c, next) => (c.set("identity", { sub: "ann", email: "ann@example.com" }), next()));
+      app.route("/", connectedAppRoutes(null, () => true, { start: () => "", finish: () => Promise.reject(error), how: () => ({ state: "none" }), choose: async () => false }));
+      return (await app.request("https://warpcore.example.com/signed-in?state=linear.x")).text();
+    };
+    expect(await page(new SignInFailed("Linear refused <b>it</b>."))).toContain("<p>Linear refused &#60;b&#62;it&#60;/b&#62;.</p>");
+    expect(await page(new Error("s3cret"))).toContain("Go back to Warpcore and try again.");
   });
 
   it("refuses other viewers, addresses inside, a made-up sign-in, and a server that can't keep one", async () => {

@@ -248,3 +248,7 @@ export const Lesson = z.discriminatedUnion("about", [
 export type Lesson = z.infer<typeof Lesson>;
 export const LessonsResponse = z.object({ lessons: z.array(Lesson) });
 export type LessonsResponse = z.infer<typeof LessonsResponse>;
+
+/** GET and PUT /api/this-computer/editor/follows: whether code mode's setup here is kept the same as on the person's other computers. */
+export const EditorFollows = z.object({ on: z.boolean() });
+export type EditorFollows = z.infer<typeof EditorFollows>;
