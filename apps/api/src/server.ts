@@ -34,6 +34,7 @@ import { createUpkeep } from "./local/upkeep";
 import { createShell } from "./local/shell";
 import { createComputer, tasksFolder } from "./local/tasks/computer";
 import { createYourServer } from "./local/your-server";
+import { createCommentStore } from "./sessions/comments";
 import { createSessionStore } from "./sessions/store";
 import { createThreads } from "./sessions/threads";
 import { createSpendCaps } from "./spend-caps";
@@ -408,6 +409,7 @@ const app = createApp(
   engineForChanges && createChecks({ engine: engineForChanges, helper, claude: createClaude(chatGateway, localModels && { asked: localModels.asked, can: localModels.can, budgets, owner: LOCAL_IDENTITY.sub }), lessons, file: kept ? join(kept, "integration-checks.json") : null }),
   lessons,
   askProvider,
+  createCommentStore(db),
 );
 // After createApp, which fills in what runs check-ins.
 const stopAutomations = createScheduler({ store: automationStore, runtime: automationRuntime }).start();

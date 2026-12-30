@@ -37,6 +37,11 @@ The card lists what changed. **See the changes** opens them beside the chat. **O
 so in the chat. For a small fix, point at a line in the changes and press the pencil (on a phone, hold the
 line). Enter saves it, and the agent carries on from your version.
 
+To say something about a line, point at it and press **Comment**. It goes to the agent through the chat, and the
+answer shows under the line. Clear **Send to agent** to keep it as a note, which only you see. The comments button
+above the files (on a phone, the first row) lists them all: open ones, notes, and resolved ones. Under **Notes** you
+can pick several and send them together. Only you resolve a comment.
+
 Some repos ask for a person's approval before certain files change. The card then says **Needs your approval**,
 and **Review** lists those files first. **Approve on GitHub** opens the pull request there, where you approve it.
 **Turn down** closes it, and puts what you want changed in the chat's box, ready to send. If it changes after you

@@ -438,5 +438,15 @@
     "text": "When this is off, work spends up to your limit without asking.",
     "job": "consequence",
     "without": "People can't tell that setting a limit also lets work spend their money."
+  },
+  {
+    "text": "{…} · {…}, line {…}",
+    "job": "state",
+    "without": "Nothing else in the list says whether the agent has a comment, has answered it, or never got it, or where it is."
+  },
+  {
+    "text": "Note Send to agent",
+    "job": "state",
+    "without": "A note looks like a comment the agent already has."
   }
 ]

@@ -392,6 +392,8 @@ export const SendMessageRequest = z.object({
   alias: storableText(100).optional(),
   replyTo: ReplyToRequest.optional(),
   about: LineNote.optional(),
+  /** Notes on what the chat makes, which this message sends. */
+  comments: z.array(z.string().uuid()).max(50).optional(),
 });
 export type SendMessageRequest = z.infer<typeof SendMessageRequest>;
 
