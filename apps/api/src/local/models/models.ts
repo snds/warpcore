@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { tryOrder, type AliasInfo, type ProviderInfo, type ProviderPlan } from "@warpcore/contracts";
 import type { ThisComputer } from "@warpcore/contracts/this-computer";
-import { GatewayError, MAX_REPLY_TOKENS, readStream, toWire, type Gateway, type GatewayChunk, type GatewayStream, type StreamOptions } from "../../gateway";
+import { GatewayError, MAX_REPLY_TOKENS, readStream, wireMessages, type Gateway, type GatewayChunk, type GatewayStream, type StreamOptions } from "../../gateway";
 import { ProviderError, type ProviderList, type Providers } from "../../providers";
 import type { Sealer } from "../../sources/seal";
 import { jobsFor, lookForApps, type ModelApp } from "./apps";
@@ -200,7 +200,7 @@ export function createLocalModels({
         signal,
         body: JSON.stringify({
           model: http.wire,
-          messages: messages.map(toWire),
+          messages: wireMessages(messages),
           stream: true,
           stream_options: { include_usage: true },
           // A free plan counts the room asked for against its limit, so only a paid one gets a ceiling on what a reply can cost.
