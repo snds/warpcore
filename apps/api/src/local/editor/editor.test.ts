@@ -1,11 +1,12 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LOCAL_COOKIE } from "../door";
+import { mayHoldCopy } from "./door";
 import { createEditor, type Editor } from "./editor";
 import { createLook } from "./look";
 import { VERSION } from "./program";
@@ -51,7 +52,7 @@ function setUp({ free = 1e12, wrong = false } = {}) {
   writeFileSync(join(web, "editor", "workbench.css"), "a{}");
   writeFileSync(join(web, "editor", "defaults.json"), '{"chat.disableAIFeatures":true}');
   writeFileSync(join(web, "assets", "geist-latin-wght-normal-x1.woff2"), "font");
-  const editor = createEditor({ folder, look: createLook(web), key: KEY, appOrigin: APP, fetchFn: fetchFn as typeof fetch, parts: { part, free: async () => free } });
+  const editor = createEditor({ folder, copies: join(root, "tasks"), look: createLook(web), key: KEY, appOrigin: APP, fetchFn: fetchFn as typeof fetch, parts: { part, free: async () => free } });
   made.push(editor);
   return { editor, folder, fetchFn };
 }
@@ -61,6 +62,20 @@ const whole = async (editor: Editor) => {
 };
 
 describe.skipIf(process.platform === "win32")("the editor for code mode", () => {
+  it("counts a window as one on an agent's copy unless it's a plain folder apart from them", async () => {
+    const root = mkdtempSync(join(tmpdir(), "copies-"));
+    const copies = join(root, "tasks");
+    mkdirSync(join(copies, "kept-1", "work"), { recursive: true });
+    mkdirSync(join(root, "mine"));
+    mkdirSync(join(root, "tasks-of-mine"));
+    symlinkSync(join(copies, "kept-1"), join(root, "link"));
+    const holds = (asked: Record<string, string>) => mayHoldCopy(copies, new URLSearchParams(asked));
+    for (const mine of ["mine", "tasks-of-mine"]) expect(await holds({ folder: join(root, mine) })).toBe(false);
+    for (const at of [join(copies, "kept-1", "work"), copies, root, "/", join(root, "link", "work"), join(root, "mine", "..", "tasks")]) expect(await holds({ folder: at }), at).toBe(true);
+    expect(await holds({})).toBe(true);
+    expect(await holds({ folder: join(root, "mine"), workspace: "/x" })).toBe(true);
+  });
+
   it("is downloaded only when asked for, and only as it was published", async () => {
     const { editor, folder, fetchFn } = setUp();
     expect(await editor.status()).toMatchObject({ state: "absent" });
@@ -123,10 +138,12 @@ describe.skipIf(process.platform === "win32")("the editor for code mode", () => 
     const { origin } = new URL((await editor.open("/a", true))!);
     expect(existsSync(join(folder, "program", VERSION, "lib", "vscode", "extensions", "warpcore", "package.json"))).toBe(true);
     const get = (path: string) => fetch(origin + path, { headers: { cookie: `${LOCAL_COOKIE}=${KEY}` } });
-    const page = await (await get("/?page&look=dark")).text();
+    const page = await (await get("/?page&look=dark&folder=/mine")).text();
     expect(page).toContain('<link rel="stylesheet" href="/_warpcore/workbench.css"><script src="/_warpcore/code.js" data-app="http://127.0.0.1:4000"></script></head>');
     const settings = /data-settings="([^"]*)"/.exec(page)![1]!.replaceAll("&quot;", '"').replaceAll("&amp;", "&");
-    expect(JSON.parse(settings)).toEqual({ folder: "/a & b", configurationDefaults: { "chat.disableAIFeatures": true, "workbench.colorTheme": "Unicron Dark" } });
+    expect(JSON.parse(settings)).toMatchObject({ folder: "/a & b", configurationDefaults: { "chat.disableAIFeatures": true, "workbench.colorTheme": "Unicron Dark", "security.workspace.trust.enabled": false } });
+    // A folder an agent works in: nothing there runs by itself.
+    expect(await (await get(`/?page&folder=${join(folder, "..", "tasks", "kept-1", "work")}`)).text()).toContain("&quot;security.workspace.trust.enabled&quot;:true");
     expect(await (await get("/_warpcore/workbench.css")).text()).toBe("a{}");
     expect(await (await get("/_warpcore/geist-latin.woff2")).text()).toBe("font");
     // Any other name is VS Code's to answer, never a file of ours.

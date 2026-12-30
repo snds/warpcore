@@ -111,7 +111,7 @@
       "descriptionForeground", "diffEditor.unchangedRegionForeground", "editor.inlineValuesForeground", "editorCodeLens.foreground",
       "editorInlayHint.foreground", "icon.foreground", "input.placeholderForeground", "panelTitle.inactiveForeground",
       "peekViewTitleDescription.foreground", "search.resultsInfoForeground", "settings.checkboxBorder", "sideBarSectionHeader.foreground",
-      "statusBar.debuggingForeground", "statusBar.foreground", "statusBarItem.remoteForeground", "symbolIcon.keywordForeground",
+      "statusBar.debuggingForeground", "statusBar.foreground", "statusBarItem.prominentForeground", "statusBarItem.remoteForeground", "symbolIcon.keywordForeground",
       "symbolIcon.snippetForeground", "symbolIcon.textForeground", "tab.inactiveForeground"
     ],
     "line": [
@@ -177,7 +177,7 @@
     "sunken": [
       "activityBar.background", "diffEditor.unchangedRegionBackground", "multiDiffEditor.background", "notebook.cellEditorBackground",
       "peekViewResult.background", "sideBar.background", "statusBar.background", "statusBar.debuggingBackground", "statusBar.noFolderBackground",
-      "statusBarItem.errorBackground", "statusBarItem.remoteBackground", "statusBarItem.warningBackground", "textBlockQuote.background",
+      "statusBarItem.errorBackground", "statusBarItem.prominentBackground", "statusBarItem.remoteBackground", "statusBarItem.warningBackground", "textBlockQuote.background",
       "textCodeBlock.background", "titleBar.activeBackground"
     ],
     "teal": [

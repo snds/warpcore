@@ -15,6 +15,10 @@ export type SandboxClient = {
   keepOnly?(tasks: string[]): Promise<void>;
   /** The person changed a file themselves. A kept copy that can't take the change goes, and is made again from the task's changes. */
   change?(task: string, file: { path: string; before: string; after: string }): Promise<void>;
+  /** The folder of a task's kept copy, for the person to work in beside its agent. Made again from its changes when it's gone. Null while it's in use. */
+  openCopy?(task: string, work: { repo: { remote: string; baseRef: string } | null; diff: string }): Promise<string | null>;
+  /** All the changes in a copy the person opened, when they changed something there since it was last kept. `keep` once they're saved. */
+  byHand?(task: string): Promise<{ diff: string; keep: () => Promise<void> } | null>;
 };
 
 export class SandboxError extends Error {
