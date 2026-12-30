@@ -77,6 +77,10 @@ To add an expert of your own, open **Settings › Experts** and press **Add an e
 want it to work under **Instructions**. Every project can use it. One you remove stays in charge of the chats it already
 has until you pick another.
 
+When a job is in a field nobody here knows, the project's chat looks through the skills in your workspace. If you have
+some for that field, it adds an expert made from them and starts. The new expert shows under its message, with **Change**
+and **Remove**, and you're asked to look over its first job. In any thread, an expert opens the skills its job needs.
+
 An expert keeps to its own field. Work it finds for someone else goes back to the project's chat.
 
 For a job with several parts, an expert can bring in up to three others from its field, such as **Flows**, **Visuals**,

@@ -117,6 +117,7 @@ export function quote(source: string, content: string): Quoted {
  * - `connectedApp`: what an app added in Settings › Connectors answered a chat.
  * - `integration`: a skill or file of a repo added in Settings › Integrations. Its skills alone are followed, for how to
  *   do the work (`integrations/in-chat.ts`).
+ * - `skill`: a skill of the person's own workspace, followed the same way (`sessions/expert-skills.ts`).
  * - `thread`: what a thread said as it stopped, for its project's own chat.
  * - `broughtIn`: what someone a thread brought in made, for that thread.
  * - `brainNote`: a note, rule or memory from the brain provider (T2): lite, Synapse or the person's own.
@@ -131,6 +132,7 @@ export const QUOTED_SOURCES = {
   resumeBrief: "resume brief",
   connectedApp: "connected app",
   integration: "integration",
+  skill: "skill",
 } as const;
 export type QuotedSource = keyof typeof QUOTED_SOURCES;
 

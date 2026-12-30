@@ -2,12 +2,13 @@ import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { DEFAULT_TASK_ALIAS, TaskRepo, type Identity, type Message, type Session, type ThreadLink } from "@warpcore/contracts";
 import { z } from "zod";
 import type { Db } from "../db/client";
-import { asks, messages, projects, sessions, tasks, type AskState } from "../db/schema";
+import { asks, experts as ownTable, messages, projects, sessions, tasks, type AskState } from "../db/schema";
 import { QUOTED_SOURCES, quoteData } from "../prompt/quote";
 import { createFactories, stepToCome } from "./factories";
 import { createGoals, partToCome, type OwnThreads } from "./goals";
 import { createProjectAsks } from "./project-asks";
 import { EXPERT_ARG, expertCalled, expertName, expertRule } from "./experts";
+import { createExpertSkills, type WorkspaceSkills } from "./expert-skills";
 import { createOwnExperts } from "./own-experts";
 import type { MadeCall } from "./compactor";
 import type { ChatTool } from "./replies";
@@ -45,7 +46,7 @@ export const REPORT_RULE = [
 ].join(" ");
 
 /** A thread that has stopped, as its project's chat is told of it. */
-export type Report = { askId: string; threadId: string; title: string; state: Exclude<AskState, "working">; words: string | null; /** What it asks the person, with choices to press, which shows under what the chat says of it. */ question: string | null; /** What another project asked that it was working on. */ forAsk?: string | null };
+export type Report = { askId: string; threadId: string; title: string; state: Exclude<AskState, "working">; words: string | null; /** What it asks the person, with choices to press, which shows under what the chat says of it. */ question: string | null; /** What another project asked that it was working on. */ forAsk?: string | null; /** An expert a chat added, when this was its first job. */ firstOf?: string | null };
 export type Over = { state: Exclude<AskState, "working">; words: string | null };
 
 /** What the tools need from the replies, which are made after them. */
@@ -93,12 +94,20 @@ export function plainReport(reports: Report[]): string {
 export const reportsText = (reports: Report[]): string =>
   reports.map((it) => quoteData(`${QUOTED_SOURCES.thread} ${it.title}`, `${ENDED[it.state]}.\nThread id: ${it.threadId}\n\n${it.words?.trim() || "It said nothing."}${it.question ? `\n\nIt asks: ${it.question}\nThe person sees this question and its choices under your message, so don't repeat it.` : ""}`)).join("\n\n");
 
+/** Said last, or a small model tells what came back and stops there. Null: nobody's first job is among these. */
+export const firstJobRule = (reports: Report[]): string | null => {
+  const names = [...new Set(reports.filter((it) => it.state === "done").flatMap((it) => it.firstOf ?? []))];
+  return names.length ? `Begin with what the ${names.join(" and ")} expert's thread came to. It was that expert's first job, so then ask the person to look it over, and start nothing that builds on it until they have.` : null;
+};
+
 export const linksOf = (reports: Report[]): ThreadLink[] => reports.map(({ threadId, title }) => ({ id: threadId, way: "from", title }));
 
 /** `chatOf`: a project's own chat, made if it has none yet. */
-export function createThreads(db: Db, store: SessionStore, chatOf: (ownerSub: string, projectId: string) => Promise<string | null> = async () => null) {
+export function createThreads(db: Db, store: SessionStore, chatOf: (ownerSub: string, projectId: string) => Promise<string | null> = async () => null, workspace: WorkspaceSkills | null = null) {
   const between = createProjectAsks(db, store, chatOf);
   const experts = createOwnExperts(db);
+  const lastSpoke = async (chatId: string) => (await db.select({ at: messages.createdAt }).from(messages).where(and(eq(messages.sessionId, chatId), eq(messages.role, "user"))).orderBy(desc(messages.createdAt)).limit(1))[0]?.at ?? new Date(0);
+  const skills = workspace && createExpertSkills(workspace, experts, lastSpoke);
   let starter: Starter | null = null;
 
   const projectOf = async (ownerSub: string, id: string | null) => (id ? (await db.select().from(projects).where(and(eq(projects.id, id), eq(projects.ownerSub, ownerSub))))[0] : undefined);
@@ -177,7 +186,7 @@ export function createThreads(db: Db, store: SessionStore, chatOf: (ownerSub: st
       properties: {
         title: { type: "string", description: "The job in three to six plain words, such as \"Shorter settings menus\"." },
         instructions: { type: "string", description: "What to do, complete enough for someone who sees only this. Use the person's own words." },
-        expert: { type: "string", description: EXPERT_ARG },
+        expert: { type: "string", description: skills ? `${EXPERT_ARG} When none of them knows this field, name the one it needs, such as "Sound".` : EXPERT_ARG },
         repo: { type: "string", description: "Only when the job changes files in a repo: its https address, one of this project's repos or one the person named." },
       },
       required: ["title", "instructions", "expert"],
@@ -193,7 +202,10 @@ export function createThreads(db: Db, store: SessionStore, chatOf: (ownerSub: st
       const stop = (call.reply.telling && ((await partToCome(db, chat.id, project.id)) || (await stepToCome(db, chat.id, call.reply.telling)))) || (await full(chat.id));
       if (stop) return refused(stop);
       // A model that leaves it out, or makes one up, still gets its thread: one nobody in particular is in charge of.
-      const expert = expertCalled(args.expert ?? "", await experts.list(call.ownerSub)) ?? "general";
+      const known = expertCalled(args.expert ?? "", await experts.list(call.ownerSub));
+      const instead = known || call.reply.forAsk ? null : await skills?.instead(call.identity, chat.id, args.expert ?? "", args.title);
+      if (instead) return instead;
+      const expert = known ?? "general";
       let repo: TaskRepo | null = null;
       if (args.repo) {
         repo = repoCalled(chat, project.repos, args.repo);
@@ -245,6 +257,8 @@ export function createThreads(db: Db, store: SessionStore, chatOf: (ownerSub: st
     factories,
     /** The experts the person added. */
     experts,
+    /** What experts have from the person's workspace. Null: there's no workspace here. */
+    skills,
     /** What the expert in charge of a thread is told. */
     ruleFor: async (ownerSub: string, id: string | null | undefined): Promise<string | null> => expertRule(id) ?? (id ? expertRule(id, (await experts.list(ownerSub)).find((it) => it.id === id)) : null),
 
@@ -334,7 +348,7 @@ export function createThreads(db: Db, store: SessionStore, chatOf: (ownerSub: st
     /** What a chat hasn't been told yet, oldest first, a thread once however much was asked of it. */
     async untold(chatId: string): Promise<{ reports: Report[]; askIds: string[] }> {
       const rows = await db
-        .select({ askId: asks.id, threadId: asks.toSessionId, title: sessions.title, state: asks.state, words: asks.words, forAsk: asks.forAskId })
+        .select({ askId: asks.id, threadId: asks.toSessionId, title: sessions.title, state: asks.state, words: asks.words, forAsk: asks.forAskId, firstOf: sql<string | null>`(select ${ownTable.name} from ${ownTable} where ${ownTable.id}::text = ${sessions.expert} and ${ownTable.ownerSub} = ${sessions.ownerSub} and ${ownTable.skills} <> '[]'::jsonb and not exists (select 1 from ${sessions} earlier where earlier.expert = ${sessions.expert} and earlier.created_at < ${sessions.createdAt}))` })
         .from(asks)
         .innerJoin(sessions, eq(sessions.id, asks.toSessionId))
         .where(and(eq(asks.fromSessionId, chatId), isNull(asks.toldAt), ne(asks.state, "working")))

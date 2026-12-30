@@ -9,7 +9,7 @@ import { useContextControls } from "./panel-state";
 import { quoteLine, quotedParts, withoutMarks } from "./reply-quote";
 import { modelName, usd } from "./provenance";
 import { ReplyBlocks } from "../artifacts/html-block";
-import { askFormsOf, crewCallsOf, factoryCallOf, goalAddCallOf, goalCallOf, nearMissCallOf, questionCallOf } from "./ask-forms-of";
+import { addedExpertsOf, askFormsOf, crewCallsOf, factoryCallOf, goalAddCallOf, goalCallOf, nearMissCallOf, questionCallOf } from "./ask-forms-of";
 import { SourceChips } from "./source-chips";
 import { ThreadLinks } from "./thread-links";
 import { StreamingText } from "./streaming-text";
@@ -22,6 +22,7 @@ const ProjectAsks = lazy(() => import("./project-ask").then((m) => ({ default: m
 const IncomingAsk = lazy(() => import("./project-ask").then((m) => ({ default: m.IncomingAsk })));
 const NearMissCard = lazy(() => import("./near-miss-card").then((m) => ({ default: m.NearMissCard })));
 const Crew = lazy(() => import("./crew").then((m) => ({ default: m.Crew })));
+const ExpertAdded = lazy(() => import("./expert-added").then((m) => ({ default: m.ExpertAdded })));
 const SharedGoal = lazy(() => import("./shared-goal").then((m) => ({ default: m.SharedGoal })));
 const FactoryCard = lazy(() => import("./factory-card").then((m) => ({ default: m.FactoryCard })));
 const AddToGoal = lazy(() => import("./shared-goal").then((m) => ({ default: m.AddToGoal })));
@@ -341,6 +342,11 @@ function Bubble({ message, onEdit, onReply, error, retry, onAnswer, askFollowedB
       {crewCallsOf(message).map((call) => (
         <Suspense key={call.id} fallback={null}>
           <Crew call={call} ended />
+        </Suspense>
+      ))}
+      {addedExpertsOf(message).map((call) => (
+        <Suspense key={call.id} fallback={null}>
+          <ExpertAdded call={call} />
         </Suspense>
       ))}
       {goal && (

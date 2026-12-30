@@ -39,6 +39,7 @@ import { createComputer, tasksFolder } from "./local/tasks/computer";
 import { createYourServer } from "./local/your-server";
 import { createCommentStore } from "./sessions/comments";
 import { createSessionStore } from "./sessions/store";
+import { skillsForWork } from "./sessions/expert-skills";
 import { createThreads } from "./sessions/threads";
 import { createSpendCaps } from "./spend-caps";
 import { createPush } from "./push/push";
@@ -60,6 +61,7 @@ import { createTaskStore } from "./tasks/store";
 import { createWorkspaceContext } from "./workspace/context";
 import { createFolderContext } from "./workspace/context-search";
 import { syRemoteSource } from "./workspace/sy-remote";
+import { createSkills, folderShelf, synapseShelf } from "./workspace/skills";
 import { syServiceSource } from "./workspace/sy-service";
 import { findEngine } from "./skill-sources/engine";
 import { glanceLocal, glanceRemote } from "./workspace/glance";
@@ -139,6 +141,9 @@ const workspaceSource = config.syServiceSocket
   : config.syRemote
     ? syRemoteSource({ ...config.syRemote, clean: customerScrubber(config.monitor.customerTerms) })
     : null;
+// The person's skills, for the experts: from Synapse beside this server, or the workspace folder Warpcore keeps.
+const skillsFolder = config.workspaceDir ?? (config.brainDir ? join(config.brainDir, "workspace") : null);
+const workspaceSkills = config.syServiceSocket ? createSkills(synapseShelf(config.syServiceSocket)) : skillsFolder ? createSkills(folderShelf(skillsFolder)) : null;
 const synapseContext = workspaceSource ? createWorkspaceContext(workspaceSource) : null;
 // inf-10: gamewatch's sensor says when the desktop games. Read once first, so a restart mid-game keeps holding.
 const gamingSignal = config.gaming ? homeAssistantSignal({ url: config.gaming.haUrl, token: () => config.gaming?.haToken, sensor: config.gaming.sensor }) : null;
@@ -241,7 +246,7 @@ const applier = createApplier({
   personalOwners: tools ? [] : (config.github?.personalOwners ?? []),
 });
 // T1.8: queued tasks wait while the model gateway can't be reached.
-const runner = createTaskRunner({ store: taskStore, parts: taskParts, sources, applier, gaming, modelsUp: computer ? async () => worksInRepos() : (chatGateway?.reachable ?? null), ...(local && { cutOff: "Warpcore closed while this ran. Start it again to try once more." }) });
+const runner = createTaskRunner({ skillsOf: workspaceSkills && ((names, room) => skillsForWork(workspaceSkills, names, room)), store: taskStore, parts: taskParts, sources, applier, gaming, modelsUp: computer ? async () => worksInRepos() : (chatGateway?.reachable ?? null), ...(local && { cutOff: "Warpcore closed while this ran. Start it again to try once more." }) });
 await runner.recover();
 const stopFollowingGaming = runner.followGaming();
 const stopGamingPoll = gamingSignal?.start() ?? (() => undefined);
@@ -411,7 +416,7 @@ const app = createApp(
   createThreads(db, sessionStore, async (ownerSub, projectId) => {
     const project = await projectStore.get(ownerSub, projectId);
     return project && createContinue(db).projectChat(ownerSub, project);
-  }),
+  }, workspaceSkills && { skills: workspaceSkills, mayUse: ownersFrom(config.updates.owners) }),
   workspaceRepo,
   engineForChanges && createChecks({ engine: engineForChanges, helper, claude: createClaude(chatGateway, localModels && { asked: localModels.asked, can: localModels.can, budgets, owner: LOCAL_IDENTITY.sub }), lessons, file: kept ? join(kept, "integration-checks.json") : null }),
   lessons,

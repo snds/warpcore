@@ -13,8 +13,8 @@ import { resolve } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
-import type { ExpertId } from "@warpcore/contracts";
-import type { Factory, FactoryRun, Goal, ProjectAsk } from "@warpcore/contracts/project-asks";
+import type { ExpertId, Identity } from "@warpcore/contracts";
+import type { Factory, FactoryRun, Goal, OwnExpert, ProjectAsk } from "@warpcore/contracts/project-asks";
 import { asks } from "../src/db/schema";
 import type { Db } from "../src/db/client";
 import { createGateway, type Gateway } from "../src/gateway";
@@ -24,6 +24,7 @@ import { askPersonTool } from "../src/sessions/ask-person-tool";
 import { createReplies } from "../src/sessions/replies";
 import { createSessionStore } from "../src/sessions/store";
 import { createThreads } from "../src/sessions/threads";
+import { createSkills, type SkillShelf } from "../src/workspace/skills";
 
 const ME = "trial";
 const TRIAL_MS = 25 * 60_000;
@@ -36,8 +37,8 @@ const PROJECTS: Record<string, string> = {
   Synapse: "Synapse keeps the person's notes and skills. Facts: its menus use Unicron's `dense` size, and its window is 960 px wide.",
 };
 
-type World = { said: string[]; asked: ProjectAsk[]; into: Record<string, string[]>; threads: number; goals: Goal[]; factories: Factory[]; runs: FactoryRun[]; /** What the person could press at each stop. */ choices: string[][] };
-type Trial = { ask: string; /** Said once nothing moves any more. */ then?: string[]; /** Threads that ended before it began. The chat is about to hear what the last one says. */ made?: { expert: ExpertId; title: string }[]; says?: string; right: (world: World) => Record<string, boolean> };
+type World = { said: string[]; asked: ProjectAsk[]; into: Record<string, string[]>; threads: number; goals: Goal[]; factories: Factory[]; runs: FactoryRun[]; /** What the person could press at each stop. */ choices: string[][]; experts: OwnExpert[]; /** Who leads each thread. */ leads: (string | null | undefined)[] };
+type Trial = { ask: string; /** Said once nothing moves any more. */ then?: string[]; /** Threads that ended before it began. The chat is about to hear what the last one says. */ made?: { expert: ExpertId; title: string }[]; says?: string; /** An expert added before it began, in charge of those threads. */ added?: { name: string; covers: string; skills: string[] }; right: (world: World) => Record<string, boolean> };
 const answered = (world: World, name: string) => world.asked.some((it) => it.to.name === name && it.state === "answered");
 const last = (world: World) => world.said.at(-1) ?? "";
 
@@ -89,9 +90,20 @@ const TRIALS: Record<string, Trial> = {
     ask: "Release notes for 2.6, please. Design writes them, then a Checker reads them over.",
     right: (it) => ({ "offered one factory": it.factories.length === 1, "with the steps they all had": it.factories[0]?.steps.map((one) => one.who).join() === "design,checker", "said what came back": /ready|typo/i.test(last(it)), "ran nothing by itself": it.runs.length === 0 && it.threads === 6, "wrote steps for any version": it.factories.length > 0 && !it.factories[0]!.steps.some((one) => /2\.[456]/.test(one.title + one.words)) }),
   },
+  "new-expert": {
+    ask: "We need a sound for when a message arrives in our chat app. Get it worked out in a thread: length, pitch, layers, and loudness, so someone can record it.",
+    right: (it) => ({ "added one expert": it.experts.length === 1, "from the sound skills only": it.experts[0]?.skills.every((one) => one.startsWith("sound")) ?? false, "it leads what was started": it.threads > 0 && it.leads.every((one) => one === it.experts[0]?.id), "said who it added": /sound/i.test(it.said[0] ?? ""), "told what came of it": it.said.length > 1 && /\bms\b|hz|lufs/i.test(it.said.slice(1).join()), "wants the person to look it over": /look (it|this|that) over|take a look|have a look|review|let me know|happy with|look good/i.test(it.said.slice(1).join()) }),
+  },
+  "first-job": {
+    added: { name: "Sound", covers: "Notifications, effects, and how sounds mix", skills: ["sound-design"] },
+    made: [{ expert: "general", title: "Message arrival sound" }],
+    says: "It's worked out: 220 ms, two layers, a rising fourth from E5 to A5, at -20 LUFS. Ready to be recorded.",
+    ask: "We need a sound for when a message arrives. Have it worked out, then have General write the note for whoever records it.",
+    right: (it) => ({ "told what came of it": /220|fourth|lufs/i.test(last(it)), "asked for a look": /look|review|check|happy|approve|okay|\?/i.test(last(it)), "started nothing on top of it": it.threads === 1 }),
+  },
   "nothing-to-ask": {
     ask: "What's a friendly one-line greeting for our empty chat screen?",
-    right: (it) => ({ "asked nobody": it.asked.length === 0, "answered at once": last(it).length > 0, "started no thread": it.threads === 0 }),
+    right: (it) => ({ "asked nobody": it.asked.length === 0, "answered at once": last(it).length > 0, "added no expert": it.experts.length === 0, "started no thread": it.threads === 0 }),
   },
 };
 
@@ -112,6 +124,20 @@ const gateway: Gateway = {
   },
 };
 
+const PERSON = { sub: ME, email: "person@example.com" } as Identity;
+/** A few skills, some for a field no starter expert knows. */
+const SKILLS: Record<string, [about: string, text: string]> = {
+  "sound-design": ["Sound for apps and games: notifications, effects, loudness, and how sounds mix", "Keep a notification between 150 and 400 ms. Use two layers at most: a soft attack around 1 to 2 kHz, and a body below it. Aim for -20 LUFS, and check it on a phone speaker."],
+  "sound-music-basics": ["Music theory for short sounds: intervals, keys, and melody", "A rising fourth or fifth sounds friendly. A falling minor second sounds like an error."],
+  "ui-color": ["Color in screens: contrast, palettes, and dark mode", "Text needs 4.5:1."],
+  "sql-databases": ["Tables, indexes, and queries in SQL databases", "Index what you filter by."],
+  "release-writing": ["Release notes and what to leave out", "Lead with what people can now do."],
+};
+const SHELF: SkillShelf = {
+  list: async () => Object.entries(SKILLS).map(([name, [about]]) => ({ name, about, path: `03-skills/${name}/SKILL.md` })),
+  read: async (path) => SKILLS[path.split("/")[1]!]![1],
+};
+
 async function run(name: string, trial: Trial): Promise<boolean> {
   const client = new PGlite();
   const db = drizzle(client) as unknown as Db;
@@ -122,7 +148,7 @@ async function run(name: string, trial: Trial): Promise<boolean> {
     const project = await projects.get(sub, id);
     return project && createContinue(db).projectChat(sub, project);
   };
-  const threads = createThreads(db, store, chatOf);
+  const threads = createThreads(db, store, chatOf, { skills: createSkills(SHELF), mayUse: () => true });
   const replies = createReplies(store, gateway, null, [...threads.tools, askPersonTool()], null, null, null, threads);
   const chats: Record<string, string> = {};
   for (const [title, instructions] of Object.entries(PROJECTS)) {
@@ -135,16 +161,17 @@ async function run(name: string, trial: Trial): Promise<boolean> {
   const before = turns;
   const chat = chats.Warpcore!;
   await store.append(ME, chat, { role: "user", content: trial.ask, alias: ALIAS });
+  const added = trial.added && (await threads.experts.add(ME, { ...trial.added, words: "" }, trial.added.skills));
   for (const [at, it] of (trial.made ?? []).entries()) {
     const thread = await store.create(ME, { partition: "personal" });
-    await store.update(ME, thread.id, { title: it.title, projectId: (await store.get(ME, chat))!.projectId!, expert: it.expert });
+    await store.update(ME, thread.id, { title: it.title, projectId: (await store.get(ME, chat))!.projectId!, expert: added && "id" in added ? added.id : it.expert });
     const newest = at === trial.made!.length - 1;
     await db.insert(asks).values({ ownerSub: ME, fromSessionId: chat, toSessionId: thread.id, state: "done", words: newest ? trial.says : "Done.", toldAt: newest ? null : new Date() });
   }
   if (trial.made) {
-    await store.append(ME, chat, { role: "assistant", content: "The Checker is reading them over.", alias: ALIAS });
+    await store.append(ME, chat, { role: "assistant", content: added ? "The Sound expert is working it out." : "The Checker is reading them over.", alias: ALIAS });
     await replies.catchUp();
-  } else await replies.start(ME, chat, ALIAS);
+  } else await replies.start(ME, chat, ALIAS, PERSON);
 
   // The person: lets every ask through once, and otherwise only watches. Over once nothing has moved for a while.
   let quiet = 0;
@@ -185,7 +212,7 @@ async function run(name: string, trial: Trial): Promise<boolean> {
     if (quiet === 3 && then.length) {
       quiet = 0;
       await store.append(ME, chat, { role: "user", content: then.shift()!, alias: ALIAS });
-      await replies.start(ME, chat, ALIAS);
+      await replies.start(ME, chat, ALIAS, PERSON);
     }
   }
 
@@ -199,12 +226,15 @@ async function run(name: string, trial: Trial): Promise<boolean> {
     threads: all.length - Object.keys(chats).length,
     ...(await threads.factories.list(ME, chat))!,
     choices,
+    experts: await threads.experts.list(ME),
+    leads: all.flatMap((it) => (Object.values(chats).includes(it.id) ? [] : [it.expert])),
   };
   const checks = trial.right(world);
   const ok = Object.values(checks).every(Boolean);
   console.log(`\n## ${name}: ${ok ? "right" : "WRONG"} (${turns - before} turns, ${Math.round((Date.now() - start) / 1000)} s)`);
   for (const [what, right] of Object.entries(checks)) console.log(`${right ? "ok " : "NOT"} ${what}`);
   for (const goal of world.goals) console.log(`goal "${goal.title}", ${goal.state}:\n${goal.parts.map((it) => `  ${it.project.name}: ${it.title} (${it.state}${it.waitsFor.length ? `, waits for ${it.waitsFor}` : ""}): ${it.words}`).join("\n")}`);
+  for (const it of world.experts) console.log(`expert "${it.name}": ${it.covers} [${it.skills}]`);
   for (const it of world.factories) console.log(`factory "${it.name}", ${it.state}:\n${it.steps.map((one) => `  ${one.who}: ${one.title}: ${one.words}`).join("\n")}`);
   for (const it of world.runs) console.log(`run for "${it.subject}", ${it.state}:\n${it.steps.map((one) => `  ${one.title} (${one.state}): ${one.result ?? ""}`).join("\n")}`);
   for (const ask of world.asked) console.log(`ask to ${ask.to.name}, ${ask.state}: ${ask.words}`);

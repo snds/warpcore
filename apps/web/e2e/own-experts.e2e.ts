@@ -1,14 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoBlockingViolations as clean } from "./support/axe";
-import { project, serve, HARBOUR } from "./support/home-api";
+import { HARBOUR, PLANS, project, serve } from "./support/home-api";
 
 /** Agent roles canvas, "Experts in Settings": the person adds an expert, changes it, removes it, and takes that back. */
 const ID = "66666666-6666-4666-8666-666666666666";
-type Own = { id: string; name: string; covers: string; words: string; removed: boolean };
+type Own = { id: string; name: string; covers: string; words: string; skills: string[]; removed: boolean };
 
-async function open(page: Page, path: string, experts: Own[] = []) {
+async function open(page: Page, path: string, experts: Own[] = [], messages: Record<string, object[]> = {}) {
   const world = { experts, sent: [] as string[], fail: false };
-  await serve(page, { projects: [project(HARBOUR, "Harbour")] });
+  await serve(page, { projects: [project(HARBOUR, "Harbour")], messages });
   await page.route("**/api/experts**", (r) => {
     const at = new URL(r.request().url()).pathname.replace("/api", "");
     const verb = r.request().method();
@@ -16,7 +16,7 @@ async function open(page: Page, path: string, experts: Own[] = []) {
     world.sent.push(`${verb} ${at}`);
     if (world.fail) return r.fulfill({ status: 409, json: { error: { code: "conflict", message: "There's already an expert called Sound." } } });
     const was = world.experts.find((it) => it.id === ID);
-    const expert: Own = at.endsWith("/remove") ? { ...was!, removed: true } : { ...(r.request().postDataJSON() as Own), id: ID, removed: false };
+    const expert: Own = at.endsWith("/remove") ? { ...was!, removed: true } : { ...(r.request().postDataJSON() as Own), id: ID, skills: was?.skills ?? [], removed: false };
     world.experts = [expert];
     return r.fulfill({ status: verb === "POST" && !was ? 201 : 200, json: { expert } });
   });
@@ -27,7 +27,7 @@ const rows = (page: Page) => page.getByRole("list", { name: "Experts" }).getByRo
 const shot = async (page: Page, name: string) => {
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/own-experts-${name}.png` });
 };
-const SOUND: Own = { id: ID, name: "Sound", covers: "Music, effects, and how they mix", words: "", removed: false };
+const SOUND: Own = { id: ID, name: "Sound", covers: "Music, effects, and how they mix", words: "", skills: [], removed: false };
 
 for (const [name, viewport, colorScheme] of [["desktop", { width: 1280, height: 800 }, "light"], ["phone", { width: 390, height: 844 }, "dark"]] as const)
   test(`an expert is added, changed, removed, and brought back (${name})`, async ({ page }) => {
@@ -80,4 +80,26 @@ test("a new chat can start with an expert the person added, and a removed one is
   await expect(row("Smell")).toHaveCount(0);
   await row("Sound").click();
   await expect(page.locator("[data-new-expert]")).toHaveAccessibleName("Expert: Sound");
+});
+
+test("one the project's chat added is shown under its message, and can be changed or removed there", async ({ page }) => {
+  const made: Own = { ...SOUND, skills: ["sound-design", "music-basics"] };
+  const said = { id: "33333333-3333-4333-8333-000000000001", sessionId: PLANS.id, seq: 1, role: "assistant", content: "I've added a Sound expert and started on the message sound.", threads: null, status: "complete", toolCalls: [{ id: "c1", name: "add_expert", arguments: JSON.stringify({ expert: ID, name: "Sound" }) }], toolCallId: null, alias: "draft", model: null, routing: null, inputTokens: null, outputTokens: null, costUsd: null, createdAt: PLANS.createdAt };
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, `/c/${PLANS.id}`, [made], { [PLANS.id]: [said] });
+  const card = page.getByRole("group", { name: "New expert: Sound" });
+  await expect(card.getByText(SOUND.covers)).toBeVisible();
+  await shot(page, "added");
+  await clean(page);
+  await card.getByRole("button", { name: "Change" }).click();
+  const dialog = page.getByRole("dialog", { name: "Sound" });
+  await expect(dialog.getByText("sound-design, music-basics")).toBeVisible();
+  await shot(page, "added-change");
+  await dialog.getByLabel("Instructions").fill("Always under a second.");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await card.getByRole("button", { name: "Remove" }).click();
+  await expect(card.getByText("Removed")).toBeVisible();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(card.getByRole("button", { name: "Change" })).toBeVisible();
 });
