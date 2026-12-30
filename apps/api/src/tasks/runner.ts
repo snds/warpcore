@@ -6,6 +6,7 @@ import { DATA_RULE, quoteData } from "../prompt/quote";
 import type { OwnExpert } from "@warpcore/contracts/project-asks";
 import { expertRule } from "../sessions/experts";
 import { MAX_SENT_BACK, sentBackText } from "./expert-review";
+import { inFiles, needsTests, polish, sameWork, TEST_AGAIN } from "./polish";
 import type { TaskSource } from "../sources/store";
 import { quoteContext } from "../workspace/context";
 import { type Applier, GitHubError, PatchError } from "./apply";
@@ -212,7 +213,7 @@ export function createTaskRunner(options: RunnerOptions) {
   }
 
   /** What the experts in its fields, and the Checker, say of its changes. None for work nobody in particular has. Ends early on Stop. */
-  async function reviewed(row: Awaited<ReturnType<typeof store.load>> & object, changes: { summary: string; diff: string }, handle: RunHandle): Promise<ExpertReview[]> {
+  async function reviewed(row: Awaited<ReturnType<typeof store.load>> & object, changes: { summary: string; diff: string; mayPolish: boolean }, handle: RunHandle): Promise<ExpertReview[]> {
     if (!row.expert || !chat?.review || handle.stopAsked) return [];
     const abort = new AbortController();
     const watch = setInterval(() => handle.stopAsked && abort.abort(), 250);
@@ -350,15 +351,26 @@ export function createTaskRunner(options: RunnerOptions) {
       );
       return;
     }
+    /** This run only tried the Checker's small fixes: the work itself was done and passed. */
+    const polished = row.diff && row.waiting?.kind === "proposal" && row.waiting.reviews?.some((it) => it.fixed) ? { ...row.waiting, diff: row.diff } : null;
+    /** Finished work isn't lost to a run that only tried it once more. */
+    const leavePolished = async (tried: boolean) => {
+      const { diff: done, ...waiting } = polished!;
+      if (!tried) await store.append(id, { type: "note", message: "The tests didn't run again after the Checker's small fixes." });
+      await tell(row, waiting.summary);
+      await store.transition(id, ["running"], { state: "needs_you", openStep: null, runStartedAt: null, ...after, diff: done, outcome: null, waiting });
+    };
+
     if (error) {
       if (!(error instanceof SandboxError)) console.error(`task run failed: ${error instanceof Error ? error.name : "unknown"}`);
       if (handle.stopAsked) await end(id, ["running"], "stopped", "Stopped.", after);
+      else if (polished) await leavePolished(false);
       else await end(id, ["running"], "failed", failureMessage(error), after);
       return;
     }
 
     const proposal = events.find((event): event is Extract<EngineEvent, { type: "proposal" }> => event.type === "proposal");
-    const diff = proposal?.diff ?? null;
+    const diff = proposal?.diff ?? polished?.diff ?? null;
     const outcome = taskStateAfter(events, { cancel: handle.stopAsked });
     const lastSummary = [...events].reverse().find((event) => event.type === "step_done");
     const summary = lastSummary?.type === "step_done" ? lastSummary.summary : "";
@@ -369,6 +381,7 @@ export function createTaskRunner(options: RunnerOptions) {
       await end(id, ["running"], "stopped", "Stopped.", { ...after, diff });
       return;
     }
+    if (polished && (outcome === "failed" || outcome === "finished")) return leavePolished(outcome === "finished");
     if (outcome === "failed") {
       const failed = events.at(-1);
       await end(id, ["running"], "failed", failed?.type === "failed" ? failed.message : "This failed.", { ...after, diff });
@@ -396,11 +409,27 @@ export function createTaskRunner(options: RunnerOptions) {
       return;
     }
     if (outcome === "awaiting_approval" && proposal) {
-      const waiting = { kind: "proposal" as const, summary: proposal.summary, files: filesInDiff(proposal.diff) };
+      let made = proposal.diff;
+      const waiting = { kind: "proposal" as const, summary: proposal.summary, files: filesInDiff(made) };
       // Kept before anyone reads them, so a restart in the middle doesn't lose finished work.
-      await store.set(id, { diff, waiting });
-      const reviews = await reviewed(row, { summary: proposal.summary, diff: proposal.diff }, handle);
-      if (handle.stopAsked) return void (await end(id, ["running"], "stopped", "Stopped.", { ...after, diff }));
+      await store.set(id, { diff: made, waiting });
+      // As the Checker left them, they've been read. Anything else is new, and read again, with nothing more fixed.
+      const reviews = polished && sameWork(made, polished.diff) ? polished.reviews! : await reviewed(row, { summary: proposal.summary, diff: made, mayPolish: !polished }, handle);
+      if (handle.stopAsked) return void (await end(id, ["running"], "stopped", "Stopped.", { ...after, diff: made }));
+      const fixes = polished ? [] : reviews.flatMap((it) => it.fixed ?? []);
+      if (fixes.length) {
+        const files = inFiles(made, fixes);
+        const before = made;
+        made = polish(made, fixes).diff;
+        const change = needsTests(fixes) ? await furtherWork({ ...row, ...after, diff: made }, TEST_AGAIN, proposal.summary) : null;
+        await store.append(id, { type: "reviewed", reviews, sentBack: false });
+        for (const file of files) await parts.sandboxes.change?.(id, file);
+        if (change) {
+          const moved = await store.transition(id, ["running"], { ...change, instructions: row.instructions, ...after, openStep: null, runStartedAt: null, diff: made, waiting: { ...waiting, reviews } });
+          if (moved) return enqueue(id);
+          made = before;
+        }
+      }
       if (reviews.some((it) => it.passes === false) && (await store.sentBack(id)) < MAX_SENT_BACK) {
         const change = await furtherWork({ ...row, ...after, diff: proposal.diff }, sentBackText(reviews), proposal.summary);
         // What was new when the person last looked still is.
@@ -410,14 +439,14 @@ export function createTaskRunner(options: RunnerOptions) {
           return;
         }
       }
-      if (reviews.length) await store.append(id, { type: "reviewed", reviews, sentBack: false });
+      if (reviews.length && !fixes.length && reviews !== polished?.reviews) await store.append(id, { type: "reviewed", reviews, sentBack: false });
       await tell(row, proposal.summary);
       await store.transition(id, ["running"], {
         state: "needs_you",
         openStep: null,
         runStartedAt: null,
         ...after,
-        diff,
+        diff: made,
         outcome: null,
         waiting: { ...waiting, ...(reviews.length && { reviews }) },
       });
@@ -790,7 +819,7 @@ export type ChatEar = {
   /** The run is over, and its task shows how. */
   ended(id: string): Promise<void>;
   /** Has other experts read its changes before the person does. */
-  review?(row: TaskRow & { expert: string | null }, changes: { summary: string; diff: string }, stopped: AbortSignal): Promise<ExpertReview[]>;
+  review?(row: TaskRow & { expert: string | null }, changes: { summary: string; diff: string; mayPolish: boolean }, stopped: AbortSignal): Promise<ExpertReview[]>;
 };
 
 export type TaskRunner = ReturnType<typeof createTaskRunner>;

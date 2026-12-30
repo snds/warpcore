@@ -179,6 +179,15 @@ describe.runIf(posix)("a task on this computer", () => {
       expect(readdirSync(t.root)).toEqual([`kept-${SAME.keep}`]);
     });
 
+    it("takes a line changed in a file nobody else has read", async () => {
+      const t = setUp();
+      const first = await worked(t);
+      await t.computer.sandboxes.change!(SAME.keep, { path: "work.txt", edit: (text) => text.replace("work", "mine") });
+      expect(readFileSync(join(first.workdir, "work.txt"), "utf8")).toBe("mine\n");
+      await t.computer.sandboxes.change!(SAME.keep, { path: "work.txt", edit: () => null });
+      expect(readdirSync(t.root)).toEqual([]);
+    });
+
     it("takes a change made by hand, and keeps what was installed", async () => {
       const t = setUp();
       const first = await worked(t);

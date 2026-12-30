@@ -157,6 +157,70 @@ describe("work an expert is in charge of", () => {
     expect(engine.given).toHaveLength(6);
   });
 
+  describe("small things the Checker fixes itself", () => {
+    const page = (words: string, path = "web/a.tsx"): Script => async function* () {
+      yield { type: "step_started", step: 0, title: "Write" };
+      yield { type: "proposal", step: 0, proposalId: "p:0", summary: "Wrote it.", diff: `diff --git a/${path} b/${path}\nindex 1..${words.length} 100644\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-old\n+  ${words}\n` };
+      yield { type: "step_done", step: 0, summary: "Wrote it." };
+    };
+    const polishing = (path: string, was: string, now: string) => (messages: { content: string }[]) =>
+      messages[0]!.content.includes("You're the Checker") ? `PASS\nCHANGE ${path}\n- ${was}\n+ ${now}` : "PASS";
+    const FIXED = [{ path: "web/a.tsx", was: "<p>Teh notes</p>", now: "<p>The notes</p>" }];
+    const go = async (...scripts: Script[]) => {
+      const it_ = setup();
+      const id = await withExpert(it_);
+      let asked = 0;
+      const answer = polishing("web/a.tsx", "<p>Teh notes</p>", "<p>The notes</p>");
+      reviewer = (messages) => (asked++, answer(messages));
+      engine.scripts.push(...scripts);
+      await it_.say(id, "Write it.");
+      await it_.runner.settled();
+      await later();
+      const [task] = await it_.tasks(id);
+      const { diff } = (await it_.call<{ diff: string }>("GET", `/tasks/${task!.id}/diff`)).body;
+      return { task: task!, diff, asked: () => asked, said: await it_.messages(id) };
+    };
+
+    it("tries them once more, and doesn't read the same changes twice", async () => {
+      const { task, diff, asked, said } = await go(page("<p>Teh notes</p>"), page("<p>The notes</p>"));
+      expect(engine.given).toHaveLength(2);
+      expect(engine.given[1]).toContain("tests that cover them");
+      expect(engine.work[1]).toContain("+  <p>The notes</p>");
+      expect(asked()).toBe(2);
+      expect(diff).toContain("+  <p>The notes</p>");
+      expect(task).toMatchObject({ state: "needs_you", waiting: { reviews: [{ by: "front_end" }, { by: "checker", passes: true, words: "", fixed: FIXED }] } });
+      expect(said).toEqual(["user: Write it.", "assistant: Wrote it."]);
+    });
+
+    it("has anything else that changed read again, and fixes nothing more", async () => {
+      const { task, asked } = await go(page("<p>Teh notes</p>"), page("<p>Teh notes</p>"));
+      expect(asked()).toBe(4);
+      expect(engine.given).toHaveLength(2);
+      expect(task.waiting).toMatchObject({ reviews: [{ passes: true }, { by: "checker", passes: true }] });
+      expect(JSON.stringify(task.waiting)).not.toContain("fixed");
+    });
+
+    it("keeps the finished work when the tests couldn't run", async () => {
+      const { task, diff } = await go(page("<p>Teh notes</p>"), async function* () {
+        yield { type: "failed", step: 0, message: "Out of budget.", retryable: false };
+      });
+      expect(task).toMatchObject({ state: "needs_you", waiting: { kind: "proposal", summary: "Wrote it.", reviews: [{}, { fixed: FIXED }] } });
+      expect(diff).toContain("+  <p>The notes</p>");
+    });
+
+    it("has no tests to run for a document", async () => {
+      const it_ = setup();
+      const id = await withExpert(it_);
+      reviewer = polishing("docs/a.md", "Teh notes", "The notes");
+      engine.scripts.push(page("Teh notes", "docs/a.md"));
+      await it_.say(id, "Write it.");
+      await it_.runner.settled();
+      expect(engine.given).toHaveLength(1);
+      const [task] = await it_.tasks(id);
+      expect((await it_.call<{ diff: string }>("GET", `/tasks/${task!.id}/diff`)).body.diff).toContain("+  The notes");
+    });
+  });
+
   it("stops while it's being reviewed", async () => {
     const it_ = setup();
     const id = await withExpert(it_);

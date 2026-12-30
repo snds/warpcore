@@ -95,8 +95,9 @@ a repo nobody is brought in.
 
 When an expert's changes to a repo are ready, other experts read them before you do: one for each field the changed
 files belong to, then the Checker. A small change to styles or words goes straight to the Checker. If they find a
-problem, the work goes back, twice at most. The card then says who passed it and what's still open. You're the only
-one who approves.
+problem, the work goes back, twice at most. The Checker may fix up to three small things itself, such as a typo, a
+color, or spacing. The tests then run once more, and the card shows what it changed. The card also says who passed the
+work and what's still open. You're the only one who approves.
 
 ## A goal several projects share
 
