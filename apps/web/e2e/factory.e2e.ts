@@ -185,6 +185,9 @@ for (const [size, viewport] of [["laptop", { width: 1440, height: 900 }], ["phon
         await expect(form.getByRole("textbox", { name: "What you decide" })).toHaveValue("Choose the design");
         await expectNoBlockingViolations(page);
         await shot("6-change");
+        await form.getByLabel("Time limit").selectOption("2 hours");
+        await form.getByRole("button", { name: "Save" }).scrollIntoViewIfNeeded();
+        await shot("9-limit");
         await form.getByRole("button", { name: "Remove step 2" }).click();
         await form.getByRole("button", { name: "Save" }).click();
         await expect(form).toHaveCount(0);

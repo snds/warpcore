@@ -166,6 +166,54 @@ describe("one project asking another", () => {
     await soon(async () => expect((await said(ids.Warpcore!.chat)).at(-1)).toBe("assistant: Switched the menus to it."));
   });
 
+  /** Unicron makes it with its factory: designed, chosen by the person, then checked. */
+  async function byFactory(steps: { who: string; title: string }[]) {
+    const it = await setup(["Warpcore", "Unicron"], (turn) => {
+      if (turn.where === "Warpcore") return asks("Unicron")(turn);
+      if (turn.where === "Unicron thread") return text(turn.last.includes("Check it") ? "PASS\nLooks right." : "Drew it.");
+      if (turn.job === "report") return text(`Heard: ${turn.last.includes("Looks right") ? "checked" : "drawn"}.`);
+      if (turn.last === "make") return turn.afterTool ? text("Drafted.") : call("make_factory", { name: "Component", steps: steps.map((one) => ({ ...one, instructions: "" })) });
+      return turn.afterTool ? text("Under way.") : call("run_factory", { factory: "Component", things: [{ subject: "Date picker", instructions: "One that fits a phone." }] });
+    });
+    const { factories } = it.threads;
+    const there = it.ids.Unicron!.chat;
+    await it.tell(there, "make");
+    await soon(async () => expect((await factories.list(ALICE, there))!.factories).toHaveLength(1));
+    await soon(async () => expect(it.replies.active(ALICE, there)).toBeNull());
+    await factories.keep(ALICE, (await factories.list(ALICE, there))!.factories[0]!.id);
+    await it.tell(it.ids.Warpcore!.chat, "Menus");
+    await soon(async () => expect(await it.asksOf(it.ids.Warpcore!.chat)).toHaveLength(1));
+    const ask = (await it.asksOf(it.ids.Warpcore!.chat))[0]!;
+    await it.between.allow(ALICE, ask.id, {}, null);
+    const run = async () => (await factories.list(ALICE, there))!.runs[0]!;
+    const state = async () => (await it.asksOf(it.ids.Warpcore!.chat))[0]!;
+    return { ...it, factories, ask, run, state };
+  }
+  const DRAWN = [{ who: "design", title: "Draw it" }, { who: "you", title: "Choose it" }, { who: "checker", title: "Check it" }];
+
+  it("is answered by a factory's run once its last step is done, and waits where the person decides", async () => {
+    const it = await byFactory(DRAWN);
+    await soon(async () => expect((await it.run())?.steps.map((one) => one.state)).toEqual(["done", "needs_you", "waiting"]));
+    await soon(async () => expect(await it.state()).toMatchObject({ state: "needs_you", answer: null }));
+    await soon(async () => expect(it.replies.active(ALICE, it.ids.Unicron!.chat)).toBeNull());
+    await it.factories.answer(ALICE, (await it.run()).id, (await it.run()).steps[1]!.id, { choice: "Go on" }, null);
+    await soon(async () => expect(await it.run()).toMatchObject({ state: "done" }));
+    await soon(async () => expect(await it.state()).toMatchObject({ state: "answered", answer: "Heard: checked." }));
+    await soon(async () => expect((await it.said(it.ids.Warpcore!.chat)).at(-1)).toBe("assistant: Switched the menus to it."));
+  });
+
+  it("isn't answered between a factory's steps", async () => {
+    const straight = await byFactory(DRAWN.filter((one) => one.who !== "you"));
+    await soon(async () => expect(await straight.state()).toMatchObject({ state: "answered", answer: "Heard: checked." }));
+  });
+
+  it("stops a factory's run when it's taken back", async () => {
+    const it = await byFactory(DRAWN);
+    await soon(async () => expect(await it.state()).toMatchObject({ state: "needs_you" }));
+    await it.between.takeBack(ALICE, it.ask.id);
+    expect(await it.run()).toMatchObject({ state: "stopped", steps: [{ state: "done" }, { state: "waiting" }, { state: "waiting" }] });
+  });
+
   it("shows the other project's question on the ask, and goes on from the answer", async () => {
     const { between, replies, ids, tell, said, asksOf } = await setup(["Warpcore", "Unicron"], (turn) => {
       if (turn.where === "Warpcore") return asks("Unicron")(turn);

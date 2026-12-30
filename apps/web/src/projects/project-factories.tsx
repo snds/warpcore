@@ -1,7 +1,7 @@
 import type { Project } from "@warpcore/contracts";
-import { FactoriesResponse, FactoryResponse, MAX_FACTORY_STEPS, PERSON_STEP, type Factory, type FactoryStepShown } from "@warpcore/contracts/project-asks";
-import { Banner, Button, DropdownMenuItem, EmptyState, Icon, IconButton, ListRow, NativeSelect, NativeSelectOption, Skeleton, TextField } from "@unicron/ui";
-import { useEffect, useState } from "react";
+import { FACTORY_LIMITS, FactoriesResponse, FactoryResponse, MAX_FACTORY_STEPS, PERSON_STEP, type Factory, type FactoryStepShown } from "@warpcore/contracts/project-asks";
+import { Banner, Button, DropdownMenuItem, EmptyState, Icon, IconButton, Label, ListRow, NativeSelect, NativeSelectOption, Skeleton, TextField } from "@unicron/ui";
+import { useEffect, useId, useState } from "react";
 import { api, apiRequest } from "../chat/api";
 import { useConversation } from "../chat/conversation-state";
 import { readDraft, saveDraft } from "../chat/drafts";
@@ -12,7 +12,7 @@ import { navigate } from "../shell/navigation";
 import { useUndoToast } from "../shell/toasts";
 import { wordsFor } from "../tasks/task-block";
 
-const save = (it: Pick<Factory, "id" | "name" | "steps">) => apiRequest(FactoryResponse, `/factories/${it.id}`, { name: it.name, steps: it.steps.map(({ id, ...step }) => (id.startsWith(NEW) ? step : { id, ...step })) }, "PUT").then((r) => r.factory);
+const save = (it: Pick<Factory, "id" | "name" | "steps" | "limitMinutes">) => apiRequest(FactoryResponse, `/factories/${it.id}`, { name: it.name, limitMinutes: it.limitMinutes, steps: it.steps.map(({ id, ...step }) => (id.startsWith(NEW) ? step : { id, ...step })) }, "PUT").then((r) => r.factory);
 /** Before the ids of steps that were never saved. */
 const NEW = "new-";
 
@@ -136,6 +136,8 @@ function Flow({ steps }: { steps: readonly FactoryStepShown[] }) {
 function Editor({ factory, onClose, onSaved }: { factory: Factory; onClose: () => void; onSaved: (it: Factory) => void }) {
   const [name, setName] = useState(factory.name);
   const [steps, setSteps] = useState(factory.steps);
+  const limitId = useId();
+  const [limit, setLimit] = useState(factory.limitMinutes);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [made, setMade] = useState(0);
@@ -156,7 +158,7 @@ function Editor({ factory, onClose, onSaved }: { factory: Factory; onClose: () =
     setBusy(true);
     setProblem(null);
     try {
-      onSaved(await save({ id: factory.id, name, steps: steps.map((it) => (it.who === PERSON_STEP ? { ...it, words: "" } : it)) }));
+      onSaved(await save({ id: factory.id, name, limitMinutes: limit, steps: steps.map((it) => (it.who === PERSON_STEP ? { ...it, words: "" } : it)) }));
     } catch (err) {
       setProblem(wordsFor(err));
       setBusy(false);
@@ -202,6 +204,17 @@ function Editor({ factory, onClose, onSaved }: { factory: Factory; onClose: () =
           <Icon name="add" />
           Add a step
         </Button>
+      </div>
+      <div className="flex flex-col gap-2">
+        <Label htmlFor={limitId}>Time limit</Label>
+        <NativeSelect id={limitId} value={limit ?? ""} onChange={(event) => setLimit(Number(event.target.value) || null)}>
+          <NativeSelectOption value="">No limit</NativeSelectOption>
+          {[...new Set([...FACTORY_LIMITS, ...(limit ? [limit] : [])])].map((it) => (
+            <NativeSelectOption key={it} value={it}>
+              {it < 60 ? `${it} minutes` : it === 60 ? "1 hour" : `${it / 60} hours`}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
       </div>
       {problem && <Banner tone="critical" size="compact" body={problem} />}
       <div className="flex gap-2">

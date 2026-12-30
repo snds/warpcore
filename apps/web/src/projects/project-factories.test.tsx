@@ -17,7 +17,7 @@ const STEPS = [
   { id: "a", who: "design", title: "Draw it", words: "Draw it well." },
   { id: "b", who: "checker", title: "Check it", words: "" },
 ];
-const FACTORY: Factory = { id: id(5), projectId: id(1), name: "New screen", state: "kept", steps: STEPS };
+const FACTORY: Factory = { id: id(5), projectId: id(1), name: "New screen", state: "kept", steps: STEPS, limitMinutes: null };
 let list: Factory[];
 let ok: boolean;
 const sent: [string, string, unknown][] = [];
@@ -60,9 +60,10 @@ describe("a project's factories", () => {
     fireEvent.change(form.getByRole("combobox", { name: "Who does step 3" }), { target: { value: "you" } });
     fireEvent.change(form.getByRole("textbox", { name: "What you decide" }), { target: { value: "Choose one" } });
     fireEvent.click(form.getByRole("button", { name: "Move step 3 up" }));
+    fireEvent.change(form.getByRole("combobox", { name: "Time limit" }), { target: { value: "60" } });
     fireEvent.click(form.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(screen.queryByRole("form")).toBeNull());
-    expect(sent).toEqual([["PUT", `/api/factories/${id(5)}`, { name: "New screen", steps: [STEPS[0], { who: "you", title: "Choose one", words: "" }, STEPS[1]] }]]);
+    expect(sent).toEqual([["PUT", `/api/factories/${id(5)}`, { name: "New screen", limitMinutes: 60, steps: [STEPS[0], { who: "you", title: "Choose one", words: "" }, STEPS[1]] }]]);
   });
 
   it("keeps what was typed when it can't be saved, and says why", async () => {

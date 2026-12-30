@@ -162,7 +162,7 @@ export function createThreads(db: Db, store: SessionStore, chatOf: (ownerSub: st
   const own: OwnThreads = {
     open,
     repoCalled: async (ownerSub, chat, remote) => repoCalled(chat, (await projectOf(ownerSub, chat.projectId))?.repos ?? [], remote) ?? NO_REPO,
-    say: async (ownerSub, chat, threadId, words, alias, identity) => give(ownerSub, chat, threadId, words, aliasFor((await store.get(ownerSub, threadId))?.repo ?? null, alias), identity, null),
+    say: async (ownerSub, chat, threadId, words, alias, identity, forAskId = null) => give(ownerSub, chat, threadId, words, aliasFor((await store.get(ownerSub, threadId))?.repo ?? null, alias), identity, forAskId),
     stop: async (ownerSub, chatId, threadIds) => {
       await db.update(asks).set({ state: "stopped", updatedAt: sql`now()`, toldAt: sql`now()` }).where(and(eq(asks.ownerSub, ownerSub), eq(asks.fromSessionId, chatId), inArray(asks.toSessionId, threadIds), inArray(asks.state, ["working", "needs_you"])));
       await starter?.stop(ownerSub, null, threadIds);
@@ -171,6 +171,7 @@ export function createThreads(db: Db, store: SessionStore, chatOf: (ownerSub: st
   const goals = createGoals(db, store, between, own, experts);
   const making = workspace && createSkillMaking(db, store, workspace, experts, own, (ownerSub, chatId) => starter?.busy(ownerSub, chatId) ?? false);
   const factories = createFactories(db, store, own, chatOf, experts);
+  between.alsoStop((ownerSub, askId) => factories.stopFor(ownerSub, askId));
 
   /** What a thread waits on when it would ask another project. */
   const permitOf = async (threadId: string) => {
