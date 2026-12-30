@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoBlockingViolations } from "./support/axe";
 
@@ -102,10 +103,27 @@ test("on a computer, code mode's setup has a switch of its own", async ({ page }
   await expectNoBlockingViolations(page);
 });
 
-test("with no server, it offers to connect one", async ({ page }) => {
-  await open(page, { here: true });
+test("with no server, it saves the setup to a file, opens one, and offers to connect one", async ({ page }) => {
+  const world = await open(page, { here: true });
   await page.route("**/api/this-computer/server", (r) => r.fulfill({ json: { state: "off", url: null, email: null, code: null, signInUrl: null, reached: true, synced: true, failed: null } }));
   await page.goto("/settings/sync");
+  const saving = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Save" }).click();
+  const saved = await saving;
+  expect(saved.suggestedFilename()).toBe("warpcore-setup.json");
+  const text = await readFile((await saved.path())!, "utf8");
+  expect(JSON.parse(text)).toMatchObject({ app: "warpcore", kind: "setup", choices: { "app/theme": "light" } });
+  const pick = (body: string) => page.getByLabel("Setup file").setInputFiles({ name: "x.json", mimeType: "application/json", buffer: Buffer.from(body) });
+  await pick('{"some":"thing"}');
+  await expect(page.getByText("That file isn't a Warpcore setup.")).toBeVisible();
+  await pick(text.replace('"light"', '"dark"').replace('"choices": {', '"choices": { "code/extension/a.b": "yes",'));
+  const offer = page.getByRole("dialog", { name: "Use this setup?" });
+  await expect(offer.getByRole("listitem")).toHaveText(["Theme", "Added a.b"]);
+  await expectNoBlockingViolations(page);
+  await offer.getByRole("button", { name: "Use setup" }).click();
+  await expect(offer).toHaveCount(0);
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  expect(world.choices).toMatchObject({ "app/theme": "dark", "code/extension/a.b": "yes" });
   await page.getByRole("button", { name: "Connect", exact: true }).click();
   await expect(page).toHaveURL(/\/settings\/profile/);
 });

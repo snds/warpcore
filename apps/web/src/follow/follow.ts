@@ -1,5 +1,6 @@
 import type { ChoiceDevice } from "@warpcore/contracts/sync";
 import { z } from "zod";
+import { apiRequest } from "../chat/api";
 import { onTouch, sendKeys } from "../chat/send-key";
 import { WAYS } from "../code/finish-with";
 import { applyTextSize, isTextSize } from "../text-size";
@@ -93,6 +94,44 @@ export function followNow(): Promise<boolean> {
     }
     return true;
   })().finally(() => (asking = null)));
+}
+
+/** A setup as a file, for people with no server. Not secret: keys and sign-ins are never among the choices. */
+const SetupFile = z.object({ app: z.literal("warpcore"), kind: z.literal("setup"), choices: Known });
+export const FILE_MOST = 4_000_000;
+
+async function join(was: Record<string, string>, mine: Record<string, string>): Promise<Record<string, string>> {
+  return (await apiRequest(z.object({ choices: Known }), "/sync/choices", { device: thisDevice(), base: was, mine }, "PUT")).choices;
+}
+
+/** Everything as it is now, in the words of the file. */
+export async function setupFile(): Promise<string> {
+  const was = base();
+  const choices = await join(was, mineNow(was));
+  hear(choices);
+  return `${JSON.stringify({ app: "warpcore", kind: "setup", choices }, null, 2)}\n`;
+}
+
+/** What a file would change here, each with its value now and after. Null: it isn't a setup. Nothing here is taken out. */
+export async function readSetupFile(text: string): Promise<Record<string, [string | null, string]> | null> {
+  let said: unknown;
+  try {
+    said = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  const file = SetupFile.safeParse(said);
+  if (!file.success) return null;
+  const was = base();
+  const now = await join(was, mineNow(was));
+  hear(now);
+  const known = Object.entries(file.data.choices).filter(([name, value]) => now[name] !== value && (!name.startsWith("app/") || CHOICES().some((it) => it.name === name && it.known(value))));
+  return Object.fromEntries(known.map(([name, value]) => [name, [now[name] ?? null, value]]));
+}
+
+export async function takeSetup(changes: Record<string, [string | null, string]>): Promise<void> {
+  const was = base();
+  hear(await join(was, { ...mineNow(was), ...Object.fromEntries(Object.entries(changes).map(([name, [, value]]) => [name, value])) }));
 }
 
 export function setFollows(on: boolean): void {

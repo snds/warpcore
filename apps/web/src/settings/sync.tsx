@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AdaptiveDialog, Button, Icon, ListRow, Skeleton, ToggleRow, type IconName } from "@unicron/ui";
 import { EditorFollows, type EditorSetups, YourServer } from "@warpcore/contracts/this-computer";
 import type { ChoiceChange, ChoiceDevice, ChoicesKept } from "@warpcore/contracts/sync";
@@ -7,7 +7,7 @@ import { apiRequest, wordsFor } from "../chat/api";
 import { settingsPath } from "../chat/route";
 import { BringSetupRow, readSetups } from "../code/bring-setup";
 import { FINISH } from "../code/finish-with";
-import { followNow, follows, hear, setFollows, thisDevice } from "../follow/follow";
+import { FILE_MOST, followNow, follows, hear, readSetupFile, setFollows, setupFile, takeSetup, thisDevice } from "../follow/follow";
 import { counted } from "../shell/format";
 import { modKey } from "../shell/keys";
 import { navigate } from "../shell/navigation";
@@ -54,8 +54,8 @@ function codeWords(changes: ChoiceChange["changes"], names: string[], only: bool
   return words;
 }
 
-/** What one change did, as short as it can be: `Theme, Light to Dark`. */
-export function changeWords(changes: ChoiceChange["changes"]): string {
+/** Each thing a change did, as short as it can be: `Theme, Light to Dark`. */
+function changeParts(changes: ChoiceChange["changes"]): string[] {
   const names = Object.keys(changes).filter((name) => !name.startsWith("code/"));
   const code = Object.keys(changes).filter((name) => name.startsWith("code/"));
   const only = names.length === 0 && code.length === 1;
@@ -67,7 +67,12 @@ export function changeWords(changes: ChoiceChange["changes"]): string {
     if (names.length + code.length > 1) return it.label;
     return [it.label, [say(was), say(now)].filter(Boolean).join(" to ")].join(", ");
   });
-  words.push(...codeWords(changes, code, only));
+  return [...words, ...codeWords(changes, code, only)];
+}
+
+/** What one change did, on one line. */
+export function changeWords(changes: ChoiceChange["changes"]): string {
+  const words = changeParts(changes);
   return words.length > 3 ? `${words.slice(0, 2).join(", ")}, and ${words.length - 2} more` : words.join(", ");
 }
 
@@ -118,6 +123,95 @@ function EarlierSetups({ changes, onChanged, onClose }: { changes: ChoiceChange[
         ))}
       </RowGroup>
     </AdaptiveDialog>
+  );
+}
+
+/** With no server, a setup goes along in a file. */
+function SetupFileRow({ onChanged }: { onChanged: () => Promise<unknown> }) {
+  const picker = useRef<HTMLInputElement>(null);
+  const [offer, setOffer] = useState<Record<string, [string | null, string]> | null>(null);
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  const act = async (work: () => Promise<unknown>) => {
+    setBusy(true);
+    try {
+      await work();
+    } catch (err) {
+      toast(wordsFor(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const save = () =>
+    act(async () => {
+      const url = URL.createObjectURL(new Blob([await setupFile()], { type: "application/json" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "warpcore-setup.json";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1_000);
+    });
+  const read = (file: File | undefined) => {
+    if (picker.current) picker.current.value = "";
+    if (!file) return;
+    void act(async () => {
+      const found = file.size > FILE_MOST ? null : await readSetupFile(await file.text());
+      if (!found) toast("That file isn't a Warpcore setup.");
+      else if (Object.keys(found).length === 0) toast("You already have this setup.");
+      else setOffer(found);
+    });
+  };
+  return (
+    <>
+      <ListRow
+        role="listitem"
+        leading={<Icon name="document" tone="muted" />}
+        title="A file"
+        action={
+          <span className="flex items-center gap-2">
+            <Button variant="secondary" size="sm" disabled={busy} onClick={() => void save()}>
+              Save
+            </Button>
+            <Button variant="secondary" size="sm" disabled={busy} onClick={() => picker.current?.click()}>
+              Open
+            </Button>
+          </span>
+        }
+      />
+      <input ref={picker} type="file" accept=".json,application/json" className="sr-only" tabIndex={-1} aria-label="Setup file" onChange={(event) => read(event.target.files?.[0])} />
+      {offer && (
+        <AdaptiveDialog
+          open
+          title="Use this setup?"
+          onOpenChange={(open) => !open && setOffer(null)}
+          footer={
+            <>
+              <Button variant="ghost" onClick={() => setOffer(null)}>
+                Cancel
+              </Button>
+              <Button
+                loading={busy}
+                onClick={() =>
+                  void act(async () => {
+                    await takeSetup(offer);
+                    setOffer(null);
+                    await onChanged();
+                  })
+                }
+              >
+                Use setup
+              </Button>
+            </>
+          }
+        >
+          <ul role="list" aria-label="What changes" className="flex flex-col gap-2 type-ui text-text-body">
+            {changeParts(offer).map((it) => (
+              <li key={it}>{it}</li>
+            ))}
+          </ul>
+        </AdaptiveDialog>
+      )}
+    </>
   );
 }
 
@@ -210,6 +304,7 @@ export function SyncSettings() {
               </Button>
             }
           />
+          <SetupFileRow onChanged={read} />
         </RowGroup>
       )}
       {((kept && kept.changes.length > 0) || editors.length > 0) && (
