@@ -5,7 +5,7 @@ import { UNTITLED_CHAT } from "../chat/title";
 
 export type PlaceTitle = { parent?: { label: string; href?: string }; current: string };
 
-const SETTINGS_LABEL: Record<SettingsSection, string> = { profile: "Profile", models: "Providers", integrations: "Integrations", connectors: "Connectors", "past-work": "Past work", general: "General", about: "About" };
+const SETTINGS_LABEL: Record<SettingsSection, string> = { profile: "Profile", models: "Providers", experts: "Experts", integrations: "Integrations", connectors: "Connectors", "past-work": "Past work", general: "General", about: "About" };
 
 const INTEGRATION_PAGES: Record<string, string> = { [FIND_INTEGRATIONS]: "Find", [INTEGRATION_UPDATES]: "Updates", [INTEGRATION_SAFETY]: "Safety" };
 

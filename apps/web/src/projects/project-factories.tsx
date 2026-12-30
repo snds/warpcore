@@ -1,11 +1,12 @@
-import { EXPERTS, type Project } from "@warpcore/contracts";
+import type { Project } from "@warpcore/contracts";
 import { FactoriesResponse, FactoryResponse, MAX_FACTORY_STEPS, PERSON_STEP, type Factory, type FactoryStepShown } from "@warpcore/contracts/project-asks";
 import { Banner, Button, DropdownMenuItem, EmptyState, Icon, IconButton, ListRow, NativeSelect, NativeSelectOption, Skeleton, TextField } from "@unicron/ui";
 import { useEffect, useState } from "react";
 import { api, apiRequest } from "../chat/api";
 import { useConversation } from "../chat/conversation-state";
 import { readDraft, saveDraft } from "../chat/drafts";
-import { expertIn } from "../chat/expert-icons";
+import { expertIn, useExperts } from "../chat/expert-icons";
+import { useOwnExperts } from "../chat/own-experts";
 import { sessionPath } from "../chat/route";
 import { navigate } from "../shell/navigation";
 import { useUndoToast } from "../shell/toasts";
@@ -115,17 +116,16 @@ export function ProjectFactories({ project }: { project: Project }) {
   );
 }
 
-const nameOf = (who: string) => (who === PERSON_STEP ? "You" : (expertIn(who)?.name ?? "General"));
-
 /** Who does what, in order, on a line. */
 function Flow({ steps }: { steps: readonly FactoryStepShown[] }) {
+  const own = useOwnExperts(steps.some((it) => it.who !== PERSON_STEP && !expertIn(it.who)));
   return (
     <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
       {steps.map((it, at) => (
         <span key={it.id} className="flex items-center gap-1">
           {at > 0 && <Icon name="arrow--right" size="sm" />}
-          <Icon name={it.who === PERSON_STEP ? "user" : (expertIn(it.who)?.icon ?? "asterisk")} size="sm" />
-          <span>{nameOf(it.who)}</span>
+          <Icon name={it.who === PERSON_STEP ? "user" : (expertIn(it.who, own)?.icon ?? "asterisk")} size="sm" />
+          <span>{it.who === PERSON_STEP ? "You" : (expertIn(it.who, own)?.name ?? "General")}</span>
           <span className="sr-only">{`: ${it.title}`}</span>
         </span>
       ))}
@@ -139,6 +139,7 @@ function Editor({ factory, onClose, onSaved }: { factory: Factory; onClose: () =
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [made, setMade] = useState(0);
+  const experts = useExperts();
   const change = (id: string, to: Partial<FactoryStepShown>) => setSteps((all) => all.map((it) => (it.id === id ? { ...it, ...to } : it)));
   const move = (at: number, by: 1 | -1) =>
     setSteps((all) => {
@@ -179,7 +180,7 @@ function Editor({ factory, onClose, onSaved }: { factory: Factory; onClose: () =
               <div className="flex items-center gap-1">
                 <div className="min-w-0 flex-1">
                   <NativeSelect aria-label={`Who does step ${at + 1}`} value={it.who} onChange={(event) => change(it.id, { who: event.target.value })}>
-                    {[...EXPERTS, { id: PERSON_STEP, name: "You" }].map((one) => (
+                    {[...experts, { id: PERSON_STEP, name: "You" }].map((one) => (
                       <NativeSelectOption key={one.id} value={one.id}>
                         {one.name}
                       </NativeSelectOption>

@@ -1,8 +1,9 @@
 import { and, asc, desc, eq, gt, inArray, isNotNull, lt, sql } from "drizzle-orm";
 import { type Checkpoint, type CreateTaskRequest, draftPlan, recapOf, STATE_LOOK, workStateOf, type EngineEvent, isPermissionQuestion, parseAsk, type TaskLifecycleEvent, type TaskRunState, type TaskTraceEntry, type TaskView, taskTitle } from "@warpcore/contracts";
+import type { OwnExpert } from "@warpcore/contracts/project-asks";
 import type { Db } from "../db/client";
 import { contextView, type StoredContext } from "../workspace/context";
-import { projects, sessions, type StoredWaiting, taskAllowances, taskEvents, tasks } from "../db/schema";
+import { experts, projects, sessions, type StoredWaiting, taskAllowances, taskEvents, tasks } from "../db/schema";
 import { createProjectStore } from "../projects/store";
 
 export type TaskRow = typeof tasks.$inferSelect;
@@ -161,14 +162,15 @@ export function createTaskStore(db: Db) {
     },
 
     /** The runner's view: no owner check, since it only ever has ids it was given by an owner's request. */
-    async load(id: string): Promise<(TaskRow & { projectTag: string | null; /** Who's in charge of the chat it's for. */ expert: string | null }) | null> {
+    async load(id: string): Promise<(TaskRow & { projectTag: string | null; /** Who's in charge of the chat it's for. */ expert: string | null; /** When it's one the person added: what it is. */ ownExpert: Pick<OwnExpert, "name" | "covers" | "words"> | null }) | null> {
       const [row] = await db
-        .select({ task: tasks, projectTag: tagOf, expert: sessions.expert })
+        .select({ task: tasks, projectTag: tagOf, expert: sessions.expert, own: { name: experts.name, covers: experts.covers, words: experts.words } })
         .from(tasks)
         .innerJoin(projects, eq(projects.id, tasks.projectId))
         .leftJoin(sessions, eq(sessions.id, tasks.sessionId))
+        .leftJoin(experts, and(eq(sql`${experts.id}::text`, sessions.expert), eq(experts.ownerSub, tasks.ownerSub)))
         .where(eq(tasks.id, id));
-      return row ? { ...row.task, projectTag: row.projectTag, expert: row.expert } : null;
+      return row ? { ...row.task, projectTag: row.projectTag, expert: row.expert, ownExpert: row.own } : null;
     },
 
     async list(ownerSub: string, filter: { sessionId?: string; states?: StoredState[] } = {}) {

@@ -5,7 +5,7 @@ import { useEffect, useRef, useId, useState, type ReactNode } from "react";
 import { apiRequest, wordsFor } from "./api";
 import { keptIn, toBox } from "./card-bits";
 import { useConversation } from "./conversation-state";
-import { expertIn } from "./expert-icons";
+import { useExpert } from "./expert-icons";
 import { answerStep, MAKE, NOT_NOW, pressFactory, pressRun, questionOf, TRY_AGAIN } from "./factory-press";
 import { QuestionCard } from "./question-card";
 import { sessionPath } from "./route";
@@ -265,7 +265,7 @@ function Standing({ it }: { it: FactoryRunStep }) {
 /** One step. An expert's opens in place to what it's told to do and what it came to. */
 function Step({ it, run, busy, onAgain }: { it: FactoryStepShown; run?: FactoryRunStep; busy?: boolean; onAgain?: () => void }) {
   const mine = it.who === PERSON_STEP;
-  const expert = expertIn(it.who);
+  const expert = useExpert(mine ? null : it.who);
   const line = (
     <>
       <Icon name={mine ? "user" : (expert?.icon ?? "asterisk")} size="sm" />

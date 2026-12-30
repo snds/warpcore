@@ -1,13 +1,13 @@
 import { and, asc, desc, eq, gt, gte, inArray, lt, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { searchWords, type ChatIntegration, type MessageSource, type CreateSessionRequest, type LineNote, type Message, type QueuedMessage, type SearchResult, type Session, type ThreadLink, type ToolCall, type UpdateSessionRequest } from "@warpcore/contracts";
+import { expertOf, searchWords, type ChatIntegration, type MessageSource, type CreateSessionRequest, type LineNote, type Message, type QueuedMessage, type SearchResult, type Session, type ThreadLink, type ToolCall, type UpdateSessionRequest } from "@warpcore/contracts";
 import { ASK_FORM_TOOL } from "@warpcore/contracts/ask-form";
 import { NEAR_MISS_CALL, type NearMiss, type NearMissAnswer, readNearMiss } from "@warpcore/contracts/near-miss";
 import type { IntegrationTalk } from "../integrations/in-chat";
 import { OPEN_ASK_STATES } from "@warpcore/contracts/project-asks";
 import { questionIn, type AnswerQuestionRequest } from "@warpcore/contracts/question";
 import type { Db } from "../db/client";
-import { asks, docs, factories, factoryRuns, factoryRunSteps, goalParts, goals, messageSummaries, messages, projectAsks, projects, queuedMessages, replyDrafts, searchVector, sessions, tasks } from "../db/schema";
+import { asks, docs, experts, factories, factoryRuns, factoryRunSteps, goalParts, goals, messageSummaries, messages, projectAsks, projects, queuedMessages, replyDrafts, searchVector, sessions, tasks } from "../db/schema";
 import type { Lessons } from "../learning/lessons";
 import type { Summary } from "./compactor";
 import { choicesIn } from "./factories";
@@ -222,6 +222,10 @@ export function createSessionStore(db: Db, lessons: Pick<Lessons, "renamed" | "n
     async update(ownerSub: string, id: string, change: UpdateSessionRequest): Promise<Session | null> {
       const [before] = await db.select({ projectId: sessions.projectId, title: sessions.title, namedBy: sessions.namedBy, project: sessions.projectTag, integrations: sessions.integrations, talk: sessions.integrationTalk }).from(sessions).where(owned(ownerSub, id));
       if (!before) return null;
+      if (change.expert && !expertOf(change.expert)) {
+        const [own] = await db.select({ id: experts.id }).from(experts).where(and(eq(experts.id, change.expert), eq(experts.ownerSub, ownerSub), isNull(experts.removedAt)));
+        if (!own) return null;
+      }
       // Where it moves (D17): by id, or by name through its tag (T1.1, A4). Null takes it out of every project.
       let moving = false;
       let project: Awaited<ReturnType<typeof projectStore.ensure>> | null = null;
