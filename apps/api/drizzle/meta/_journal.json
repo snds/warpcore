@@ -449,6 +449,13 @@
       "when": 1798618671272,
       "tag": "0063_own_experts",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1798619262758,
+      "tag": "0064_expert_skills",
+      "breakpoints": true
     }
   ]
 }

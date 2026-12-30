@@ -20,7 +20,7 @@ import type { Queued, SessionStore } from "./store";
 import { ANSWER_RULE, answersText, askIn, ASKED_RULE, checkText, plainAnswers, PROJECTS_RULE, type Answer } from "./project-asks";
 import { FACTORIES_RULE, SAME_WAY_RULE } from "./factories";
 import { GOALS_RULE } from "./goals";
-import { linksOf, plainReport, PROJECT_CHAT_RULE, REPORT_RULE, reportsText, type Over, type Report, type Threads } from "./threads";
+import { linksOf, plainReport, PROJECT_CHAT_RULE, firstJobRule, REPORT_RULE, reportsText, type Over, type Report, type Threads } from "./threads";
 import { tracer } from "../telemetry";
 
 /** How long a finished reply's events stay, for a device still reconnecting. After that, the message is in Postgres. */
@@ -366,6 +366,14 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
         prompt.splice(Math.max(0, prompt.length - 1), 0, { role: "user", content: quoteData("this project's factories", factories) });
       }
     }
+    // A thread's expert opens the person's skills as it needs them. A project's chat adds an expert from them.
+    const kit = reply.telling || reply.check ? null : await threads?.skills?.kit(reply.ownerSub, reply.identity, reply.session).catch(() => null);
+    if (kit) {
+      head.push({ role: "system", content: kit.rule });
+      if (kit.text) prompt.splice(Math.max(0, prompt.length - 1), 0, { role: "user", content: kit.text });
+      reply.tools = [...reply.tools, ...kit.tools];
+      reply.rounds = MAX_APP_ROUNDS;
+    }
     // An integration the person's newest words fit: its skills, and a tool for the files they point to. A choice they
     // pressed isn't a new request, so the one it was about still counts.
     const [newest, earlier] = reply.telling || reply.check ? [] : messages.filter((m) => m.role === "user" && m.status === "complete" && m.answered?.how !== "chose").slice(-2).reverse();
@@ -401,6 +409,8 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       head.push({ role: "system", content: ANSWER_RULE });
       prompt.push({ role: "user", content: answersText(reply.telling.answers) });
     }
+    const first = reply.telling && firstJobRule(reply.telling.reports);
+    if (first) prompt.push({ role: "system", content: first });
     if (reply.check) prompt.push({ role: "user", content: checkText(reply.check.words) });
     // A chip above the box began this chat: how to help the person begin.
     const starting = starterRule(messages);

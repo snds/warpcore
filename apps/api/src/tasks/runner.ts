@@ -44,6 +44,8 @@ export type RunnerOptions = {
   modelsUp?: (() => Promise<boolean>) | null;
   /** What a run cut off by a restart says. */
   cutOff?: string;
+  /** The skills an expert was made from, quoted, in this many characters. */
+  skillsOf?: ((names: readonly string[], room: number) => Promise<string>) | null;
 };
 
 /** A run under way. `hold` is set when a game asked it to pause or move, with the checkpoint the engine gives up. */
@@ -62,6 +64,8 @@ const ANSWERS: Record<Exclude<AnswerTaskRequest["how"], "reply"> | "timeout", st
 
 /** The engine takes up to this many characters of instructions (TaskSpec). */
 const MAX_INSTRUCTIONS = 100_000;
+/** Of those, for an expert's own skills. */
+const MAX_SKILL_CHARS = 40_000;
 
 const sameQuestion = (a: string, b: string) => a.trim().toLowerCase().replace(/\s+/g, " ") === b.trim().toLowerCase().replace(/\s+/g, " ");
 
@@ -73,7 +77,7 @@ const sameQuestion = (a: string, b: string) => a.trim().toLowerCase().replace(/\
 export const NO_REPO_NOTE =
   "This task has no repo: the folder you start in is empty. Anything the person should get, such as a document or a file, goes in this folder, and it's what they review. If the answer is just words, say it in your last message and leave the folder empty.";
 
-export function composeInstructions(task: Pick<TaskRow, "instructions" | "plan"> & { doneWhen?: string | null; context?: TaskRow["context"]; repoRemote?: string | null; expert?: string | null; ownExpert?: Pick<OwnExpert, "name" | "covers" | "words"> | null }, allowed: string[]): string {
+export function composeInstructions(task: Pick<TaskRow, "instructions" | "plan"> & { doneWhen?: string | null; context?: TaskRow["context"]; repoRemote?: string | null; expert?: string | null; ownExpert?: Pick<OwnExpert, "name" | "covers" | "words"> | null }, allowed: string[], skills = ""): string {
   const parts = [task.instructions.trim()];
   const expert = expertRule(task.expert, task.ownExpert);
   if (expert) parts.push(expert);
@@ -85,6 +89,7 @@ export function composeInstructions(task: Pick<TaskRow, "instructions" | "plan">
     const asked = allowed.map((question) => `- ${question}`).join("\n");
     parts.push(`Already allowed in this project, so there's no need to ask:\n${quoteData("questions tasks asked before, answered yes for this project", asked)}`);
   }
+  if (skills) parts.push(skills);
   // w6-01: the workspace's context, quoted, in whatever room the engine's limit leaves, a whole file at a time.
   const used = [...parts, DATA_RULE].join("\n\n").length + 2;
   const context = quoteContext(task.context ?? null, MAX_INSTRUCTIONS - used);
@@ -270,7 +275,7 @@ export function createTaskRunner(options: RunnerOptions) {
       engine: "claude-code",
       alias: row.alias,
       spendCapUsd: Number(row.spendCapUsd),
-      instructions: composeInstructions(row, allowed),
+      instructions: composeInstructions(row, allowed, row.ownExpert?.skills.length ? await options.skillsOf?.(row.ownExpert.skills, MAX_SKILL_CHARS) : undefined),
       repo: row.repoRemote && row.repoBaseRef ? { remote: row.repoRemote, baseRef: row.repoBaseRef } : null,
     });
     const sources = (await options.sources?.forTask(row.ownerSub, row.projectTag)) ?? [];

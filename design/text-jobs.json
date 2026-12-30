@@ -453,5 +453,10 @@
     "text": "It downloads VS Code, about {…}. You only do this once.",
     "job": "consequence",
     "without": "People agree to a large download without knowing it, or think they'll wait for it every time."
+  },
+  {
+    "text": "New expert: {…}",
+    "job": "state",
+    "without": "Someone new leads work in every project, and the person never hears of it."
   }
 ]

@@ -507,6 +507,8 @@ export const experts = pgTable(
     name: text("name").notNull(),
     covers: text("covers").notNull(),
     words: text("words").notNull().default(""),
+    /** The names of the workspace skills it was made from. */
+    skills: jsonb("skills").$type<string[]>().notNull().default([]),
     /** Removed: kept for the chats it was in charge of. */
     removedAt: timestamp("removed_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

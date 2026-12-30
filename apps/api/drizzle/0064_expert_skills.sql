@@ -1,0 +1,1 @@
+ALTER TABLE "experts" ADD COLUMN "skills" jsonb DEFAULT '[]'::jsonb NOT NULL;

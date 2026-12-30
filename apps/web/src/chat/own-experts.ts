@@ -16,8 +16,9 @@ export function putOwnExperts(next: readonly OwnExpert[] | null) {
   if (!next) asked = null;
   for (const tell of watching) tell();
 }
-/** Asks again. One that fails is asked for the next time something needs it. */
-export function loadOwnExperts(): Promise<void> {
+/** Asks once. One that fails is asked for the next time something needs it. `again`: there's one this list may not have yet. */
+export function loadOwnExperts(again = false): Promise<void> {
+  if (again) asked = null;
   asked ??= apiRequest(Listed, "/experts")
     .then(putOwnExperts)
     .catch((err: unknown) => {
