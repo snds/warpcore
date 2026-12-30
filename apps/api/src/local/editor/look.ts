@@ -24,13 +24,13 @@ export function createLook(web: string) {
     async file(path: string): Promise<{ type: string; body: Buffer } | null> {
       if (!path.startsWith(OURS)) return null;
       const name = path.slice(OURS.length);
-      if (name === "workbench.css") return { type: "text/css; charset=utf-8", body: await readFile(join(ours, name)) };
+      if (name === "workbench.css" || name === "code.js") return { type: `text/${name.endsWith("css") ? "css" : "javascript"}; charset=utf-8`, body: await readFile(join(ours, name)) };
       const font = FONTS[name];
       const built = font && (await readdir(join(web, "assets"))).find((it) => it.startsWith(font) && it.endsWith(".woff2"));
       return built ? { type: "font/woff2", body: await readFile(join(web, "assets", built)) } : null;
     },
-    /** VS Code's page with our stylesheet after its own, and our settings as what it starts with. */
-    async page(html: string, dark: boolean): Promise<string> {
+    /** VS Code's page with our stylesheet after its own, a script that tells the app when it shows, and our settings as what it starts with. */
+    async page(html: string, { dark, app }: { dark: boolean; app: string }): Promise<string> {
       const defaults = JSON.parse(await readFile(join(ours, "defaults.json"), "utf8")) as Record<string, unknown>;
       const theme = { "workbench.colorTheme": dark ? "Unicron Dark" : "Unicron Light" };
       return html
@@ -38,7 +38,7 @@ export function createLook(web: string) {
           const given = JSON.parse(read(settings)) as { configurationDefaults?: object };
           return before + write(JSON.stringify({ ...given, configurationDefaults: { ...given.configurationDefaults, ...defaults, ...theme } })) + after;
         })
-        .replace("</head>", `<link rel="stylesheet" href="${OURS}workbench.css"></head>`);
+        .replace("</head>", `<link rel="stylesheet" href="${OURS}workbench.css"><script src="${OURS}code.js" data-app="${app}"></script></head>`);
     },
   };
 }

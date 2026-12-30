@@ -51,7 +51,7 @@ export async function openEditorDoor({ key, appOrigin, look, socket }: { key: st
         if (!page || back.statusCode !== 200) return void back.pipe(res.writeHead(back.statusCode ?? 502, sent));
         const { "content-length": _length, etag: _etag, ...rest } = sent;
         void text(back)
-          .then((html) => look.page(html, asked.searchParams.get("look") === "dark"))
+          .then((html) => look.page(html, { dark: asked.searchParams.get("look") === "dark", app: appOrigin }))
           .then((html) => res.writeHead(200, { ...rest, "cache-control": "no-store" }).end(html))
           .catch(() => res.destroy());
       });

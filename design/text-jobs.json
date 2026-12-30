@@ -448,5 +448,10 @@
     "text": "Note Send to agent",
     "job": "state",
     "without": "A note looks like a comment the agent already has."
+  },
+  {
+    "text": "It downloads VS Code, about {…}. You only do this once.",
+    "job": "consequence",
+    "without": "People agree to a large download without knowing it, or think they'll wait for it every time."
   }
 ]

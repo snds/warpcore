@@ -175,6 +175,7 @@ export function editorLook(): Plugin {
       add("extension/package.json", JSON.stringify(manifest));
       for (const mode of ["light", "dark"] as const) add(`extension/${mode}.json`, JSON.stringify(colorTheme(mode)));
       for (const file of ["files.json", "ui.json", "ms.woff2", "msf.woff2"]) add(`extension/icons/${file}`, read(`./icons/${file}`));
+      add("code.js", read("./code.js"));
       add("defaults.json", JSON.stringify(DEFAULTS));
       add("workbench.css", shapes() + read("./workbench.css").toString());
     },
