@@ -34,7 +34,7 @@ function ConversationArea() {
   return (
     <ChatTasksProvider sessionId={sessionId}>
       <ChatWorkspace>
-        <section aria-label="Conversation" className="flex h-full min-w-0 flex-1 flex-col bg-surface-slot">
+        <section aria-label="Conversation" data-conversation="" className="flex h-full min-w-0 flex-1 flex-col bg-surface-slot">
           <h2 className="sr-only">Conversation</h2>
           <Conversation />
         </section>

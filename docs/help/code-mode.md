@@ -10,6 +10,14 @@ the right. The first time, it asks before it downloads VS Code. You only do that
 The button is there when the project has a repo and you have a folder for it on this computer, or when a chat
 has changes waiting. There's no code mode on Windows yet.
 
+## The chat beside it
+
+The chat you came from is at the right of the code. It's the same chat, so a message you had started is still
+there, and you can keep talking while you look at files. Drag the line beside it to make it wider. **Hide chat**,
+at the top right, gives the room to the code, and **Show chat** brings it back.
+
+Pressing something in the chat that lives elsewhere in the app, such as a list of changes, takes you there.
+
 ## Go back
 
 Press **Chat mode**, or:
@@ -18,7 +26,7 @@ Press **Chat mode**, or:
 |---|---|
 | Control + Command + `H` | Ctrl + Alt + `H` |
 
-Every other key belongs to VS Code while it's open, so its shortcuts work as you know them. Come back
+Every other key belongs to VS Code or the chat, whichever you're in, so shortcuts work as you know them. Come back
 within five minutes and your files are open as you left them.
 
 ## Whose files it opens
@@ -31,7 +39,8 @@ within five minutes and your files are open as you left them.
 **Your own folder:** files you save are saved there, as in any editor.
 
 **A chat's copy:** what you save joins the chat's changes in a few seconds. **Changes** shows it, **Accept**
-sends it, and the agent goes on from it. You can keep the window open while the agent works again.
+sends it, and the agent goes on from it. You can keep the window open while the agent works again. Once the work
+is sent or discarded, its copy closes and you're back in the chat.
 
 Nothing in a chat's copy runs by itself, so VS Code says **Restricted Mode** at the bottom left. Git, tasks,
 and some extensions are off there. To turn them on, press it and trust the folder. Read what the agent
