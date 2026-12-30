@@ -34,11 +34,18 @@ Setup offers the same sign-in on its Tools step. When it runs out, the notificat
 
 ## The server's agents, from the desktop
 
-Settings → Providers shows **Your server** as one agent, with the names of those connected there. A chat's prompt goes to
-`/api/sync/agents/ask` as the person, and the answer comes back a line at a time. The server picks who answers, in its own
-order and within its spend caps, because its gateway takes a job, not a name. It keeps nothing of what was said. A server
-from before this has no such address, and the row isn't there. These agents answer chats. Work in a repo stays with the
-agents on the computer.
+Settings → Providers shows each provider connected on the server as an agent of its own, with what's left on it (Sean,
+2026-12-29: one joint row hid the limits). A chat's prompt goes to `/api/sync/agents/ask` as the person, naming the one to
+ask, and the answer comes back a line at a time.
+
+- **Reaching one provider.** The gateway's jobs pick who answers. So `provider-admin` issues a key that reaches one
+  provider's own deployments, and the API asks for a deployment by its id, with fallbacks off. The server's daily cap holds.
+- **What's left.** OpenRouter is asked with a sealed copy of its key that only `provider-admin` can open. Groq says in the
+  headers of each answer. A paid provider shows the server's daily cap. The others don't say.
+- **The same provider in both places.** A key on the computer wins, so each is listed once.
+
+The server keeps nothing of what was said. One from before this lists no providers, and none are shown. These agents
+answer chats. Work in a repo stays with the agents on the computer.
 
 ## Not shared yet
 

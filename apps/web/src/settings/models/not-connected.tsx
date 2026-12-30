@@ -9,7 +9,7 @@ import { navigate } from "../../shell/navigation";
 import { useToast } from "../../shell/toasts";
 import { Busy, planRow, PLAN_KEYS, PLANS, Small, type PlanKey } from "./plan-rows";
 import { applyProviders, loadProviders } from "./providers-store";
-import { list, PLAN_WORDS, rowName, TRAINS, wordsFor } from "./words";
+import { ON_SERVER, PLAN_WORDS, rowName, TRAINS, wordsFor } from "./words";
 
 /** While a browser or a download is under way, how often this asks how it's going. */
 const POLL_MS = 1_500;
@@ -93,10 +93,10 @@ export function NotConnected({ providers, canEdit }: { providers: ProviderInfo[]
             metaStyle="plain"
             leading={<IconTile icon={it.baseUrl ? "laptop" : "cloud"} size="m" />}
             title={it.label}
-            meta={it.names ? list(it.names) : meta(PLAN_WORDS[it.plan], it.trains && TRAINS)}
+            meta={meta(PLAN_WORDS[it.plan], it.onServer && ON_SERVER, it.trains && TRAINS)}
             action={
               // It's signed in already, so there's nothing to paste: one press and it answers again.
-              it.names && canEdit && !it.connected ? (
+              it.onServer && canEdit && !it.connected ? (
                 <Small aria-label={rowName(it, canEdit)} onClick={() => void api.restoreProviders(it.id).then(applyProviders, (err: unknown) => toast("That didn't connect", { description: wordsFor(err) }))}>
                   Connect
                 </Small>

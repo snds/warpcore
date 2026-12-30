@@ -32,6 +32,16 @@ export type Providers = {
   hostedByAlias: () => Promise<Record<string, string[]>>;
 };
 
+const ProviderKey = z.object({ key: z.string(), deployments: z.record(z.string(), z.string()) });
+export type ProviderKey = z.infer<typeof ProviderKey>;
+/** What only a server's gateway has. */
+export type ServerProviders = Providers & {
+  /** A key that reaches one connected provider and nothing else, and what the gateway calls its model for each job. */
+  keyFor: (id: string) => Promise<ProviderKey>;
+  /** OpenRouter's own word on what its key has left. Null: it was connected before that was kept. */
+  openRouterLeft: () => Promise<unknown>;
+};
+
 export class ProviderError extends Error {
   override name = "ProviderError";
   constructor(readonly code: "key_rejected" | "provider_unreachable" | "not_found" | "invalid" | "local_address" | "unresolvable" | "needs_key" | "unavailable") {
@@ -48,7 +58,7 @@ const STATUS_CACHE_MS = 30_000;
 const KNOWN = new Set(["key_rejected", "provider_unreachable", "not_found", "invalid", "local_address", "unresolvable", "needs_key"]);
 const List = ProvidersResponse.omit({ canEdit: true });
 
-export function createProviders(config: { url: string; token: string }, fetchFn: typeof fetch = fetch): Providers {
+export function createProviders(config: { url: string; token: string }, fetchFn: typeof fetch = fetch): ServerProviders {
   let cached: { at: number; hosted: Record<string, string[]> } | null = null;
 
   const send = async (path: string, init: { method?: string; body?: unknown; timeout?: number } = {}): Promise<unknown> => {
@@ -90,6 +100,9 @@ export function createProviders(config: { url: string; token: string }, fetchFn:
     scan: async () => ScanResponse.parse(await send("/providers/scan", { method: "POST", body: {}, timeout: SCAN_TIMEOUT_MS })),
     startSignIn: async (callbackUrl) => z.object({ url: z.string().url() }).parse(await send("/sign-in/openrouter", { method: "POST", body: { callbackUrl } })).url,
     finishSignIn: (state, code) => list("/sign-in/openrouter/finish", { method: "POST", body: { state, code } }),
+
+    keyFor: async (provider) => ProviderKey.parse(await send("/agent-keys", { method: "POST", body: { provider } })),
+    openRouterLeft: async () => z.object({ data: z.unknown() }).parse(await send("/left/openrouter")).data ?? null,
 
     async hostedByAlias() {
       if (cached && Date.now() - cached.at < STATUS_CACHE_MS) return cached.hosted;

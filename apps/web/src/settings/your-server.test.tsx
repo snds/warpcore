@@ -41,6 +41,16 @@ describe("Your server, in the desktop app's Profile", () => {
     await waitFor(() => expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Ana Ruiz"));
   });
 
+  it("says when projects and chats didn't sync, apart from a server that can't be reached", async () => {
+    serve({ server: { ...ON, synced: false } });
+    show();
+    expect(await screen.findByText("Projects and chats didn't sync. Trying again soon.")).toBeInTheDocument();
+    cleanup();
+    serve({ server: { ...ON, reached: false } });
+    show();
+    expect(await screen.findByText("Can't reach it now. Changes wait here.")).toBeInTheDocument();
+  });
+
   it("offers the sign-in again when it ran out", async () => {
     serve({ server: { ...ON, state: "expired" } });
     show();

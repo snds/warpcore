@@ -54,9 +54,13 @@ stops a chat, your message is kept, and a card offers the agents that can go on.
 
 ## Your server's agents
 
-Signed in to your own Warpcore server (Settings → **Profile**)? **Your server** is one more agent in the list, and
-answers chats with whoever is connected there. The keys stay on the server, and its spend caps count. Work in your repos
-uses the agents on your computer.
+Signed in to your own Warpcore server (Settings → **Profile**)? Each provider connected there is in the list too, marked
+**On your server**. It has its own place in the order and its own limits, and answers chats. The keys stay on the
+server, and its daily cap shows as what's left on a paid provider. Work in your repos uses the agents on your computer.
+
+- **A key of your own for the same provider:** connect it on your computer, and that one is used instead.
+- **OpenRouter says Unavailable:** open it on your server's page and press **Sign in again** once.
+- **Groq** says what's left after it answers a chat. **Google AI Studio** and **Cloudflare** never say.
 
 ## Change, remove, restore
 

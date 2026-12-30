@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Profile } from "@warpcore/contracts";
 import { ACCESS_HEADER } from "../access";
 import { createApp } from "../app";
@@ -158,6 +158,26 @@ describe("the person's own server, from the desktop app", () => {
     await it.sync();
     expect((await there.profiles.get("ana")).name).toBe("Ana");
     expect(it.status()).toMatchObject({ state: "on", reached: true });
+  });
+
+  it("says projects and chats didn't sync when the server did answer, and logs why without what was said", async () => {
+    const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const there = server();
+    const it = link(there, memoryProfiles());
+    await connect(it);
+    there.at.chats = async () => Response.json({ error: "the words of a chat" }, { status: 500 });
+    await it.sync();
+    await it.sync();
+    expect(it.status()).toMatchObject({ state: "on", reached: true, synced: false });
+    expect(said.mock.calls).toEqual([["syncing projects and chats with your server failed: the server said 500 to /sync/chats"]]);
+    // Restarting after an update isn't an answer.
+    there.at.chats = async () => new Response(null, { status: 502 });
+    await it.sync();
+    expect(it.status().reached).toBe(false);
+    there.at.chats = async () => Response.json({ chats: [] });
+    await it.sync();
+    expect(it.status()).toMatchObject({ reached: true, synced: true });
+    said.mockRestore();
   });
 
   it("keeps working with the server out of reach, and catches up", async () => {

@@ -178,6 +178,8 @@ export const YourServer = z.object({
   signInUrl: z.string().url().nullable(),
   /** False when it didn't answer last time. This computer catches up later. */
   reached: z.boolean(),
+  /** False when it answered, but projects and chats didn't get across. */
+  synced: z.boolean().optional(),
   failed: ServerTrouble.nullable(),
 });
 export type YourServer = z.infer<typeof YourServer>;

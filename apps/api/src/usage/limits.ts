@@ -2,7 +2,7 @@ import { limitLevel, type AgentLimit, type AgentUsage } from "@warpcore/contract
 import { z } from "zod";
 
 /** What one look at an agent's limits found. A look that fails throws instead. */
-export type Reading = { left: "known"; limits: AgentLimit[]; extra: AgentUsage["extra"]; credits: string | null } | { left: "none" } | { left: "unavailable" };
+export type Reading = { left: "known"; limits: AgentLimit[]; extra: AgentUsage["extra"]; credits: string | null } | { left: "none" } | { left: "unavailable" } | /** It only says with an answer, and there's been none lately. */ { left: "waiting" };
 
 const HOUR = 60;
 const DAY = 24 * HOUR;
@@ -26,7 +26,7 @@ function when(value: string | number | null | undefined): string | null {
 
 const RUNS = { hours: 0, day: 1, week: 2, month: 3 } as const;
 /** The one that runs out first, first. Even: the shorter one. */
-const sorted = (limits: AgentLimit[]) => limits.sort((a, b) => a.leftPercent - b.leftPercent || (a.period ? RUNS[a.period] : 4) - (b.period ? RUNS[b.period] : 4));
+export const sorted = (limits: AgentLimit[]) => limits.sort((a, b) => a.leftPercent - b.leftPercent || (a.period ? RUNS[a.period] : 4) - (b.period ? RUNS[b.period] : 4));
 
 const Window = z.object({ utilization: z.number().nullish(), utilization_precise: z.number().nullish(), resets_at: z.string().nullish() });
 const ClaudeAnswer = z.object({

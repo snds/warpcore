@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { Answered, MessageSource, LineNote, Partition, SessionKind, ThreadLink, ToolCall } from "./index";
+import { Answered, MessageSource, LineNote, Partition, ProviderPlan, SessionKind, ThreadLink, ToolCall } from "./index";
+import { AgentUsage } from "./usage";
 
 /** How the desktop app and the person's server keep the same chats. Kept apart so the web app never downloads it. */
 
@@ -74,8 +75,24 @@ export const PutChatRequest = z
   .refine((v) => v.messages.every((it, i) => it.seq > (v.messages[i - 1]?.seq ?? v.after) && it.seq <= v.chat.lastSeq), "messages go in order");
 export type PutChatRequest = z.infer<typeof PutChatRequest>;
 
-/** The agents connected on a server, as the person's desktop app may ask them: by job, since the server picks who answers. */
+/** One provider connected on a server, and what's left on it. */
+export const ServerAgent = z.object({
+  id: z.string().regex(/^[a-z0-9-]{1,40}$/),
+  label: z.string().max(80),
+  plan: ProviderPlan,
+  /** It may train on what it reads. */
+  trains: z.boolean(),
+  aliases: z.array(z.object({ alias: z.string().max(60), model: z.string().max(200) })).max(40),
+  usageUrl: z.url().nullable(),
+  ...AgentUsage.pick({ left: true, limits: true, extra: true, credits: true }).shape,
+});
+export type ServerAgent = z.infer<typeof ServerAgent>;
+
+/** The agents connected on a server, as the person's desktop app may ask them. */
 export const ServerAgents = z.object({
+  /** Each on its own. Missing from a server that can only be asked by job. */
+  agents: z.array(ServerAgent).max(60).optional(),
+  // The rest is for a desktop app from before `agents`, which shows them as one.
   /** Who's connected there, by name. */
   names: z.array(z.string().max(80)).max(60),
   /** One of them may train on what it reads. */
@@ -89,6 +106,8 @@ const Call = z.object({ id: z.string().max(200), name: z.string().max(200), argu
 export const AskServerAgent = z
   .object({
     alias: z.string().max(60),
+    /** The one to ask. Missing: the server picks. */
+    agent: z.string().regex(/^[a-z0-9-]{1,40}$/).optional(),
     messages: z
       .array(
         z.discriminatedUnion("role", [

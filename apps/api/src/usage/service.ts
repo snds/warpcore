@@ -2,6 +2,7 @@ import type { AgentUsage, Usage, UsedTokens } from "@warpcore/contracts";
 import type { Providers } from "../providers";
 import type { UsageCounts, Total, Used } from "./counts";
 import type { Reading } from "./limits";
+import type { ServerLeft } from "./server-left";
 
 /** An agent as whoever connects it knows it. */
 export type Agent = Pick<AgentUsage, "id" | "name" | "kind" | "cost" | "usageUrl"> & {
@@ -117,8 +118,8 @@ export function createUsage({ counts, agents, now = Date.now, firstMs = FIRST_MS
 }
 export type UsageService = ReturnType<typeof createUsage>;
 
-/** A server's agents: the providers its gateway has keys for. The gateway holds the keys, so none can be asked what's left. */
-export const serverAgents = (providers: Pick<Providers, "list"> | null) => async (): Promise<Agent[]> =>
+/** A server's agents: the providers its gateway has keys for. */
+export const serverAgents = (providers: Pick<Providers, "list"> | null, left?: Pick<ServerLeft, "of">) => async (): Promise<Agent[]> =>
   ((await providers?.list().catch(() => null))?.providers ?? []).map((it) => ({
     id: it.id,
     name: it.label,
@@ -126,5 +127,5 @@ export const serverAgents = (providers: Pick<Providers, "list"> | null) => async
     cost: "estimate",
     usageUrl: it.keysUrl || null,
     connected: it.connected,
-    read: null,
+    read: left?.of(it) ?? null,
   }));
