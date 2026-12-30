@@ -3,6 +3,7 @@ import react from "@vitejs/plugin-react";
 import { createHash } from "node:crypto";
 import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
+import { editorLook } from "./editor/look.ts";
 
 /**
  * Names this build, so an open page can tell when the server has another (src/shell/build-watch.ts).
@@ -43,7 +44,7 @@ export default defineConfig(({ command }) => {
   }
 
   return {
-    plugins: [react(), tailwindcss(), buildStamp()],
+    plugins: [react(), tailwindcss(), editorLook(), buildStamp()],
     build: {
       rolldownOptions: {
         output: {

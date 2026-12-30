@@ -74,7 +74,7 @@ export function createDoor({ key, port }: { key: string; port: number }) {
     return c.redirect("/", 302);
   };
 
-  return { verify, admit, guard, open };
+  return { verify, keyFrom, admit, guard, open };
 }
 
 export type Door = ReturnType<typeof createDoor>;

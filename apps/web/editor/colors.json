@@ -1,0 +1,213 @@
+{
+  "interface": {
+    "accent": [
+      "activityBar.activeBorder", "activityBarBadge.background", "activityBarTop.activeBorder", "button.background", "button.hoverBackground",
+      "extensionButton.background", "extensionButton.prominentBackground", "extensionButton.prominentHoverBackground", "panelTitle.activeBorder",
+      "progressBar.background", "scmGraph.historyItemRefColor", "tab.activeBorder", "terminal.tab.activeBorder"
+    ],
+    "accent/40": [
+      "editor.selectionBackground", "terminal.selectionBackground"
+    ],
+    "accentSoft": [
+      "banner.background", "debugView.valueChangedHighlight", "editor.rangeHighlightBackground", "editor.selectionHighlightBackground",
+      "editor.wordHighlightStrongBackground", "editorBracketMatch.background", "editorCommentsWidget.rangeActiveBackground",
+      "editorCommentsWidget.rangeBackground", "editorGroup.dropBackground", "inputOption.activeBackground", "list.activeSelectionBackground",
+      "list.dropBackground", "mergeEditor.change.background", "mergeEditor.change.word.background", "peekViewResult.selectionBackground",
+      "selection.background"
+    ],
+    "accentText": [
+      "banner.iconForeground", "commentsView.unresolvedIcon", "debugConsoleInputIcon.foreground", "debugIcon.continueForeground",
+      "debugIcon.pauseForeground", "editorCommentsWidget.unresolvedBorder", "editorCursor.foreground", "editorGutter.commentGlyphForeground",
+      "editorGutter.commentUnresolvedGlyphForeground", "editorLightBulbAutoFix.foreground", "editorLink.activeForeground",
+      "editorSuggestWidget.focusHighlightForeground", "editorSuggestWidget.highlightForeground", "inputOption.activeForeground", "list.highlightForeground",
+      "notebook.focusedCellBorder", "notebook.focusedEditorBorder", "peekView.border", "scmGraph.foreground1", "settings.modifiedItemIndicator",
+      "terminalCursor.foreground", "textLink.activeForeground", "textLink.foreground"
+    ],
+    "accentText/1C": [
+      "merge.incomingContentBackground", "mergeEditor.conflict.input2.background"
+    ],
+    "accentText/40": [
+      "merge.incomingHeaderBackground"
+    ],
+    "added": [
+      "diffEditor.insertedLineBackground", "diffEditor.insertedTextBackground", "testing.coveredBackground"
+    ],
+    "amber": [
+      "charts.yellow", "debugIcon.breakpointCurrentStackframeForeground", "editorLightBulb.foreground", "editorMarkerNavigationWarning.background",
+      "editorWarning.foreground", "gitDecoration.conflictingResourceForeground", "list.warningForeground", "mergeEditor.conflict.unhandledFocused.border",
+      "mergeEditor.conflict.unhandledUnfocused.border", "minimap.findMatchHighlight", "notificationsWarningIcon.foreground",
+      "problemsWarningIcon.foreground", "scmGraph.foreground4", "statusBarItem.warningForeground", "symbolIcon.enumeratorForeground",
+      "symbolIcon.enumeratorMemberForeground", "symbolIcon.moduleForeground", "symbolIcon.namespaceForeground", "terminal.ansiBrightYellow",
+      "terminal.ansiYellow", "testing.iconQueued"
+    ],
+    "amber/2E": [
+      "editor.findMatchHighlightBackground", "editor.stackFrameHighlightBackground"
+    ],
+    "amber/40": [
+      "peekViewEditor.matchHighlightBackground", "peekViewResult.matchHighlightBackground", "searchEditor.findMatchBackground"
+    ],
+    "amber/66": [
+      "editor.findMatchBackground"
+    ],
+    "blue": [
+      "charts.blue", "debugTokenExpression.boolean", "symbolIcon.constructorForeground", "symbolIcon.functionForeground", "symbolIcon.methodForeground",
+      "terminal.ansiBlue", "terminal.ansiBrightBlue"
+    ],
+    "body": [
+      "activityBar.foreground", "activityBarTop.foreground", "banner.foreground", "button.secondaryForeground", "charts.foreground",
+      "debugIcon.stepIntoForeground", "debugIcon.stepOutForeground", "debugIcon.stepOverForeground", "debugTokenExpression.value", "editor.foreground",
+      "editorLineNumber.activeForeground", "editorSuggestWidget.selectedForeground", "foreground", "input.foreground", "list.activeSelectionForeground",
+      "list.activeSelectionIconForeground", "menu.foreground", "menu.selectionForeground", "notificationCenterHeader.foreground",
+      "panelTitle.activeForeground", "peekViewResult.selectionForeground", "peekViewTitleLabel.foreground", "quickInputList.focusForeground",
+      "scmGraph.historyItemHoverDefaultLabelForeground", "settings.headerForeground", "sideBarTitle.foreground", "tab.activeForeground",
+      "terminal.ansiBrightWhite", "terminal.foreground", "titleBar.activeForeground"
+    ],
+    "critical": [
+      "charts.red", "debugConsole.errorForeground", "debugExceptionWidget.border", "debugIcon.breakpointForeground", "debugIcon.disconnectForeground",
+      "debugIcon.stopForeground", "editorError.foreground", "editorGutter.deletedBackground", "editorMarkerNavigationError.background",
+      "editorOverviewRuler.deletedForeground", "errorForeground", "gitDecoration.deletedResourceForeground", "list.errorForeground",
+      "minimapGutter.deletedBackground", "notificationsErrorIcon.foreground", "problemsErrorIcon.foreground", "statusBarItem.errorForeground",
+      "terminal.ansiBrightRed", "terminal.ansiRed", "terminalCommandDecoration.errorBackground", "testing.iconErrored", "testing.iconFailed",
+      "testing.messagePeekBorder", "testing.peekBorder"
+    ],
+    "critical/40": [
+      "testing.uncoveredGutterBackground"
+    ],
+    "done": [
+      "debugIcon.restartForeground", "debugIcon.startForeground", "editorGutter.addedBackground", "editorOverviewRuler.addedForeground",
+      "gitDecoration.addedResourceForeground", "gitDecoration.untrackedResourceForeground", "mergeEditor.conflict.handledFocused.border",
+      "minimapGutter.addedBackground", "notebookStatusSuccessIcon.foreground", "ports.iconRunningProcessForeground", "testing.iconPassed",
+      "testing.runAction"
+    ],
+    "done/24": [
+      "editor.focusedStackFrameHighlightBackground"
+    ],
+    "done/40": [
+      "testing.coveredGutterBackground"
+    ],
+    "faint": [
+      "debugIcon.breakpointUnverifiedForeground", "disabledForeground", "editorGhostText.foreground", "editorLineNumber.foreground",
+      "gitDecoration.ignoredResourceForeground", "terminal.ansiBrightBlack", "testing.iconUnset"
+    ],
+    "focus": [
+      "focusBorder", "sash.hoverBorder"
+    ],
+    "green": [
+      "charts.green", "debugTokenExpression.string", "scmGraph.foreground5", "terminal.ansiBrightGreen", "terminal.ansiGreen"
+    ],
+    "ground": [
+      "breadcrumb.background", "checkbox.background", "editor.background", "editorCommentsWidget.replyInputBackground", "editorGroupHeader.tabsBackground",
+      "editorStickyScroll.background", "input.background", "minimap.background", "multiDiffEditor.headerBackground", "notebook.editorBackground",
+      "panel.background", "peekViewEditor.background", "peekViewEditorGutter.background", "settings.checkboxBackground", "settings.dropdownBackground",
+      "settings.numberInputBackground", "settings.textInputBackground", "tab.activeBackground", "tab.inactiveBackground", "terminal.background"
+    ],
+    "hover": [
+      "diffEditor.diagonalFill", "editor.foldBackground", "editor.inlineValuesBackground", "editor.lineHighlightBackground",
+      "editor.wordHighlightBackground", "editor.wordHighlightTextBackground", "editorInlayHint.background", "editorStickyScrollHover.background",
+      "list.hoverBackground", "minimapSlider.background", "statusBarItem.hoverBackground", "tab.hoverBackground"
+    ],
+    "label": [
+      "activityBar.inactiveForeground", "activityBarTop.inactiveForeground", "breadcrumb.foreground", "checkbox.border", "commentsView.resolvedIcon",
+      "descriptionForeground", "diffEditor.unchangedRegionForeground", "editor.inlineValuesForeground", "editorCodeLens.foreground",
+      "editorInlayHint.foreground", "icon.foreground", "input.placeholderForeground", "panelTitle.inactiveForeground",
+      "peekViewTitleDescription.foreground", "search.resultsInfoForeground", "settings.checkboxBorder", "sideBarSectionHeader.foreground",
+      "statusBar.debuggingForeground", "statusBar.foreground", "statusBarItem.remoteForeground", "symbolIcon.keywordForeground",
+      "symbolIcon.snippetForeground", "symbolIcon.textForeground", "tab.inactiveForeground"
+    ],
+    "line": [
+      "button.secondaryHoverBackground", "debugToolBar.border", "dropdown.border", "editorCommentsWidget.resolvedBorder",
+      "editorGutter.commentRangeForeground", "editorHoverWidget.border", "editorIndentGuide.activeBackground1", "editorSuggestWidget.border",
+      "editorWhitespace.foreground", "editorWidget.border", "input.border", "menu.border", "mergeEditor.conflict.handledUnfocused.border",
+      "multiDiffEditor.border", "notificationCenter.border", "notificationToast.border", "scrollbarSlider.background", "searchEditor.textInputBorder",
+      "settings.dropdownBorder", "settings.numberInputBorder", "settings.textInputBorder", "terminalCommandDecoration.defaultBackground", "widget.border"
+    ],
+    "none": [
+      "button.border", "contrastBorder", "diffEditor.unchangedCodeBackground", "diffEditor.unchangedRegionShadow", "diffEditorOverview.insertedForeground",
+      "diffEditorOverview.removedForeground", "editor.findMatchBorder", "editor.findMatchHighlightBorder", "editor.lineHighlightBorder",
+      "editorBracketMatch.border", "editorOverviewRuler.border", "editorStickyScroll.shadow", "inputOption.activeBorder", "keybindingLabel.border",
+      "keybindingLabel.bottomBorder", "keybindingTable.headerBackground", "keybindingTable.rowsBackground", "list.focusAndSelectionOutline",
+      "list.focusOutline", "merge.border", "notebook.selectedCellBackground", "scrollbar.shadow", "settings.focusedRowBackground",
+      "settings.focusedRowBorder", "settings.rowHoverBackground", "sideBarSectionHeader.background", "sideBarSectionHeader.border", "tab.activeBorderTop",
+      "tab.border", "tab.lastPinnedBorder", "testing.coveredBorder", "testing.uncoveredBorder"
+    ],
+    "onAccent": [
+      "activityBarBadge.foreground", "button.foreground", "extensionButton.foreground", "extensionButton.prominentForeground",
+      "scmGraph.historyItemHoverLabelForeground"
+    ],
+    "onAccent/33": [
+      "extensionButton.separator"
+    ],
+    "orange": [
+      "charts.orange", "debugTokenExpression.number"
+    ],
+    "pink": [
+      "scmGraph.foreground3"
+    ],
+    "popover": [
+      "debugExceptionWidget.background", "debugToolBar.background", "dropdown.background", "editorHoverWidget.background",
+      "editorMarkerNavigation.background", "editorSuggestWidget.background", "editorWidget.background", "menu.background",
+      "notificationCenterHeader.background", "notifications.background", "peekViewTitle.background", "quickInput.background",
+      "testing.messagePeekHeaderBackground", "testing.peekHeaderBackground"
+    ],
+    "purple": [
+      "charts.purple", "debugTokenExpression.name", "symbolIcon.constantForeground", "symbolIcon.fieldForeground", "symbolIcon.propertyForeground",
+      "symbolIcon.variableForeground", "terminal.ansiBrightMagenta", "terminal.ansiMagenta"
+    ],
+    "removed": [
+      "diffEditor.removedLineBackground", "diffEditor.removedTextBackground", "testing.message.error.lineBackground", "testing.uncoveredBackground"
+    ],
+    "rule": [
+      "activityBar.border", "editorGroup.border", "editorGroupHeader.tabsBorder", "editorIndentGuide.background1", "menu.separatorBackground",
+      "notebook.cellBorderColor", "notebook.cellToolbarSeparator", "notebook.inactiveFocusedCellBorder", "notifications.border", "panel.border",
+      "settings.headerBorder", "settings.sashBorder", "sideBar.border", "statusBar.border", "statusBar.debuggingBorder", "terminal.border",
+      "titleBar.border", "tree.indentGuidesStroke"
+    ],
+    "secondary": [
+      "badge.foreground", "editorBracketHighlight.foreground1", "editorBracketHighlight.foreground2", "editorBracketHighlight.foreground3",
+      "keybindingLabel.foreground", "scmGraph.historyItemRemoteRefColor", "sideBar.foreground", "terminal.ansiWhite", "textPreformat.foreground"
+    ],
+    "selected": [
+      "badge.background", "button.secondaryBackground", "editorSuggestWidget.selectedBackground", "keybindingLabel.background",
+      "list.inactiveSelectionBackground", "menu.selectionBackground", "quickInputList.focusBackground", "scmGraph.historyItemHoverDefaultLabelBackground",
+      "textPreformat.background"
+    ],
+    "shadow": [
+      "widget.shadow"
+    ],
+    "sunken": [
+      "activityBar.background", "diffEditor.unchangedRegionBackground", "multiDiffEditor.background", "notebook.cellEditorBackground",
+      "peekViewResult.background", "sideBar.background", "statusBar.background", "statusBar.debuggingBackground", "statusBar.noFolderBackground",
+      "statusBarItem.errorBackground", "statusBarItem.remoteBackground", "statusBarItem.warningBackground", "textBlockQuote.background",
+      "textCodeBlock.background", "titleBar.activeBackground"
+    ],
+    "teal": [
+      "scmGraph.foreground2", "scmGraph.historyItemBaseRefColor", "symbolIcon.classForeground", "symbolIcon.interfaceForeground",
+      "symbolIcon.structForeground", "terminal.ansiBrightCyan", "terminal.ansiCyan"
+    ],
+    "teal/1C": [
+      "merge.currentContentBackground", "mergeEditor.conflict.input1.background"
+    ],
+    "teal/40": [
+      "merge.currentHeaderBackground"
+    ],
+    "work": [
+      "debugConsole.infoForeground", "editorGutter.modifiedBackground", "editorInfo.foreground", "editorOverviewRuler.modifiedForeground",
+      "gitDecoration.modifiedResourceForeground", "minimapGutter.modifiedBackground", "notificationsInfoIcon.foreground", "problemsInfoIcon.foreground",
+      "terminalCommandDecoration.successBackground"
+    ]
+  },
+  "code": [
+    {"color": "label", "scopes": ["comment", "punctuation.definition.comment"]},
+    {"color": "green", "scopes": ["string", "constant.other.symbol"]},
+    {"color": "orange", "scopes": ["constant.numeric", "constant.language", "support.constant"]},
+    {"color": "purple", "scopes": ["keyword", "storage", "keyword.operator.new"]},
+    {"color": "secondary", "scopes": ["keyword.operator", "punctuation", "meta.brace"]},
+    {"color": "blue", "scopes": ["entity.name.function", "support.function", "meta.function-call entity.name.function"]},
+    {"color": "teal", "scopes": ["entity.name.type", "entity.name.class", "support.type.primitive", "support.class", "support.class.component"]},
+    {"color": "pink", "scopes": ["entity.name.tag"]},
+    {"color": "amber", "scopes": ["entity.other.attribute-name"]},
+    {"color": "blue", "scopes": ["support.type.property-name", "meta.property-name"]},
+    {"color": "body", "scopes": ["variable", "support.variable"]},
+    {"color": "purple", "scopes": ["variable.css", "variable.argument.css"]}
+  ]
+}
