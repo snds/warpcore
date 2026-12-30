@@ -43,6 +43,8 @@ export function createLocal({ key, port, databaseUrl, web = WEB }: { key: string
 
   return {
     door,
+    /** The app's built files. */
+    web,
     /** Where this computer's own files go, beside the database. */
     folder: folder ? dirname(folder) : null,
     /** Before the database opens: its folder, made if it's new, and held by this server alone. */

@@ -23,6 +23,8 @@ import { createClaudeCode } from "./local/models/claude-code";
 import { createChecks } from "./integrations/checks";
 import { createClaude } from "./integrations/claude";
 import { createLessons } from "./learning/lessons";
+import { createEditor } from "./local/editor/editor";
+import { createLook } from "./local/editor/look";
 import { createHelper, noHelper } from "./local/models/helper";
 import { createLocalModels, OPENROUTER } from "./local/models/models";
 import type { AgentsThere } from "./local/models/server-agents";
@@ -368,6 +370,8 @@ const sourcesEngine = findEngine({ syServiceSocket: config.syServiceSocket, sySo
 const workspaceRepo = !local && ownWorkspace && config.sourcesKey && sourcesEngine?.kind === "standalone" ? createWorkspaceRepo({ dir: ownWorkspace, memory: dbRepoMemory(db), sealer: createSealer(config.sourcesKey) }) : null;
 await workspaceRepo?.start().catch((error: unknown) => console.error(`workspace repo: ${error instanceof Error ? error.message : "unknown"}`));
 const engineForChanges = sourcesEngine && (workspaceRepo?.around(sourcesEngine) ?? sourcesEngine);
+/** VS Code, for code mode. */
+const editor = local?.folder && "localKey" in config.access ? createEditor({ folder: join(local.folder, "editor"), key: config.access.localKey, appOrigin: `http://127.0.0.1:${config.port}`, look: createLook(local.web) }) : null;
 const app = createApp(
   auth,
   sessionStore,
@@ -393,7 +397,7 @@ const app = createApp(
   profiles,
   glance,
   engineForChanges,
-  localModels && tools && yourServer ? { models: localModels.thisComputer, tools, projects: createWorkspaceProjects({ store: projectStore, contexts: contextFolders, workspaceDir: config.workspaceDir, repos: tools.repos }), server: yourServer, pastWork, shell: createShell({ input: process.stdin, output: process.stdout }), upkeep: createUpkeep(), workspaceRepo: createWorkspaceForServer({ dir: config.workspaceDir, tools, server: yourServer }) } : null,
+  localModels && tools && yourServer ? { models: localModels.thisComputer, tools, projects: createWorkspaceProjects({ store: projectStore, contexts: contextFolders, workspaceDir: config.workspaceDir, repos: tools.repos }), server: yourServer, pastWork, shell: createShell({ input: process.stdin, output: process.stdout }), upkeep: createUpkeep(), editor, workspaceRepo: createWorkspaceForServer({ dir: config.workspaceDir, tools, server: yourServer }) } : null,
   push,
   tray,
   chatCopies,
@@ -442,6 +446,7 @@ const stop = () => {
   computer?.stop();
   door?.stop();
   localModels?.stop();
+  editor?.stop();
   yourServer?.stop();
   workspaceRepo?.stop();
   tools?.stop();

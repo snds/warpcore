@@ -1,0 +1,2104 @@
+{
+ "fonts": [
+  {
+   "id": "ms",
+   "src": [
+    {
+     "path": "./ms.woff2",
+     "format": "woff2"
+    }
+   ],
+   "weight": "normal",
+   "style": "normal"
+  },
+  {
+   "id": "msf",
+   "src": [
+    {
+     "path": "./msf.woff2",
+     "format": "woff2"
+    }
+   ],
+   "weight": "normal",
+   "style": "normal"
+  }
+ ],
+ "iconDefinitions": {
+  "add": {
+   "fontCharacter": "\\e145",
+   "fontId": "ms"
+  },
+  "plus": {
+   "fontCharacter": "\\e145",
+   "fontId": "ms"
+  },
+  "lightbulb": {
+   "fontCharacter": "\\e90f",
+   "fontId": "ms"
+  },
+  "lightbulb-autofix": {
+   "fontCharacter": "\\e90f",
+   "fontId": "ms"
+  },
+  "lightbulb-sparkle": {
+   "fontCharacter": "\\e90f",
+   "fontId": "ms"
+  },
+  "repo": {
+   "fontCharacter": "\\f53e",
+   "fontId": "ms"
+  },
+  "repo-delete": {
+   "fontCharacter": "\\e92e",
+   "fontId": "ms"
+  },
+  "repo-forked": {
+   "fontCharacter": "\\ebac",
+   "fontId": "ms"
+  },
+  "gist-fork": {
+   "fontCharacter": "\\ebac",
+   "fontId": "ms"
+  },
+  "git-pull-request": {
+   "fontCharacter": "\\eb98",
+   "fontId": "ms"
+  },
+  "record-keys": {
+   "fontCharacter": "\\e312",
+   "fontId": "ms"
+  },
+  "keyboard": {
+   "fontCharacter": "\\e312",
+   "fontId": "ms"
+  },
+  "tag": {
+   "fontCharacter": "\\f05b",
+   "fontId": "ms"
+  },
+  "person": {
+   "fontCharacter": "\\f0d3",
+   "fontId": "ms"
+  },
+  "person-add": {
+   "fontCharacter": "\\ea4d",
+   "fontId": "ms"
+  },
+  "source-control": {
+   "fontCharacter": "\\e97a",
+   "fontId": "ms"
+  },
+  "mirror": {
+   "fontCharacter": "\\e14d",
+   "fontId": "ms"
+  },
+  "star": {
+   "fontCharacter": "\\f09a",
+   "fontId": "ms"
+  },
+  "star-empty": {
+   "fontCharacter": "\\f09a",
+   "fontId": "ms"
+  },
+  "star-add": {
+   "fontCharacter": "\\f09a",
+   "fontId": "ms"
+  },
+  "star-full": {
+   "fontCharacter": "\\f09a",
+   "fontId": "ms"
+  },
+  "star-half": {
+   "fontCharacter": "\\e839",
+   "fontId": "ms"
+  },
+  "comment": {
+   "fontCharacter": "\\e0cb",
+   "fontId": "ms"
+  },
+  "comment-add": {
+   "fontCharacter": "\\e266",
+   "fontId": "ms"
+  },
+  "alert": {
+   "fontCharacter": "\\f083",
+   "fontId": "ms"
+  },
+  "warning": {
+   "fontCharacter": "\\f083",
+   "fontId": "ms"
+  },
+  "search": {
+   "fontCharacter": "\\ef7a",
+   "fontId": "ms"
+  },
+  "log-out": {
+   "fontCharacter": "\\e9ba",
+   "fontId": "ms"
+  },
+  "sign-out": {
+   "fontCharacter": "\\e9ba",
+   "fontId": "ms"
+  },
+  "log-in": {
+   "fontCharacter": "\\ea77",
+   "fontId": "ms"
+  },
+  "sign-in": {
+   "fontCharacter": "\\ea77",
+   "fontId": "ms"
+  },
+  "eye": {
+   "fontCharacter": "\\e8f4",
+   "fontId": "ms"
+  },
+  "eye-closed": {
+   "fontCharacter": "\\e8f5",
+   "fontId": "ms"
+  },
+  "circle-filled": {
+   "fontCharacter": "\\ef4a",
+   "fontId": "msf"
+  },
+  "primitive-dot": {
+   "fontCharacter": "\\ef4a",
+   "fontId": "msf"
+  },
+  "close-dirty": {
+   "fontCharacter": "\\ef4a",
+   "fontId": "msf"
+  },
+  "debug-breakpoint": {
+   "fontCharacter": "\\ef4a",
+   "fontId": "msf"
+  },
+  "debug-breakpoint-disabled": {
+   "fontCharacter": "\\ef4a",
+   "fontId": "msf"
+  },
+  "debug-hint": {
+   "fontCharacter": "\\ef4a",
+   "fontId": "msf"
+  },
+  "terminal-decoration-success": {
+   "fontCharacter": "\\ef4a",
+   "fontId": "msf"
+  },
+  "primitive-square": {
+   "fontCharacter": "\\eb36",
+   "fontId": "msf"
+  },
+  "edit": {
+   "fontCharacter": "\\f097",
+   "fontId": "ms"
+  },
+  "pencil": {
+   "fontCharacter": "\\f097",
+   "fontId": "ms"
+  },
+  "info": {
+   "fontCharacter": "\\e88e",
+   "fontId": "ms"
+  },
+  "lock": {
+   "fontCharacter": "\\e899",
+   "fontId": "ms"
+  },
+  "close": {
+   "fontCharacter": "\\e5cd",
+   "fontId": "ms"
+  },
+  "remove-close": {
+   "fontCharacter": "\\e5cd",
+   "fontId": "ms"
+  },
+  "x": {
+   "fontCharacter": "\\e5cd",
+   "fontId": "ms"
+  },
+  "sync": {
+   "fontCharacter": "\\e627",
+   "fontId": "ms"
+  },
+  "repo-sync": {
+   "fontCharacter": "\\e627",
+   "fontId": "ms"
+  },
+  "clone": {
+   "fontCharacter": "\\f090",
+   "fontId": "ms"
+  },
+  "desktop-download": {
+   "fontCharacter": "\\f090",
+   "fontId": "ms"
+  },
+  "beaker": {
+   "fontCharacter": "\\ea4b",
+   "fontId": "ms"
+  },
+  "vm": {
+   "fontCharacter": "\\e31e",
+   "fontId": "ms"
+  },
+  "device-desktop": {
+   "fontCharacter": "\\e31e",
+   "fontId": "ms"
+  },
+  "file": {
+   "fontCharacter": "\\e873",
+   "fontId": "ms"
+  },
+  "more": {
+   "fontCharacter": "\\e5d3",
+   "fontId": "ms"
+  },
+  "ellipsis": {
+   "fontCharacter": "\\e5d3",
+   "fontId": "ms"
+  },
+  "kebab-horizontal": {
+   "fontCharacter": "\\e5d3",
+   "fontId": "ms"
+  },
+  "mail-reply": {
+   "fontCharacter": "\\e15e",
+   "fontId": "ms"
+  },
+  "reply": {
+   "fontCharacter": "\\e15e",
+   "fontId": "ms"
+  },
+  "organization": {
+   "fontCharacter": "\\ea21",
+   "fontId": "ms"
+  },
+  "new-file": {
+   "fontCharacter": "\\e89c",
+   "fontId": "ms"
+  },
+  "file-add": {
+   "fontCharacter": "\\e89c",
+   "fontId": "ms"
+  },
+  "new-folder": {
+   "fontCharacter": "\\e2cc",
+   "fontId": "ms"
+  },
+  "file-directory-create": {
+   "fontCharacter": "\\e2cc",
+   "fontId": "ms"
+  },
+  "trash": {
+   "fontCharacter": "\\e92e",
+   "fontId": "ms"
+  },
+  "trashcan": {
+   "fontCharacter": "\\e92e",
+   "fontId": "ms"
+  },
+  "history": {
+   "fontCharacter": "\\e8b3",
+   "fontId": "ms"
+  },
+  "clock": {
+   "fontCharacter": "\\efd6",
+   "fontId": "ms"
+  },
+  "folder": {
+   "fontCharacter": "\\e2c7",
+   "fontId": "ms"
+  },
+  "file-directory": {
+   "fontCharacter": "\\e2c7",
+   "fontId": "ms"
+  },
+  "symbol-folder": {
+   "fontCharacter": "\\e2c7",
+   "fontId": "ms"
+  },
+  "logo-github": {
+   "fontCharacter": "\\e86f",
+   "fontId": "ms"
+  },
+  "github": {
+   "fontCharacter": "\\e86f",
+   "fontId": "ms"
+  },
+  "mark-github": {
+   "fontCharacter": "\\e86f",
+   "fontId": "ms"
+  },
+  "terminal": {
+   "fontCharacter": "\\eb8e",
+   "fontId": "ms"
+  },
+  "console": {
+   "fontCharacter": "\\eb8e",
+   "fontId": "ms"
+  },
+  "repl": {
+   "fontCharacter": "\\eb8e",
+   "fontId": "ms"
+  },
+  "zap": {
+   "fontCharacter": "\\ea0b",
+   "fontId": "ms"
+  },
+  "symbol-event": {
+   "fontCharacter": "\\ea0b",
+   "fontId": "ms"
+  },
+  "error": {
+   "fontCharacter": "\\f8b6",
+   "fontId": "ms"
+  },
+  "stop": {
+   "fontCharacter": "\\f8b6",
+   "fontId": "ms"
+  },
+  "variable": {
+   "fontCharacter": "\\ead3",
+   "fontId": "ms"
+  },
+  "symbol-variable": {
+   "fontCharacter": "\\ead3",
+   "fontId": "ms"
+  },
+  "array": {
+   "fontCharacter": "\\ead1",
+   "fontId": "ms"
+  },
+  "symbol-array": {
+   "fontCharacter": "\\ead1",
+   "fontId": "ms"
+  },
+  "symbol-module": {
+   "fontCharacter": "\\f720",
+   "fontId": "ms"
+  },
+  "symbol-package": {
+   "fontCharacter": "\\f720",
+   "fontId": "ms"
+  },
+  "symbol-namespace": {
+   "fontCharacter": "\\f720",
+   "fontId": "ms"
+  },
+  "symbol-object": {
+   "fontCharacter": "\\f720",
+   "fontId": "ms"
+  },
+  "symbol-method": {
+   "fontCharacter": "\\f866",
+   "fontId": "ms"
+  },
+  "symbol-function": {
+   "fontCharacter": "\\f866",
+   "fontId": "ms"
+  },
+  "symbol-constructor": {
+   "fontCharacter": "\\f866",
+   "fontId": "ms"
+  },
+  "symbol-boolean": {
+   "fontCharacter": "\\e9f6",
+   "fontId": "ms"
+  },
+  "symbol-null": {
+   "fontCharacter": "\\e9f6",
+   "fontId": "ms"
+  },
+  "symbol-numeric": {
+   "fontCharacter": "\\eac7",
+   "fontId": "ms"
+  },
+  "symbol-number": {
+   "fontCharacter": "\\eac7",
+   "fontId": "ms"
+  },
+  "symbol-structure": {
+   "fontCharacter": "\\e4fd",
+   "fontId": "ms"
+  },
+  "symbol-struct": {
+   "fontCharacter": "\\e4fd",
+   "fontId": "ms"
+  },
+  "symbol-parameter": {
+   "fontCharacter": "\\e429",
+   "fontId": "ms"
+  },
+  "symbol-type-parameter": {
+   "fontCharacter": "\\e429",
+   "fontId": "ms"
+  },
+  "symbol-key": {
+   "fontCharacter": "\\e262",
+   "fontId": "ms"
+  },
+  "symbol-text": {
+   "fontCharacter": "\\e262",
+   "fontId": "ms"
+  },
+  "symbol-reference": {
+   "fontCharacter": "\\e250",
+   "fontId": "ms"
+  },
+  "go-to-file": {
+   "fontCharacter": "\\eaf3",
+   "fontId": "ms"
+  },
+  "symbol-enum": {
+   "fontCharacter": "\\e896",
+   "fontId": "ms"
+  },
+  "symbol-value": {
+   "fontCharacter": "\\e896",
+   "fontId": "ms"
+  },
+  "symbol-ruler": {
+   "fontCharacter": "\\e41c",
+   "fontId": "ms"
+  },
+  "symbol-unit": {
+   "fontCharacter": "\\e41c",
+   "fontId": "ms"
+  },
+  "activate-breakpoints": {
+   "fontCharacter": "\\e9b6",
+   "fontId": "ms"
+  },
+  "archive": {
+   "fontCharacter": "\\e149",
+   "fontId": "ms"
+  },
+  "arrow-both": {
+   "fontCharacter": "\\f69b",
+   "fontId": "ms"
+  },
+  "arrow-down": {
+   "fontCharacter": "\\e5db",
+   "fontId": "ms"
+  },
+  "arrow-left": {
+   "fontCharacter": "\\e5c4",
+   "fontId": "ms"
+  },
+  "arrow-right": {
+   "fontCharacter": "\\e5c8",
+   "fontId": "ms"
+  },
+  "arrow-up": {
+   "fontCharacter": "\\e5d8",
+   "fontId": "ms"
+  },
+  "arrow-small-down": {
+   "fontCharacter": "\\e5db",
+   "fontId": "ms"
+  },
+  "arrow-small-left": {
+   "fontCharacter": "\\e5c4",
+   "fontId": "ms"
+  },
+  "arrow-small-right": {
+   "fontCharacter": "\\e5c8",
+   "fontId": "ms"
+  },
+  "arrow-small-up": {
+   "fontCharacter": "\\e5d8",
+   "fontId": "ms"
+  },
+  "bell": {
+   "fontCharacter": "\\e7f5",
+   "fontId": "ms"
+  },
+  "bell-dot": {
+   "fontCharacter": "\\f4fe",
+   "fontId": "ms"
+  },
+  "bell-slash": {
+   "fontCharacter": "\\e7f6",
+   "fontId": "ms"
+  },
+  "bell-slash-dot": {
+   "fontCharacter": "\\e7f6",
+   "fontId": "ms"
+  },
+  "bold": {
+   "fontCharacter": "\\e238",
+   "fontId": "ms"
+  },
+  "book": {
+   "fontCharacter": "\\ea19",
+   "fontId": "ms"
+  },
+  "bookmark": {
+   "fontCharacter": "\\e8e7",
+   "fontId": "ms"
+  },
+  "debug-breakpoint-conditional": {
+   "fontCharacter": "\\e8fd",
+   "fontId": "msf"
+  },
+  "debug-breakpoint-log": {
+   "fontCharacter": "\\e86b",
+   "fontId": "msf"
+  },
+  "briefcase": {
+   "fontCharacter": "\\e943",
+   "fontId": "ms"
+  },
+  "broadcast": {
+   "fontCharacter": "\\ebba",
+   "fontId": "ms"
+  },
+  "browser": {
+   "fontCharacter": "\\e069",
+   "fontId": "ms"
+  },
+  "bug": {
+   "fontCharacter": "\\e868",
+   "fontId": "ms"
+  },
+  "calendar": {
+   "fontCharacter": "\\e935",
+   "fontId": "ms"
+  },
+  "case-sensitive": {
+   "fontCharacter": "\\f6f1",
+   "fontId": "ms"
+  },
+  "check": {
+   "fontCharacter": "\\e668",
+   "fontId": "ms"
+  },
+  "checklist": {
+   "fontCharacter": "\\e6b1",
+   "fontId": "ms"
+  },
+  "chevron-down": {
+   "fontCharacter": "\\e313",
+   "fontId": "ms"
+  },
+  "drop-down-button": {
+   "fontCharacter": "\\e313",
+   "fontId": "ms"
+  },
+  "chevron-left": {
+   "fontCharacter": "\\e5cb",
+   "fontId": "ms"
+  },
+  "chevron-right": {
+   "fontCharacter": "\\e5cc",
+   "fontId": "ms"
+  },
+  "chevron-up": {
+   "fontCharacter": "\\e316",
+   "fontId": "ms"
+  },
+  "chrome-close": {
+   "fontCharacter": "\\e5cd",
+   "fontId": "ms"
+  },
+  "chrome-maximize": {
+   "fontCharacter": "\\e3c6",
+   "fontId": "ms"
+  },
+  "chrome-minimize": {
+   "fontCharacter": "\\e931",
+   "fontId": "ms"
+  },
+  "chrome-restore": {
+   "fontCharacter": "\\e3e0",
+   "fontId": "ms"
+  },
+  "circle-outline": {
+   "fontCharacter": "\\ef4a",
+   "fontId": "ms"
+  },
+  "circle": {
+   "fontCharacter": "\\ef4a",
+   "fontId": "ms"
+  },
+  "debug-breakpoint-unverified": {
+   "fontCharacter": "\\ef4a",
+   "fontId": "ms"
+  },
+  "terminal-decoration-incomplete": {
+   "fontCharacter": "\\ef4a",
+   "fontId": "ms"
+  },
+  "circle-slash": {
+   "fontCharacter": "\\f08c",
+   "fontId": "ms"
+  },
+  "clear-all": {
+   "fontCharacter": "\\e0b8",
+   "fontId": "ms"
+  },
+  "clippy": {
+   "fontCharacter": "\\e14f",
+   "fontId": "ms"
+  },
+  "close-all": {
+   "fontCharacter": "\\f745",
+   "fontId": "ms"
+  },
+  "cloud": {
+   "fontCharacter": "\\f15c",
+   "fontId": "ms"
+  },
+  "cloud-download": {
+   "fontCharacter": "\\e2c0",
+   "fontId": "ms"
+  },
+  "cloud-upload": {
+   "fontCharacter": "\\e2c3",
+   "fontId": "ms"
+  },
+  "code": {
+   "fontCharacter": "\\e86f",
+   "fontId": "ms"
+  },
+  "collapse-all": {
+   "fontCharacter": "\\e5d6",
+   "fontId": "ms"
+  },
+  "color-mode": {
+   "fontCharacter": "\\eb37",
+   "fontId": "ms"
+  },
+  "comment-discussion": {
+   "fontCharacter": "\\e8af",
+   "fontId": "ms"
+  },
+  "credit-card": {
+   "fontCharacter": "\\e8a1",
+   "fontId": "ms"
+  },
+  "dash": {
+   "fontCharacter": "\\e15b",
+   "fontId": "ms"
+  },
+  "dashboard": {
+   "fontCharacter": "\\e871",
+   "fontId": "ms"
+  },
+  "database": {
+   "fontCharacter": "\\f20e",
+   "fontId": "ms"
+  },
+  "debug-continue": {
+   "fontCharacter": "\\f7d0",
+   "fontId": "ms"
+  },
+  "debug-disconnect": {
+   "fontCharacter": "\\e16f",
+   "fontId": "ms"
+  },
+  "debug-pause": {
+   "fontCharacter": "\\e034",
+   "fontId": "ms"
+  },
+  "debug-restart": {
+   "fontCharacter": "\\f053",
+   "fontId": "ms"
+  },
+  "debug-start": {
+   "fontCharacter": "\\e037",
+   "fontId": "ms"
+  },
+  "debug-step-into": {
+   "fontCharacter": "\\f701",
+   "fontId": "ms"
+  },
+  "debug-step-out": {
+   "fontCharacter": "\\f700",
+   "fontId": "ms"
+  },
+  "debug-step-over": {
+   "fontCharacter": "\\f6ff",
+   "fontId": "ms"
+  },
+  "debug-stop": {
+   "fontCharacter": "\\e047",
+   "fontId": "ms"
+  },
+  "debug": {
+   "fontCharacter": "\\e868",
+   "fontId": "ms"
+  },
+  "debug-alt": {
+   "fontCharacter": "\\e868",
+   "fontId": "ms"
+  },
+  "debug-alt-small": {
+   "fontCharacter": "\\e868",
+   "fontId": "ms"
+  },
+  "debug-console": {
+   "fontCharacter": "\\eb8e",
+   "fontId": "ms"
+  },
+  "device-camera-video": {
+   "fontCharacter": "\\e04b",
+   "fontId": "ms"
+  },
+  "device-camera": {
+   "fontCharacter": "\\e412",
+   "fontId": "ms"
+  },
+  "device-mobile": {
+   "fontCharacter": "\\e7ba",
+   "fontId": "ms"
+  },
+  "diff-added": {
+   "fontCharacter": "\\e146",
+   "fontId": "ms"
+  },
+  "diff-modified": {
+   "fontCharacter": "\\f88d",
+   "fontId": "ms"
+  },
+  "diff-removed": {
+   "fontCharacter": "\\e909",
+   "fontId": "ms"
+  },
+  "diff-renamed": {
+   "fontCharacter": "\\e9a2",
+   "fontId": "ms"
+  },
+  "diff": {
+   "fontCharacter": "\\eb7d",
+   "fontId": "ms"
+  },
+  "diff-single": {
+   "fontCharacter": "\\ef42",
+   "fontId": "ms"
+  },
+  "diff-multiple": {
+   "fontCharacter": "\\eb7d",
+   "fontId": "ms"
+  },
+  "discard": {
+   "fontCharacter": "\\e166",
+   "fontId": "ms"
+  },
+  "editor-layout": {
+   "fontCharacter": "\\f674",
+   "fontId": "ms"
+  },
+  "empty-window": {
+   "fontCharacter": "\\e069",
+   "fontId": "ms"
+  },
+  "exclude": {
+   "fontCharacter": "\\eb80",
+   "fontId": "ms"
+  },
+  "extensions": {
+   "fontCharacter": "\\e87b",
+   "fontId": "ms"
+  },
+  "file-binary": {
+   "fontCharacter": "\\e873",
+   "fontId": "ms"
+  },
+  "file-code": {
+   "fontCharacter": "\\e86f",
+   "fontId": "ms"
+  },
+  "file-media": {
+   "fontCharacter": "\\e3f4",
+   "fontId": "ms"
+  },
+  "file-pdf": {
+   "fontCharacter": "\\e415",
+   "fontId": "ms"
+  },
+  "file-zip": {
+   "fontCharacter": "\\eb2c",
+   "fontId": "ms"
+  },
+  "files": {
+   "fontCharacter": "\\ebbd",
+   "fontId": "ms"
+  },
+  "filter": {
+   "fontCharacter": "\\e152",
+   "fontId": "ms"
+  },
+  "filter-filled": {
+   "fontCharacter": "\\e152",
+   "fontId": "ms"
+  },
+  "list-filter": {
+   "fontCharacter": "\\e152",
+   "fontId": "ms"
+  },
+  "flame": {
+   "fontCharacter": "\\ef55",
+   "fontId": "ms"
+  },
+  "fold-down": {
+   "fontCharacter": "\\e5cf",
+   "fontId": "ms"
+  },
+  "fold-up": {
+   "fontCharacter": "\\e5ce",
+   "fontId": "ms"
+  },
+  "fold": {
+   "fontCharacter": "\\e5d6",
+   "fontId": "ms"
+  },
+  "unfold": {
+   "fontCharacter": "\\e5d7",
+   "fontId": "ms"
+  },
+  "folder-active": {
+   "fontCharacter": "\\e2c7",
+   "fontId": "ms"
+  },
+  "folder-opened": {
+   "fontCharacter": "\\e2c8",
+   "fontId": "ms"
+  },
+  "gear": {
+   "fontCharacter": "\\e8b8",
+   "fontId": "ms"
+  },
+  "gift": {
+   "fontCharacter": "\\e8f6",
+   "fontId": "ms"
+  },
+  "git-commit": {
+   "fontCharacter": "\\eaf5",
+   "fontId": "ms"
+  },
+  "git-compare": {
+   "fontCharacter": "\\e915",
+   "fontId": "ms"
+  },
+  "compare-changes": {
+   "fontCharacter": "\\e915",
+   "fontId": "ms"
+  },
+  "git-merge": {
+   "fontCharacter": "\\eb98",
+   "fontId": "ms"
+  },
+  "globe": {
+   "fontCharacter": "\\ea07",
+   "fontId": "ms"
+  },
+  "graph": {
+   "fontCharacter": "\\e26b",
+   "fontId": "ms"
+  },
+  "graph-left": {
+   "fontCharacter": "\\e26b",
+   "fontId": "ms"
+  },
+  "graph-line": {
+   "fontCharacter": "\\e6e1",
+   "fontId": "ms"
+  },
+  "gripper": {
+   "fontCharacter": "\\e945",
+   "fontId": "ms"
+  },
+  "grabber": {
+   "fontCharacter": "\\e25d",
+   "fontId": "ms"
+  },
+  "heart": {
+   "fontCharacter": "\\e87e",
+   "fontId": "ms"
+  },
+  "home": {
+   "fontCharacter": "\\e9b2",
+   "fontId": "ms"
+  },
+  "horizontal-rule": {
+   "fontCharacter": "\\f108",
+   "fontId": "ms"
+  },
+  "inbox": {
+   "fontCharacter": "\\e156",
+   "fontId": "ms"
+  },
+  "issues": {
+   "fontCharacter": "\\e39e",
+   "fontId": "ms"
+  },
+  "italic": {
+   "fontCharacter": "\\e23f",
+   "fontId": "ms"
+  },
+  "json": {
+   "fontCharacter": "\\ead3",
+   "fontId": "ms"
+  },
+  "bracket": {
+   "fontCharacter": "\\ead3",
+   "fontId": "ms"
+  },
+  "kebab-vertical": {
+   "fontCharacter": "\\e5d4",
+   "fontId": "ms"
+  },
+  "key": {
+   "fontCharacter": "\\e73c",
+   "fontId": "ms"
+  },
+  "law": {
+   "fontCharacter": "\\eaf6",
+   "fontId": "ms"
+  },
+  "link-external": {
+   "fontCharacter": "\\e89e",
+   "fontId": "ms"
+  },
+  "link": {
+   "fontCharacter": "\\e250",
+   "fontId": "ms"
+  },
+  "list-ordered": {
+   "fontCharacter": "\\e242",
+   "fontId": "ms"
+  },
+  "list-unordered": {
+   "fontCharacter": "\\e241",
+   "fontId": "ms"
+  },
+  "list-flat": {
+   "fontCharacter": "\\e241",
+   "fontId": "ms"
+  },
+  "list-tree": {
+   "fontCharacter": "\\e97a",
+   "fontId": "ms"
+  },
+  "list-selection": {
+   "fontCharacter": "\\e6b1",
+   "fontId": "ms"
+  },
+  "loading": {
+   "fontCharacter": "\\e9d0",
+   "fontId": "ms"
+  },
+  "location": {
+   "fontCharacter": "\\e55e",
+   "fontId": "ms"
+  },
+  "mail": {
+   "fontCharacter": "\\e159",
+   "fontId": "ms"
+  },
+  "markdown": {
+   "fontCharacter": "\\f552",
+   "fontId": "ms"
+  },
+  "megaphone": {
+   "fontCharacter": "\\ef49",
+   "fontId": "ms"
+  },
+  "mention": {
+   "fontCharacter": "\\e0e6",
+   "fontId": "ms"
+  },
+  "milestone": {
+   "fontCharacter": "\\f0c6",
+   "fontId": "ms"
+  },
+  "move": {
+   "fontCharacter": "\\e89f",
+   "fontId": "ms"
+  },
+  "multiple-windows": {
+   "fontCharacter": "\\e6fa",
+   "fontId": "ms"
+  },
+  "mute": {
+   "fontCharacter": "\\e04f",
+   "fontId": "ms"
+  },
+  "unmute": {
+   "fontCharacter": "\\e050",
+   "fontId": "ms"
+  },
+  "new-session": {
+   "fontCharacter": "\\f88d",
+   "fontId": "ms"
+  },
+  "no-newline": {
+   "fontCharacter": "\\e31b",
+   "fontId": "ms"
+  },
+  "newline": {
+   "fontCharacter": "\\e31b",
+   "fontId": "ms"
+  },
+  "note": {
+   "fontCharacter": "\\e66d",
+   "fontId": "ms"
+  },
+  "open-preview": {
+   "fontCharacter": "\\f1c5",
+   "fontId": "ms"
+  },
+  "preview": {
+   "fontCharacter": "\\f1c5",
+   "fontId": "ms"
+  },
+  "package": {
+   "fontCharacter": "\\f569",
+   "fontId": "ms"
+  },
+  "paintcan": {
+   "fontCharacter": "\\e243",
+   "fontId": "ms"
+  },
+  "pin": {
+   "fontCharacter": "\\f027",
+   "fontId": "ms"
+  },
+  "pinned": {
+   "fontCharacter": "\\f027",
+   "fontId": "msf"
+  },
+  "pinned-dirty": {
+   "fontCharacter": "\\f027",
+   "fontId": "msf"
+  },
+  "unpin": {
+   "fontCharacter": "\\e6f9",
+   "fontId": "ms"
+  },
+  "play": {
+   "fontCharacter": "\\e037",
+   "fontId": "ms"
+  },
+  "run": {
+   "fontCharacter": "\\e037",
+   "fontId": "ms"
+  },
+  "play-circle": {
+   "fontCharacter": "\\e1c4",
+   "fontId": "ms"
+  },
+  "plug": {
+   "fontCharacter": "\\e63c",
+   "fontId": "ms"
+  },
+  "preserve-case": {
+   "fontCharacter": "\\f6f1",
+   "fontId": "ms"
+  },
+  "project": {
+   "fontCharacter": "\\eb7f",
+   "fontId": "ms"
+  },
+  "question": {
+   "fontCharacter": "\\e8fd",
+   "fontId": "ms"
+  },
+  "quote": {
+   "fontCharacter": "\\e244",
+   "fontId": "ms"
+  },
+  "radio-tower": {
+   "fontCharacter": "\\ebba",
+   "fontId": "ms"
+  },
+  "reactions": {
+   "fontCharacter": "\\e1d3",
+   "fontId": "ms"
+  },
+  "references": {
+   "fontCharacter": "\\f02f",
+   "fontId": "ms"
+  },
+  "refresh": {
+   "fontCharacter": "\\e5d5",
+   "fontId": "ms"
+  },
+  "regex": {
+   "fontCharacter": "\\f750",
+   "fontId": "ms"
+  },
+  "remote-explorer": {
+   "fontCharacter": "\\e326",
+   "fontId": "ms"
+  },
+  "remote": {
+   "fontCharacter": "\\e86f",
+   "fontId": "ms"
+  },
+  "remove": {
+   "fontCharacter": "\\e15b",
+   "fontId": "ms"
+  },
+  "replace-all": {
+   "fontCharacter": "\\e881",
+   "fontId": "ms"
+  },
+  "replace": {
+   "fontCharacter": "\\e8d4",
+   "fontId": "ms"
+  },
+  "repo-clone": {
+   "fontCharacter": "\\f090",
+   "fontId": "ms"
+  },
+  "repo-force-push": {
+   "fontCharacter": "\\f09b",
+   "fontId": "ms"
+  },
+  "repo-pull": {
+   "fontCharacter": "\\f090",
+   "fontId": "ms"
+  },
+  "repo-push": {
+   "fontCharacter": "\\f09b",
+   "fontId": "ms"
+  },
+  "repo-fetch": {
+   "fontCharacter": "\\e627",
+   "fontId": "ms"
+  },
+  "git-fetch": {
+   "fontCharacter": "\\e627",
+   "fontId": "ms"
+  },
+  "report": {
+   "fontCharacter": "\\f052",
+   "fontId": "ms"
+  },
+  "rocket": {
+   "fontCharacter": "\\eb9b",
+   "fontId": "ms"
+  },
+  "root-folder": {
+   "fontCharacter": "\\e2c7",
+   "fontId": "ms"
+  },
+  "root-folder-opened": {
+   "fontCharacter": "\\e2c8",
+   "fontId": "ms"
+  },
+  "run-all": {
+   "fontCharacter": "\\e01f",
+   "fontId": "ms"
+  },
+  "run-above": {
+   "fontCharacter": "\\e5d8",
+   "fontId": "ms"
+  },
+  "run-below": {
+   "fontCharacter": "\\e5db",
+   "fontId": "ms"
+  },
+  "run-errors": {
+   "fontCharacter": "\\e042",
+   "fontId": "ms"
+  },
+  "run-coverage": {
+   "fontCharacter": "\\e9e0",
+   "fontId": "ms"
+  },
+  "run-all-coverage": {
+   "fontCharacter": "\\e9e0",
+   "fontId": "ms"
+  },
+  "coverage": {
+   "fontCharacter": "\\e9e0",
+   "fontId": "ms"
+  },
+  "debug-all": {
+   "fontCharacter": "\\e868",
+   "fontId": "ms"
+  },
+  "debug-coverage": {
+   "fontCharacter": "\\e9e0",
+   "fontId": "ms"
+  },
+  "debug-rerun": {
+   "fontCharacter": "\\e042",
+   "fontId": "ms"
+  },
+  "save-all": {
+   "fontCharacter": "\\e161",
+   "fontId": "ms"
+  },
+  "save-as": {
+   "fontCharacter": "\\eb60",
+   "fontId": "ms"
+  },
+  "save": {
+   "fontCharacter": "\\e161",
+   "fontId": "ms"
+  },
+  "screen-full": {
+   "fontCharacter": "\\f1ce",
+   "fontId": "ms"
+  },
+  "screen-normal": {
+   "fontCharacter": "\\f1cf",
+   "fontId": "ms"
+  },
+  "search-stop": {
+   "fontCharacter": "\\ea76",
+   "fontId": "ms"
+  },
+  "search-fuzzy": {
+   "fontCharacter": "\\e3a5",
+   "fontId": "ms"
+  },
+  "server": {
+   "fontCharacter": "\\e875",
+   "fontId": "ms"
+  },
+  "settings-gear": {
+   "fontCharacter": "\\e8b8",
+   "fontId": "ms"
+  },
+  "settings": {
+   "fontCharacter": "\\e429",
+   "fontId": "ms"
+  },
+  "shield": {
+   "fontCharacter": "\\e9e0",
+   "fontId": "ms"
+  },
+  "smiley": {
+   "fontCharacter": "\\ea22",
+   "fontId": "ms"
+  },
+  "split-horizontal": {
+   "fontCharacter": "\\f674",
+   "fontId": "ms"
+  },
+  "split-vertical": {
+   "fontCharacter": "\\f676",
+   "fontId": "ms"
+  },
+  "symbol-class": {
+   "fontCharacter": "\\e72c",
+   "fontId": "ms"
+  },
+  "symbol-color": {
+   "fontCharacter": "\\e40a",
+   "fontId": "ms"
+  },
+  "symbol-constant": {
+   "fontCharacter": "\\f045",
+   "fontId": "ms"
+  },
+  "symbol-enum-member": {
+   "fontCharacter": "\\e896",
+   "fontId": "ms"
+  },
+  "symbol-field": {
+   "fontCharacter": "\\e893",
+   "fontId": "ms"
+  },
+  "symbol-file": {
+   "fontCharacter": "\\e873",
+   "fontId": "ms"
+  },
+  "symbol-interface": {
+   "fontCharacter": "\\e9f4",
+   "fontId": "ms"
+  },
+  "symbol-keyword": {
+   "fontCharacter": "\\e73c",
+   "fontId": "ms"
+  },
+  "symbol-misc": {
+   "fontCharacter": "\\e5d3",
+   "fontId": "ms"
+  },
+  "symbol-operator": {
+   "fontCharacter": "\\ea5f",
+   "fontId": "ms"
+  },
+  "symbol-property": {
+   "fontCharacter": "\\f8cd",
+   "fontId": "ms"
+  },
+  "wrench": {
+   "fontCharacter": "\\f8cd",
+   "fontId": "ms"
+  },
+  "symbol-snippet": {
+   "fontCharacter": "\\e14e",
+   "fontId": "ms"
+  },
+  "symbol-string": {
+   "fontCharacter": "\\f6f0",
+   "fontId": "ms"
+  },
+  "tasklist": {
+   "fontCharacter": "\\e6b1",
+   "fontId": "ms"
+  },
+  "text-size": {
+   "fontCharacter": "\\e245",
+   "fontId": "ms"
+  },
+  "three-bars": {
+   "fontCharacter": "\\e5d2",
+   "fontId": "ms"
+  },
+  "menu": {
+   "fontCharacter": "\\e5d2",
+   "fontId": "ms"
+  },
+  "tools": {
+   "fontCharacter": "\\f8cd",
+   "fontId": "ms"
+  },
+  "triangle-down": {
+   "fontCharacter": "\\e5c5",
+   "fontId": "ms"
+  },
+  "triangle-left": {
+   "fontCharacter": "\\e5de",
+   "fontId": "ms"
+  },
+  "triangle-right": {
+   "fontCharacter": "\\e5df",
+   "fontId": "ms"
+  },
+  "triangle-up": {
+   "fontCharacter": "\\e5c7",
+   "fontId": "ms"
+  },
+  "unlock": {
+   "fontCharacter": "\\e898",
+   "fontId": "ms"
+  },
+  "verified": {
+   "fontCharacter": "\\ef76",
+   "fontId": "ms"
+  },
+  "verified-filled": {
+   "fontCharacter": "\\ef76",
+   "fontId": "msf"
+  },
+  "versions": {
+   "fontCharacter": "\\e8b3",
+   "fontId": "ms"
+  },
+  "watch": {
+   "fontCharacter": "\\e334",
+   "fontId": "ms"
+  },
+  "whitespace": {
+   "fontCharacter": "\\e256",
+   "fontId": "ms"
+  },
+  "whole-word": {
+   "fontCharacter": "\\f6f0",
+   "fontId": "ms"
+  },
+  "window": {
+   "fontCharacter": "\\e069",
+   "fontId": "ms"
+  },
+  "word-wrap": {
+   "fontCharacter": "\\e25b",
+   "fontId": "ms"
+  },
+  "zoom-in": {
+   "fontCharacter": "\\e8ff",
+   "fontId": "ms"
+  },
+  "zoom-out": {
+   "fontCharacter": "\\e900",
+   "fontId": "ms"
+  },
+  "debug-stackframe-active": {
+   "fontCharacter": "\\e037",
+   "fontId": "msf"
+  },
+  "debug-stackframe": {
+   "fontCharacter": "\\e037",
+   "fontId": "msf"
+  },
+  "debug-stackframe-focused": {
+   "fontCharacter": "\\e037",
+   "fontId": "msf"
+  },
+  "call-incoming": {
+   "fontCharacter": "\\e0b5",
+   "fontId": "ms"
+  },
+  "call-outgoing": {
+   "fontCharacter": "\\e0b2",
+   "fontId": "ms"
+  },
+  "expand-all": {
+   "fontCharacter": "\\e5d7",
+   "fontId": "ms"
+  },
+  "feedback": {
+   "fontCharacter": "\\e560",
+   "fontId": "ms"
+  },
+  "account": {
+   "fontCharacter": "\\f20b",
+   "fontId": "ms"
+  },
+  "library": {
+   "fontCharacter": "\\e02f",
+   "fontId": "ms"
+  },
+  "output": {
+   "fontCharacter": "\\ef42",
+   "fontId": "ms"
+  },
+  "server-process": {
+   "fontCharacter": "\\e322",
+   "fontId": "ms"
+  },
+  "pass": {
+   "fontCharacter": "\\f0be",
+   "fontId": "ms"
+  },
+  "issue-closed": {
+   "fontCharacter": "\\f0be",
+   "fontId": "ms"
+  },
+  "pass-filled": {
+   "fontCharacter": "\\f0be",
+   "fontId": "msf"
+  },
+  "stop-circle": {
+   "fontCharacter": "\\ef71",
+   "fontId": "ms"
+  },
+  "record": {
+   "fontCharacter": "\\e837",
+   "fontId": "ms"
+  },
+  "export": {
+   "fontCharacter": "\\e6b8",
+   "fontId": "ms"
+  },
+  "magnet": {
+   "fontCharacter": "\\ea52",
+   "fontId": "ms"
+  },
+  "notebook": {
+   "fontCharacter": "\\f53e",
+   "fontId": "ms"
+  },
+  "redo": {
+   "fontCharacter": "\\e15a",
+   "fontId": "ms"
+  },
+  "check-all": {
+   "fontCharacter": "\\e877",
+   "fontId": "ms"
+  },
+  "circle-large-filled": {
+   "fontCharacter": "\\ef4a",
+   "fontId": "msf"
+  },
+  "circle-large": {
+   "fontCharacter": "\\ef4a",
+   "fontId": "ms"
+  },
+  "circle-large-outline": {
+   "fontCharacter": "\\ef4a",
+   "fontId": "ms"
+  },
+  "table": {
+   "fontCharacter": "\\f191",
+   "fontId": "ms"
+  },
+  "type-hierarchy": {
+   "fontCharacter": "\\e97a",
+   "fontId": "ms"
+  },
+  "type-hierarchy-sub": {
+   "fontCharacter": "\\e97a",
+   "fontId": "ms"
+  },
+  "type-hierarchy-super": {
+   "fontCharacter": "\\e97a",
+   "fontId": "ms"
+  },
+  "git-pull-request-create": {
+   "fontCharacter": "\\eb98",
+   "fontId": "ms"
+  },
+  "workspace-trusted": {
+   "fontCharacter": "\\f013",
+   "fontId": "ms"
+  },
+  "workspace-untrusted": {
+   "fontCharacter": "\\f014",
+   "fontId": "ms"
+  },
+  "workspace-unknown": {
+   "fontCharacter": "\\e9e0",
+   "fontId": "ms"
+  },
+  "terminal-bash": {
+   "fontCharacter": "\\eb8e",
+   "fontId": "ms"
+  },
+  "arrow-swap": {
+   "fontCharacter": "\\e8d4",
+   "fontId": "ms"
+  },
+  "copy": {
+   "fontCharacter": "\\e14d",
+   "fontId": "ms"
+  },
+  "wand": {
+   "fontCharacter": "\\e663",
+   "fontId": "ms"
+  },
+  "debug-line-by-line": {
+   "fontCharacter": "\\e241",
+   "fontId": "ms"
+  },
+  "inspect": {
+   "fontCharacter": "\\f772",
+   "fontId": "ms"
+  },
+  "layers": {
+   "fontCharacter": "\\e53b",
+   "fontId": "ms"
+  },
+  "compass": {
+   "fontCharacter": "\\e87a",
+   "fontId": "ms"
+  },
+  "issue-draft": {
+   "fontCharacter": "\\e39e",
+   "fontId": "ms"
+  },
+  "debug-continue-small": {
+   "fontCharacter": "\\f7d0",
+   "fontId": "ms"
+  },
+  "layout": {
+   "fontCharacter": "\\e99b",
+   "fontId": "ms"
+  },
+  "layout-sidebar-left": {
+   "fontCharacter": "\\f716",
+   "fontId": "ms"
+  },
+  "layout-sidebar-left-off": {
+   "fontCharacter": "\\f716",
+   "fontId": "ms"
+  },
+  "layout-sidebar-right": {
+   "fontCharacter": "\\f704",
+   "fontId": "ms"
+  },
+  "layout-sidebar-right-off": {
+   "fontCharacter": "\\f704",
+   "fontId": "ms"
+  },
+  "layout-panel": {
+   "fontCharacter": "\\f729",
+   "fontId": "ms"
+  },
+  "layout-panel-off": {
+   "fontCharacter": "\\f729",
+   "fontId": "ms"
+  },
+  "layout-centered": {
+   "fontCharacter": "\\e00f",
+   "fontId": "ms"
+  },
+  "target": {
+   "fontCharacter": "\\e719",
+   "fontId": "ms"
+  },
+  "map": {
+   "fontCharacter": "\\e55b",
+   "fontId": "ms"
+  },
+  "map-vertical": {
+   "fontCharacter": "\\e55b",
+   "fontId": "ms"
+  },
+  "comment-unresolved": {
+   "fontCharacter": "\\f189",
+   "fontId": "ms"
+  },
+  "comment-draft": {
+   "fontCharacter": "\\e0cb",
+   "fontId": "ms"
+  },
+  "send": {
+   "fontCharacter": "\\e5d8",
+   "fontId": "ms"
+  },
+  "sparkle": {
+   "fontCharacter": "\\e65f",
+   "fontId": "ms"
+  },
+  "insert": {
+   "fontCharacter": "\\e145",
+   "fontId": "ms"
+  },
+  "circle-small-filled": {
+   "fontCharacter": "\\e061",
+   "fontId": "msf"
+  },
+  "circle-small": {
+   "fontCharacter": "\\e061",
+   "fontId": "ms"
+  },
+  "surround-with": {
+   "fontCharacter": "\\ead3",
+   "fontId": "ms"
+  },
+  "share": {
+   "fontCharacter": "\\e6b8",
+   "fontId": "ms"
+  },
+  "git-stash": {
+   "fontCharacter": "\\e1a1",
+   "fontId": "ms"
+  },
+  "git-stash-apply": {
+   "fontCharacter": "\\e169",
+   "fontId": "ms"
+  },
+  "git-stash-pop": {
+   "fontCharacter": "\\e169",
+   "fontId": "ms"
+  },
+  "go-to-search": {
+   "fontCharacter": "\\f02f",
+   "fontId": "ms"
+  },
+  "percentage": {
+   "fontCharacter": "\\eb58",
+   "fontId": "ms"
+  },
+  "attach": {
+   "fontCharacter": "\\e226",
+   "fontId": "ms"
+  },
+  "code-review": {
+   "fontCharacter": "\\e560",
+   "fontId": "ms"
+  },
+  "robot": {
+   "fontCharacter": "\\f06c",
+   "fontId": "ms"
+  },
+  "agent": {
+   "fontCharacter": "\\f06c",
+   "fontId": "ms"
+  },
+  "flag": {
+   "fontCharacter": "\\f0c6",
+   "fontId": "ms"
+  },
+  "merge": {
+   "fontCharacter": "\\eb98",
+   "fontId": "ms"
+  },
+  "combine": {
+   "fontCharacter": "\\eb98",
+   "fontId": "ms"
+  },
+  "file-text": {
+   "fontCharacter": "\\ef42",
+   "fontId": "ms"
+  },
+  "rename": {
+   "fontCharacter": "\\f097",
+   "fontId": "ms"
+  },
+  "quotes": {
+   "fontCharacter": "\\e244",
+   "fontId": "ms"
+  },
+  "run-with-deps": {
+   "fontCharacter": "\\e05f",
+   "fontId": "ms"
+  },
+  "skip": {
+   "fontCharacter": "\\e044",
+   "fontId": "ms"
+  },
+  "merge-into": {
+   "fontCharacter": "\\eb98",
+   "fontId": "ms"
+  },
+  "git-branch": {
+   "fontCharacter": "\\e97a",
+   "fontId": "ms"
+  },
+  "git-branch-create": {
+   "fontCharacter": "\\e97a",
+   "fontId": "ms"
+  },
+  "git-branch-changes": {
+   "fontCharacter": "\\e97a",
+   "fontId": "ms"
+  },
+  "git-branch-staged-changes": {
+   "fontCharacter": "\\e97a",
+   "fontId": "ms"
+  },
+  "git-branch-conflicts": {
+   "fontCharacter": "\\e97a",
+   "fontId": "ms"
+  },
+  "git-branch-checkout": {
+   "fontCharacter": "\\e97a",
+   "fontId": "ms"
+  },
+  "forward": {
+   "fontCharacter": "\\e5c8",
+   "fontId": "ms"
+  },
+  "download": {
+   "fontCharacter": "\\f090",
+   "fontId": "ms"
+  },
+  "open-in-window": {
+   "fontCharacter": "\\e89e",
+   "fontId": "ms"
+  },
+  "share-window": {
+   "fontCharacter": "\\e6b8",
+   "fontId": "ms"
+  },
+  "folder-library": {
+   "fontCharacter": "\\ebbd",
+   "fontId": "ms"
+  },
+  "file-submodule": {
+   "fontCharacter": "\\ebbd",
+   "fontId": "ms"
+  },
+  "bracket-dot": {
+   "fontCharacter": "\\ead3",
+   "fontId": "ms"
+  },
+  "bracket-error": {
+   "fontCharacter": "\\ead3",
+   "fontId": "ms"
+  },
+  "error-small": {
+   "fontCharacter": "\\f8b6",
+   "fontId": "ms"
+  },
+  "terminal-decoration-error": {
+   "fontCharacter": "\\f8b6",
+   "fontId": "ms"
+  },
+  "terminal-decoration-mark": {
+   "fontCharacter": "\\e061",
+   "fontId": "msf"
+  },
+  "debug-stackframe-dot": {
+   "fontCharacter": "\\e061",
+   "fontId": "msf"
+  },
+  "close-small": {
+   "fontCharacter": "\\e5cd",
+   "fontId": "ms"
+  },
+  "add-small": {
+   "fontCharacter": "\\e145",
+   "fontId": "ms"
+  },
+  "remove-small": {
+   "fontCharacter": "\\e15b",
+   "fontId": "ms"
+  },
+  "important": {
+   "fontCharacter": "\\e645",
+   "fontId": "ms"
+  },
+  "indent": {
+   "fontCharacter": "\\e23e",
+   "fontId": "ms"
+  },
+  "blank": {
+   "fontCharacter": "\\20",
+   "fontId": "ms"
+  },
+  "graph-scatter": {
+   "fontCharacter": "\\e268",
+   "fontId": "ms"
+  },
+  "pie-chart": {
+   "fontCharacter": "\\f0da",
+   "fontId": "ms"
+  },
+  "symbol-method-arrow": {
+   "fontCharacter": "\\f866",
+   "fontId": "ms"
+  },
+  "mic": {
+   "fontCharacter": "\\e31d",
+   "fontId": "ms"
+  },
+  "compare": {
+   "fontCharacter": "\\e3b9",
+   "fontId": "ms"
+  },
+  "worktree": {
+   "fontCharacter": "\\e97a",
+   "fontId": "ms"
+  },
+  "search-large": {
+   "fontCharacter": "\\ef7a",
+   "fontId": "ms"
+  },
+  "ports": {
+   "fontCharacter": "\\e9f4",
+   "fontId": "ms"
+  },
+  "add-compact": {
+   "fontCharacter": "\\e145",
+   "fontId": "ms"
+  },
+  "lightbulb-compact": {
+   "fontCharacter": "\\e90f",
+   "fontId": "ms"
+  },
+  "repo-compact": {
+   "fontCharacter": "\\f53e",
+   "fontId": "ms"
+  },
+  "repo-forked-compact": {
+   "fontCharacter": "\\ebac",
+   "fontId": "ms"
+  },
+  "record-keys-compact": {
+   "fontCharacter": "\\e312",
+   "fontId": "ms"
+  },
+  "comment-compact": {
+   "fontCharacter": "\\e0cb",
+   "fontId": "ms"
+  },
+  "warning-compact": {
+   "fontCharacter": "\\f083",
+   "fontId": "ms"
+  },
+  "search-compact": {
+   "fontCharacter": "\\ef7a",
+   "fontId": "ms"
+  },
+  "circle-filled-compact": {
+   "fontCharacter": "\\ef4a",
+   "fontId": "msf"
+  },
+  "edit-compact": {
+   "fontCharacter": "\\f097",
+   "fontId": "ms"
+  },
+  "close-compact": {
+   "fontCharacter": "\\e5cd",
+   "fontId": "ms"
+  },
+  "sync-compact": {
+   "fontCharacter": "\\e627",
+   "fontId": "ms"
+  },
+  "beaker-compact": {
+   "fontCharacter": "\\ea4b",
+   "fontId": "ms"
+  },
+  "vm-compact": {
+   "fontCharacter": "\\e31e",
+   "fontId": "ms"
+  },
+  "folder-compact": {
+   "fontCharacter": "\\e2c7",
+   "fontId": "ms"
+  },
+  "terminal-compact": {
+   "fontCharacter": "\\eb8e",
+   "fontId": "ms"
+  },
+  "error-compact": {
+   "fontCharacter": "\\f8b6",
+   "fontId": "ms"
+  },
+  "arrow-up-compact": {
+   "fontCharacter": "\\e5d8",
+   "fontId": "ms"
+  },
+  "book-compact": {
+   "fontCharacter": "\\ea19",
+   "fontId": "ms"
+  },
+  "check-compact": {
+   "fontCharacter": "\\e668",
+   "fontId": "ms"
+  },
+  "checklist-compact": {
+   "fontCharacter": "\\e6b1",
+   "fontId": "ms"
+  },
+  "chevron-down-compact": {
+   "fontCharacter": "\\e313",
+   "fontId": "ms"
+  },
+  "chevron-left-compact": {
+   "fontCharacter": "\\e5cb",
+   "fontId": "ms"
+  },
+  "chevron-right-compact": {
+   "fontCharacter": "\\e5cc",
+   "fontId": "ms"
+  },
+  "chevron-up-compact": {
+   "fontCharacter": "\\e316",
+   "fontId": "ms"
+  },
+  "circle-slash-compact": {
+   "fontCharacter": "\\f08c",
+   "fontId": "ms"
+  },
+  "cloud-compact": {
+   "fontCharacter": "\\f15c",
+   "fontId": "ms"
+  },
+  "cloud-download-compact": {
+   "fontCharacter": "\\e2c0",
+   "fontId": "ms"
+  },
+  "cloud-upload-compact": {
+   "fontCharacter": "\\e2c3",
+   "fontId": "ms"
+  },
+  "collapse-all-compact": {
+   "fontCharacter": "\\e5d6",
+   "fontId": "ms"
+  },
+  "debug-disconnect-compact": {
+   "fontCharacter": "\\e16f",
+   "fontId": "ms"
+  },
+  "file-media-compact": {
+   "fontCharacter": "\\e3f4",
+   "fontId": "ms"
+  },
+  "folder-opened-compact": {
+   "fontCharacter": "\\e2c8",
+   "fontId": "ms"
+  },
+  "gear-compact": {
+   "fontCharacter": "\\e8b8",
+   "fontId": "ms"
+  },
+  "loading-compact": {
+   "fontCharacter": "\\e9d0",
+   "fontId": "ms"
+  },
+  "run-compact": {
+   "fontCharacter": "\\e037",
+   "fontId": "ms"
+  },
+  "project-compact": {
+   "fontCharacter": "\\eb7f",
+   "fontId": "ms"
+  },
+  "refresh-compact": {
+   "fontCharacter": "\\e5d5",
+   "fontId": "ms"
+  },
+  "remote-compact": {
+   "fontCharacter": "\\e86f",
+   "fontId": "ms"
+  },
+  "rocket-compact": {
+   "fontCharacter": "\\eb9b",
+   "fontId": "ms"
+  },
+  "settings-compact": {
+   "fontCharacter": "\\e429",
+   "fontId": "ms"
+  },
+  "shield-compact": {
+   "fontCharacter": "\\e9e0",
+   "fontId": "ms"
+  },
+  "symbol-color-compact": {
+   "fontCharacter": "\\e40a",
+   "fontId": "ms"
+  },
+  "tools-compact": {
+   "fontCharacter": "\\f8cd",
+   "fontId": "ms"
+  },
+  "window-compact": {
+   "fontCharacter": "\\e069",
+   "fontId": "ms"
+  },
+  "library-compact": {
+   "fontCharacter": "\\e02f",
+   "fontId": "ms"
+  },
+  "pass-compact": {
+   "fontCharacter": "\\f0be",
+   "fontId": "ms"
+  },
+  "pass-filled-compact": {
+   "fontCharacter": "\\f0be",
+   "fontId": "msf"
+  },
+  "comment-unresolved-compact": {
+   "fontCharacter": "\\f189",
+   "fontId": "ms"
+  },
+  "sparkle-compact": {
+   "fontCharacter": "\\e65f",
+   "fontId": "ms"
+  },
+  "circle-small-filled-compact": {
+   "fontCharacter": "\\e061",
+   "fontId": "msf"
+  },
+  "attach-compact": {
+   "fontCharacter": "\\e226",
+   "fontId": "ms"
+  },
+  "agent-compact": {
+   "fontCharacter": "\\f06c",
+   "fontId": "ms"
+  },
+  "git-branch-compact": {
+   "fontCharacter": "\\e97a",
+   "fontId": "ms"
+  },
+  "important-compact": {
+   "fontCharacter": "\\e645",
+   "fontId": "ms"
+  },
+  "mic-compact": {
+   "fontCharacter": "\\e31d",
+   "fontId": "ms"
+  },
+  "worktree-compact": {
+   "fontCharacter": "\\e97a",
+   "fontId": "ms"
+  },
+  "scm-graph": {
+   "fontCharacter": "\\e8b3",
+   "fontId": "ms"
+  }
+ }
+}
