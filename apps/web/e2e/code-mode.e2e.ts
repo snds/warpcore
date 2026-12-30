@@ -11,7 +11,7 @@ const FRAME = "http://127.0.0.1:4999/";
 const SIZE = 223_948_752;
 type State = "missing" | "absent" | "getting" | "no-space" | "ready";
 
-async function project(page: Page, { state, here = true, copies = ["acme/demo"] }: { state: State; here?: boolean; copies?: string[] }) {
+async function project(page: Page, { state, here = true, copies = ["acme/demo"] }: { state: State; here?: boolean; copies?: readonly string[] }) {
   const world = { state, got: 0, short: 0, opens: true, asked: [] as unknown[], gets: 0 };
   await open(page, { kept: { state: "open" } });
   await page.route("**/api/me", (r) => r.fulfill({ json: { identity: { email: here ? "you@this-computer.local" : "viewer@example.com", sub: "u1" } } }));
