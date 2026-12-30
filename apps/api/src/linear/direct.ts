@@ -1,5 +1,8 @@
 import type { LinearPort } from "./port";
 
+/** A person's sign-in has no agent sessions, so the issue stands in for one, and what happened goes on it as comments. */
+const ON_ISSUE = "issue:";
+
 /**
  * G3: the mirror's five calls straight to Linear's GraphQL API with Warpcore's own app token, for when Synapse
  * isn't on the same system. The same fixed requests and the same guards as Synapse's route
@@ -41,7 +44,7 @@ function graphql(token: () => Promise<string>, fetchFn: typeof fetch, url: strin
   };
 }
 
-export function directLinear(options: { token: () => Promise<string>; teamKey: string; fetchFn?: typeof fetch; url?: string }): Omit<LinearPort, "signin"> {
+export function directLinear(options: { token: () => Promise<string>; teamKey: string; asPerson?: boolean; fetchFn?: typeof fetch; url?: string }): Omit<LinearPort, "signin"> {
   const ask = graphql(options.token, options.fetchFn ?? fetch, options.url ?? GRAPHQL_URL);
   const key = options.teamKey;
 
@@ -65,7 +68,21 @@ export function directLinear(options: { token: () => Promise<string>; teamKey: s
     if (typeof issue?.description !== "string" || !issue.description.includes(MARKER) || issue.team?.key !== key) throw new Error("that issue isn't one the mirror filed");
   };
   const issueGuard = async (id: string) => check((await ask("query($id:String!){issue(id:$id){description team{key}}}", { id })).issue);
-  const sessionGuard = async (id: string) => check((await ask("query($id:String!){agentSession(id:$id){issue{description team{key}}}}", { id })).agentSession?.issue);
+  const sessionGuard = async (id: string): Promise<string> => {
+    const issue = (await ask("query($id:String!){agentSession(id:$id){issue{id description team{key}}}}", { id })).agentSession?.issue;
+    check(issue);
+    return issue.id;
+  };
+  /** The issue to comment on, or null when the app's own session takes it. Either sign-in goes on with what the other began. */
+  const commentOn = async (sessionId: string): Promise<string | null> => {
+    if (!sessionId.startsWith(ON_ISSUE)) {
+      const issueId = await sessionGuard(sessionId);
+      return options.asPerson ? issueId : null;
+    }
+    const issueId = sessionId.slice(ON_ISSUE.length);
+    await issueGuard(issueId);
+    return issueId;
+  };
 
   return {
     async ensureIssue({ marker, title, description, status }) {
@@ -80,6 +97,7 @@ export function directLinear(options: { token: () => Promise<string>; teamKey: s
     },
     async openSession({ issueId, links }) {
       await issueGuard(issueId);
+      if (options.asPerson) return { agentSessionId: `${ON_ISSUE}${issueId}` };
       const d = await ask("mutation($i:AgentSessionCreateOnIssue!){agentSessionCreateOnIssue(input:$i){success agentSession{id}}}", { i: { issueId } });
       const id = d.agentSessionCreateOnIssue?.agentSession?.id;
       if (!id) throw new Error("Linear didn't open the agent session");
@@ -87,11 +105,16 @@ export function directLinear(options: { token: () => Promise<string>; teamKey: s
       return { agentSessionId: id };
     },
     async activity({ agentSessionId, kind, body, ephemeral }) {
-      await sessionGuard(agentSessionId);
+      const issueId = await commentOn(agentSessionId);
+      if (issueId) {
+        // Passing states are the issue's status already. The heading says the person didn't type it.
+        if (!ephemeral) await ask("mutation($i:CommentCreateInput!){commentCreate(input:$i){success}}", { i: { issueId, body: `**Warpcore**\n\n${body}` } });
+        return;
+      }
       await ask("mutation($i:AgentActivityCreateInput!){agentActivityCreate(input:$i){success}}", { i: { agentSessionId, content: { type: kind, body }, ephemeral } });
     },
     async plan({ agentSessionId, steps }) {
-      await sessionGuard(agentSessionId);
+      if (await commentOn(agentSessionId)) return;
       await ask("mutation($id:String!,$i:AgentSessionUpdateInput!){agentSessionUpdate(id:$id,input:$i){success}}", { id: agentSessionId, i: { plan: steps } });
     },
     async status({ issueId, status }) {

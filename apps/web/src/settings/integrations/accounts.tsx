@@ -5,6 +5,7 @@ import type { Integration, IntegrationPart } from "@warpcore/contracts/integrati
 import { z } from "zod";
 import { apiRequest } from "../../chat/api";
 import { settingsPath } from "../../chat/route";
+import { openSignIn } from "../../shell/open-sign-in";
 import { navigate } from "../../shell/navigation";
 import { onThisComputer } from "../../shell/projects";
 import { RowGroup } from "../../shell/row-group";
@@ -84,7 +85,7 @@ export function useSignIn(i: Integration | undefined, chat?: string) {
       const answer = await apiRequest(AddAppResponse, "/connectors/apps", { url: part.url, integration: i?.id, chat });
       if ("signIn" in answer) {
         if (here) setWait({ part, at: answer.signIn, before: (accounts?.apps ?? []).filter((a) => a.url === part.url).map((a) => a.changedAt) });
-        window.location.assign(answer.signIn);
+        void openSignIn(answer.signIn);
       } else await read();
     } catch (err) {
       setProblem(wordsFor(err));
@@ -98,7 +99,7 @@ export function useSignIn(i: Integration | undefined, chat?: string) {
       done={async () => (await read()).some((a) => a.url === wait.part.url && a.state === "connected" && !wait.before.includes(a.changedAt))}
       onClose={() => setWait(null)}
       onDone={() => setWait(null)}
-      onAgain={() => window.location.assign(wait.at)}
+      onAgain={() => void openSignIn(wait.at)}
     />
   );
   return { start, busy, problem, waiting };

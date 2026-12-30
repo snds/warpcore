@@ -81,7 +81,7 @@ export function joinProfiles(base: Profile, here: Profile, there: Profile): Prof
 }
 const alike = (a: Profile, b: Profile) => a.name === b.name && a.image === b.image;
 
-async function openBrowser(url: string): Promise<void> {
+export async function openBrowser(url: string): Promise<void> {
   if (process.platform === "darwin") await run("/usr/bin/open", [url]);
   else if (process.platform === "win32") await run("rundll32.exe", ["url.dll,FileProtocolHandler", url]);
   else {

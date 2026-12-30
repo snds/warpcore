@@ -48,9 +48,9 @@ Removing an account shows what uses it, so you can pick another first.
 
 ## Connect Linear
 
-Press **Connect** beside Linear, approve on Linear's page, and pick the team that gets the issues. A Linear
-workspace admin has to approve it. To use an app you made in Linear instead, open **…** and pick
-**Use your own Linear app**.
+Press **Connect** beside Linear, approve on Linear's page, and pick the team that gets the issues. They're filed
+under your name, and Warpcore's updates go on them as comments. To file them under an app's name instead, open **…**
+and pick **Use your own Linear app**. A Linear workspace admin has to make that app.
 
 ## Keep your server's workspace up to date
 

@@ -86,6 +86,7 @@ export const ROUTES: Record<string, RouteRule> = {
   "GET /api/this-computer/tools/repos": owner,
   "GET /api/this-computer/tools/branches": owner,
   "POST /api/this-computer/tools/repos": owner,
+  "POST /api/this-computer/browser": owner,
   "GET /api/this-computer/server": owner,
   "POST /api/this-computer/server/sign-in": owner,
   "POST /api/this-computer/server/cancel": owner,

@@ -232,6 +232,9 @@ export const YourServer = z.object({
 });
 export type YourServer = z.infer<typeof YourServer>;
 /** POST /api/this-computer/server/sign-in */
+/** POST /api/this-computer/browser: a sign-in page, opened in the person's own browser. */
+export const OpenInBrowserRequest = z.object({ url: z.url({ protocol: /^https$/ }).max(4096) }).strict();
+
 export const ServerSignInRequest = z.object({ address: z.string().max(300) }).strict();
 export type ServerSignInRequest = z.infer<typeof ServerSignInRequest>;
 

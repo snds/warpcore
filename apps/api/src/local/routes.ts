@@ -1,5 +1,5 @@
 import type { ApiError, Identity } from "@warpcore/contracts";
-import { AddWorkspaceProjectsRequest, ChangeUpkeepNetwork, type CodeEditor, EditorFollows, type EditorSetups, type FinishResponse, type FolderWork, HelperRequest, LinkGitHubRequest, NewRepoRequest, type NewRepoResponse, OpenAtLogin, OpenEditorRequest, type OpenEditorResponse, GitHubRepoName, type RepoBranches, type ReposHere, ServerSignInRequest, type ThisComputer, type ToolsHere, type UpkeepNetwork, type WorkspaceProjectsResponse, type YourServer } from "@warpcore/contracts/this-computer";
+import { AddWorkspaceProjectsRequest, ChangeUpkeepNetwork, type CodeEditor, EditorFollows, type EditorSetups, type FinishResponse, type FolderWork, HelperRequest, LinkGitHubRequest, NewRepoRequest, type NewRepoResponse, OpenAtLogin, OpenEditorRequest, type OpenEditorResponse, GitHubRepoName, OpenInBrowserRequest, type RepoBranches, type ReposHere, ServerSignInRequest, type ThisComputer, type ToolsHere, type UpkeepNetwork, type WorkspaceProjectsResponse, type YourServer } from "@warpcore/contracts/this-computer";
 import { type ImportPreview, type ImportResponse, type PastWork, PastWorkRetry, PastWorkSettings, PastWorkSource } from "@warpcore/contracts";
 import { Hono } from "hono";
 import type { AccessVariables } from "../access";
@@ -14,7 +14,7 @@ import type { Shell } from "./shell";
 import type { Upkeep } from "./upkeep";
 import type { LocalModels } from "./models/models";
 import type { WorkspaceProjects } from "./workspace-projects";
-import type { YourServerLink } from "./your-server";
+import { openBrowser, type YourServerLink } from "./your-server";
 import type { WorkspaceForServer } from "../workspace-repo/from-computer";
 import { workspaceRepoRoutes } from "../workspace-repo/routes";
 
@@ -25,13 +25,13 @@ const NO_NEW_REPO: Record<NewRepoTrouble, [409 | 403 | 503, ApiError["error"]]> 
   unknown: [503, { code: "provider_unreachable", message: "GitHub didn't answer, so check there before trying again." }],
 };
 
-export type ThisComputerParts = { models: LocalModels["thisComputer"]; tools: Tools; projects: WorkspaceProjects; server: YourServerLink; pastWork: PastWorkHere | null; shell: Shell; upkeep: Upkeep; editor?: Editor | null; copies?: Copies | null; finish?: Finish; setups?: Setups | null; carry?: Carry | null; workspaceRepo?: WorkspaceForServer };
+export type ThisComputerParts = { models: LocalModels["thisComputer"]; tools: Tools; projects: WorkspaceProjects; server: YourServerLink; pastWork: PastWorkHere | null; shell: Shell; upkeep: Upkeep; editor?: Editor | null; copies?: Copies | null; finish?: Finish; setups?: Setups | null; carry?: Carry | null; workspaceRepo?: WorkspaceForServer; browser?: (url: string) => Promise<void> };
 
 /**
  * What can answer chats from this computer, and the tools on it, for setup and Settings. Only the desktop app's own server has these, behind
  * its door, so whoever asks is the person at this computer.
  */
-export function thisComputerRoutes({ models, tools, projects, server, pastWork, shell, upkeep, editor, copies, finish, setups, carry, workspaceRepo }: ThisComputerParts, isOwner: (identity: Identity) => boolean) {
+export function thisComputerRoutes({ models, tools, projects, server, pastWork, shell, upkeep, editor, copies, finish, setups, carry, workspaceRepo, browser = openBrowser }: ThisComputerParts, isOwner: (identity: Identity) => boolean) {
   const invalid = (message: string) => ({ error: { code: "invalid_request", message } }) satisfies ApiError;
   const gone = (message: string) => ({ error: { code: "not_found", message } }) satisfies ApiError;
   const past = new Hono<{ Variables: AccessVariables }>()
@@ -163,6 +163,15 @@ export function thisComputerRoutes({ models, tools, projects, server, pastWork, 
       if (!body.success) return c.json(invalid("Say what upkeep may use."), 400);
       const network = await upkeep.change(body.data);
       return network ? c.json<UpkeepNetwork>(network) : c.json(gone("No upkeep is set up on this computer."), 404);
+    })
+    // Sign-ins happen where the person's passwords and other sign-ins are, and the app's window stays where it was.
+    .post("/browser", async (c) => {
+      const body = OpenInBrowserRequest.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json(invalid("Only an https page."), 400);
+      return browser(body.data.url).then(
+        () => c.body(null, 204),
+        () => c.json<ApiError>({ error: { code: "internal", message: "Your browser didn't open." } }, 500),
+      );
     })
     .get("/server", (c) => c.json<YourServer>(server.status()))
     .post("/server/sign-in", async (c) => {

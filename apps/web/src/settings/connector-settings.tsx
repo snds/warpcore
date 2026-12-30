@@ -12,6 +12,7 @@ import { settingsPath, WORKSPACE_PATH } from "../chat/route";
 import { meta } from "../shell/format";
 import { connectorsChanged } from "../shell/ftu-setup";
 import { useFieldCheck } from "../layout/field-check";
+import { openSignIn } from "../shell/open-sign-in";
 import { navigate } from "../shell/navigation";
 import { onThisComputer } from "../shell/projects";
 import { RowChevron, RowGroup } from "../shell/row-group";
@@ -66,7 +67,7 @@ export function ConnectLinear({ manual = false, pick, onClose, onDone }: { manua
       const { signIn } = await apiRequest(SignInPage, "/connectors/linear/sign-in", {});
       setPage(signIn);
       setAt("waiting");
-      window.location.assign(signIn);
+      void openSignIn(signIn);
     } catch (err) {
       setAt(err instanceof ApiFailure && err.status === 409 ? "manual" : "failed");
     }
@@ -86,7 +87,7 @@ export function ConnectLinear({ manual = false, pick, onClose, onDone }: { manua
         open
         size="question"
         title="Linear didn't connect"
-        description={why ?? "A Linear workspace admin has to approve it."}
+        description={why ?? "The sign-in didn't finish."}
         onOpenChange={(open) => !open && onClose()}
         footer={
           <>
@@ -113,7 +114,7 @@ export function ConnectLinear({ manual = false, pick, onClose, onDone }: { manua
       }}
       onClose={onClose}
       onDone={onDone}
-      onAgain={() => page && window.location.assign(page)}
+      onAgain={() => page && void openSignIn(page)}
     />
   );
 }
@@ -372,7 +373,7 @@ export function ConnectorSettings() {
   // A desktop app hands the page to the person's browser and waits; a server's own page goes there and comes back.
   const signIn = (name: string, url: string, at: string) => {
     if (here) setDoing({ at: "wait", name, url, signIn: at, before: (apps ?? []).filter((app) => app.url === url).map((app) => app.changedAt) });
-    window.location.assign(at);
+    void openSignIn(at);
   };
   const reconnect = async (app: ConnectedAppView) => {
     setAppProblem(null);
@@ -509,7 +510,7 @@ export function ConnectorSettings() {
           done={async () => (await readApps()).some((app) => app.url === doing.url && app.state === "connected" && !doing.before.includes(app.changedAt))}
           onClose={() => setDoing(null)}
           onDone={() => setDoing(null)}
-          onAgain={() => window.location.assign(doing.signIn)}
+          onAgain={() => void openSignIn(doing.signIn)}
         />
       )}
       {removing?.[0] && <RemoveApp name={removing[0].name} accounts={removing} onClose={() => setDoing(null)} onRemoved={added} />}

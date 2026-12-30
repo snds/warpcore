@@ -1,14 +1,18 @@
 import { createHash, randomBytes } from "node:crypto";
-import { checkGranted, LinearRefused, MIRROR_SCOPES, TOKEN_URL } from "./app-token";
+import { checkGranted, LinearRefused, TOKEN_URL } from "./app-token";
 import { GRAPHQL_URL } from "./direct";
 
 /**
  * Linear's own sign-in page, instead of a client id and secret typed in by hand. Warpcore is one public app at Linear,
- * so nothing secret ships with it: PKCE ties the code that comes back to the sign-in that asked. `actor=app` keeps
- * what tasks file under Warpcore's name, as the typed-in app does.
+ * so nothing secret ships with it: PKCE ties the code that comes back to the sign-in that asked. It acts as the person
+ * (D30): Linear gives an app a name of its own only with its secret, which an app people install can't hide. The
+ * typed-in app has its secret, so that one still acts as Warpcore.
  */
 export const AUTHORIZE_URL = "https://linear.app/oauth/authorize";
 const REVOKE_URL = "https://api.linear.app/oauth/revoke";
+
+/** What filing issues, moving them, and commenting on them need, and no more. */
+export const PERSON_SCOPES = ["read", "issues:create", "comments:create"] as const;
 
 export type LinearTeam = { key: string; name: string };
 export type SignedIn = { access: string; refresh: string; expiresAt: Date };
@@ -36,10 +40,7 @@ export function startLinearSignIn({ clientId, redirectUrl, state }: { clientId: 
     client_id: clientId,
     redirect_uri: redirectUrl,
     response_type: "code",
-    scope: MIRROR_SCOPES.join(","),
-    actor: "app",
-    // Once Linear has Warpcore installed, a plain sign-in leaves that install as it was. This one replaces its tokens.
-    update_scopes_on_existing_token: "true",
+    scope: PERSON_SCOPES.join(","),
     state,
     code_challenge: createHash("sha256").update(verifier).digest("base64url"),
     code_challenge_method: "S256",
@@ -61,11 +62,12 @@ async function tokens(fetchFn: typeof fetch, now: number, ask: Record<string, st
     // Never Linear's whole answer: only its short code for why.
     const why = typeof answer.error === "string" ? answer.error.slice(0, 60) : "no reason given";
     if (why === "invalid_grant") throw new SignInEnded("Linear's sign-in ended. Reconnect Linear in Settings.");
+    if (why === "invalid_client") throw new LinearRefused("Linear no longer accepts this sign-in. In Settings, open … beside Linear and pick Use your own Linear app.");
     throw new LinearRefused(`Linear refused the sign-in (${response.status}: ${why}).`);
   }
   const { access_token: access, refresh_token: refresh = ask.refresh_token, expires_in: seconds, scope } = answer;
   if (typeof access !== "string" || !access || typeof refresh !== "string" || !refresh || typeof seconds !== "number") throw new LinearRefused("Linear's answer had no sign-in in it.");
-  if (scope !== undefined || !ask.refresh_token) checkGranted((Array.isArray(scope) ? scope.map(String) : String(scope ?? "").split(/[,\s]+/)).filter(Boolean));
+  if (scope !== undefined || !ask.refresh_token) checkGranted((Array.isArray(scope) ? scope.map(String) : String(scope ?? "").split(/[,\s]+/)).filter(Boolean), PERSON_SCOPES);
   return { access, refresh, expiresAt: new Date(now + seconds * 1000) };
 }
 
@@ -92,6 +94,6 @@ export async function linearTeams(token: string, fetchFn: typeof fetch): Promise
   const answer = (await response.json().catch(() => ({}))) as { data?: { teams?: { nodes?: LinearTeam[] } }; errors?: unknown[] };
   if (response.status !== 200 || answer.errors?.length) throw new LinearRefused(`Linear signed in, but wouldn't list its teams (${response.status}).`);
   const teams = (answer.data?.teams?.nodes ?? []).map(({ key, name }) => ({ key, name }));
-  if (teams.length === 0) throw new LinearRefused("Linear gave Warpcore no team. In Linear's settings, open Warpcore under Applications and give it one.");
+  if (teams.length === 0) throw new LinearRefused("You aren't in a team in that Linear workspace. Join one, then connect again.");
   return teams.sort((a, b) => a.name.localeCompare(b.name));
 }
