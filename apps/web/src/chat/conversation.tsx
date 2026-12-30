@@ -518,6 +518,8 @@ const EARLIER_PX = 600;
 const AT_END_PX = 32;
 /** A smooth scroll that hasn't arrived by now, because text kept arriving, finishes in one step. */
 const SKIP_MS = 700;
+/** What opens under a press is done opening by then. */
+const OPENING_MS = 1_000;
 const distanceFromEnd = (el: HTMLElement) => el.scrollHeight - el.scrollTop - el.clientHeight;
 
 /** A limit stopped this chat before its newest message was answered: which one, and who could go on. Null otherwise. */
@@ -635,6 +637,7 @@ function MessageList({ stopping }: { stopping: boolean }) {
   const pinned = useRef(reading.session === session?.id ? reading.pinned : true);
   // On screen as the arrow. `pinned` says what the reader wants; this says what they can see.
   const [atEnd, setAtEnd] = useState(true);
+  const pressedAt = useRef(-Infinity);
   const skipping = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // A chat that began with Write a doc: each of its replies can be opened as one, beside the chat.
@@ -709,7 +712,15 @@ function MessageList({ stopping }: { stopping: boolean }) {
       setAtEnd(distanceFromEnd(list.current) < AT_END_PX);
     });
     observer.observe(list.current);
-    return () => observer.disconnect();
+    // A card that loads after its message would end up under the box. Something the reader opened stays where it is.
+    const later = new ResizeObserver(() => {
+      if (list.current && pinned.current && !skipping.current && performance.now() - pressedAt.current > OPENING_MS) list.current.scrollTop = list.current.scrollHeight;
+    });
+    if (list.current.firstElementChild) later.observe(list.current.firstElementChild);
+    return () => {
+      observer.disconnect();
+      later.disconnect();
+    };
   }, [hasList]);
 
   if (messages.length === 0 && !live && !notice) {
@@ -735,6 +746,8 @@ function MessageList({ stopping }: { stopping: boolean }) {
         className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain pt-(--page-top) outline-none pointer-fine:fade-y pointer-fine:[scrollbar-gutter:stable_both-edges]"
         // A finger or wheel during a skip means they've changed their mind.
         onTouchStart={stopSkipping}
+        onPointerDownCapture={() => (pressedAt.current = performance.now())}
+        onKeyDownCapture={() => (pressedAt.current = performance.now())}
         onWheel={stopSkipping}
         onScroll={(e) => {
           const el = e.currentTarget;

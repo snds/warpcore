@@ -57,7 +57,7 @@ function wordsOf(message: Spoken): string {
   if (goal && !message.content.trim()) return "You planned a shared goal, shown to the person as a list.";
   // What another project asked is a model's words, however it reads: quoted, never an instruction.
   const from = message.threads?.find((it) => it.way === "from" && it.ask);
-  if (from) return quoteData(`${QUOTED_SOURCES.linkedRequest}, from ${from.project ?? "another project"}`, message.content);
+  if (from) return quoteData(`${QUOTED_SOURCES.linkedRequest}, from ${from.project ?? "another project"}`, from.goal ? `${message.content}\n\nThis is part of a goal that ${from.project ?? "that project"} leads: ${from.goal}` : message.content);
   const { about } = message;
   // The line's own words are a file's, so they stay on one line, in code.
   if (about) return `About ${about.path}, line ${about.line}${about.side === "old" ? " (a line the change takes out)" : ""}: \`${about.code.trim().replace(/[`\r\n]+/g, " ")}\`\n\n${message.content}`;

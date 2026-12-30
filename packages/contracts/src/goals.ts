@@ -2,11 +2,14 @@ import { z } from "zod";
 
 /** The tool a project's chat plans a shared goal with, kept on its message as `{ goal, title }` for the card. */
 export const GOAL_TOOL = "propose_goal";
+/** The tool it offers one more part with, kept as `{ goal, part, project }`. */
+export const GOAL_ADD_TOOL = "add_to_goal";
 export const MAX_GOAL_PARTS = 8;
 
 export const GoalState = z.enum(["draft", "working", "done", "stopped", "declined"]);
 export type GoalState = z.infer<typeof GoalState>;
-export const GoalPartState = z.enum(["waiting", "working", "done", "failed", "stopped"]);
+/** The first two aren't on the list: one waits for the person's OK to join it, the other didn't get it. */
+export const GoalPartState = z.enum(["offered", "left_out", "waiting", "working", "done", "failed", "stopped"]);
 export type GoalPartState = z.infer<typeof GoalPartState>;
 
 const Named = z.object({ id: z.string().uuid(), name: z.string() });

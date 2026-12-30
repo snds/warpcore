@@ -1,25 +1,37 @@
 import type { ToolCall } from "@warpcore/contracts";
-import { GoalResponse, GoalsResponse, type Goal, type GoalPart } from "@warpcore/contracts/project-asks";
+import { GoalsResponse, type Goal, type GoalPart } from "@warpcore/contracts/project-asks";
 import { Button, Collapsible, CollapsibleContent, CollapsibleTrigger, Icon, IconTile, StatusOrb } from "@unicron/ui";
 import { useEffect, useId, useState } from "react";
 import { projectMark, useProjects } from "../shell/projects";
 import { apiRequest, wordsFor } from "./api";
 import { useConversation } from "./conversation-state";
+import { addLabel, LEAVE_OUT, NOT_NOW, pressGoal, START } from "./goal-press";
+import { QuestionCard } from "./question-card";
 import { sessionPath } from "./route";
 import { StreamingText } from "./streaming-text";
 
-export const START = "Start it";
 /** As often as an ask of another project is looked at. */
 const CHECK_MS = 4_000;
 
-/** What the reply's call keeps: the goal it planned. Null for one that wasn't taken on. */
-function plannedIn(call: ToolCall): { goal: string; title: string } | null {
+/** What the reply's call keeps. Null for one that wasn't taken on, which has the model's own words in it. */
+function keptIn<K extends string>(call: ToolCall, ...keys: K[]): Record<K, string> | null {
   try {
-    const it = JSON.parse(call.arguments) as { goal?: unknown; title?: unknown };
-    return typeof it.goal === "string" && typeof it.title === "string" ? { goal: it.goal, title: it.title } : null;
+    const it = JSON.parse(call.arguments) as Record<K, unknown>;
+    return keys.every((key) => typeof it[key] === "string") && !("instructions" in it) ? (it as Record<K, string>) : null;
   } catch {
     return null;
   }
+}
+
+const onList = (it: GoalPart) => it.state !== "offered" && it.state !== "left_out";
+/** To the message box, with something to finish. */
+function toBox() {
+  // Once the box has the words.
+  requestAnimationFrame(() => {
+    const box = document.querySelector<HTMLTextAreaElement>('[data-slot="composer-field"]');
+    box?.focus();
+    box?.setSelectionRange?.(box.value.length, box.value.length);
+  });
 }
 
 function useGoal(sessionId: string, id: string | undefined, moved: unknown) {
@@ -42,7 +54,7 @@ function useGoal(sessionId: string, id: string | undefined, moved: unknown) {
 /** A goal several projects share, from the list to press Start on to its checklist (agent roles canvas, "A goal that spans projects"). */
 export function SharedGoal({ call, sessionId }: { call: ToolCall; sessionId: string }) {
   const { sessions, refreshSessions, draft, setDraft } = useConversation();
-  const planned = plannedIn(call);
+  const planned = keptIn(call, "goal", "title");
   const [goal, setGoal] = useGoal(sessionId, planned?.goal, sessions.find((it) => it.id === sessionId)?.updatedAt);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -53,7 +65,7 @@ export function SharedGoal({ call, sessionId }: { call: ToolCall; sessionId: str
     setBusy(true);
     setProblem(null);
     try {
-      setGoal((await apiRequest(GoalResponse, `/goals/${planned.goal}/${path}`, {})).goal);
+      setGoal(await pressGoal(planned.goal, path));
     } catch (err) {
       setProblem(wordsFor(err));
     } finally {
@@ -63,12 +75,7 @@ export function SharedGoal({ call, sessionId }: { call: ToolCall; sessionId: str
   };
   const change = () => {
     setDraft([draft.trim(), "Change the plan: "].filter(Boolean).join("\n\n"));
-    // Once the box has the words.
-    requestAnimationFrame(() => {
-      const box = document.querySelector<HTMLTextAreaElement>('[data-slot="composer-field"]');
-      box?.focus();
-      box?.setSelectionRange?.(box.value.length, box.value.length);
-    });
+    toBox();
   };
   return (
     <div data-shared-goal="" role="group" aria-labelledby={titleId} className="rule-box mt-2 flex min-w-0 flex-col rounded-lg">
@@ -82,7 +89,7 @@ export function SharedGoal({ call, sessionId }: { call: ToolCall; sessionId: str
       </div>
       {goal && goal.state !== "declined" && (
         <ul aria-label="Parts" className="flex flex-col">
-          {goal.parts.map((it) => (
+          {goal.parts.filter(onList).map((it) => (
             <li key={it.id} className="rule-t">
               <Part it={it} goal={goal} busy={busy} onAgain={() => void press(`parts/${it.id}/again`)} />
             </li>
@@ -100,7 +107,7 @@ export function SharedGoal({ call, sessionId }: { call: ToolCall; sessionId: str
                 Change it
               </Button>
               <Button variant="ghost" size="sm" disabled={busy} onClick={() => void press("decline")}>
-                Not now
+                {NOT_NOW}
               </Button>
             </>
           ) : (
@@ -110,6 +117,44 @@ export function SharedGoal({ call, sessionId }: { call: ToolCall; sessionId: str
           )}
         </div>
       )}
+      {problem && (
+        <p role="alert" className="px-3 pb-3 type-caption text-critical-text">
+          {problem}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** One more part for a goal under way, which only the person lets in. */
+export function AddToGoal({ call, sessionId }: { call: ToolCall; sessionId: string }) {
+  const { sessions, refreshSessions } = useConversation();
+  const offered = keptIn(call, "goal", "part", "project");
+  const [goal, setGoal] = useGoal(sessionId, offered?.goal, sessions.find((it) => it.id === sessionId)?.updatedAt);
+  const [problem, setProblem] = useState<string | null>(null);
+  const part = goal?.parts.find((it) => it.id === offered?.part);
+  if (!offered || !goal || !part) return null;
+  const add = addLabel(offered.project);
+  const press = async (label: string) => {
+    setProblem(null);
+    try {
+      setGoal(await pressGoal(goal.id, `parts/${part.id}/${label === add ? "add" : "leave-out"}`));
+    } catch (err) {
+      setProblem(wordsFor(err));
+    } finally {
+      void refreshSessions().catch(() => undefined);
+    }
+  };
+  if (part.state !== "offered" || goal.state === "stopped")
+    return (
+      <p className="flex items-center gap-2 pt-1 type-ui text-text-secondary">
+        <Icon name="flag" size="sm" />
+        {onList(part) ? `${offered.project} joined the goal` : `${offered.project} was left out`}
+      </p>
+    );
+  return (
+    <div data-add-to-goal="" className="rule-box mt-2 flex min-w-0 flex-col rounded-lg">
+      <QuestionCard question={{ question: `Add ${offered.project} to this goal?`, choices: [{ label: add, what: "" }, { label: LEAVE_OUT, what: "" }], recommended: add }} source={part.title} onChoose={press} onElse={toBox} />
       {problem && (
         <p role="alert" className="px-3 pb-3 type-caption text-critical-text">
           {problem}

@@ -95,6 +95,9 @@ what, and offers to lead it. Open a part to read what it's told to do.
 - **Try again** is on a part that couldn't finish. The parts that need it wait.
 - **Stop** ends what's under way. What's already made stays.
 
+If another project turns out to need work too, you're asked before it joins. Goals under way show once on **Home**,
+under **Shared goals**.
+
 ## The panel
 
 What goes with this chat, on the right. **Show panel** at the end of the title bar opens it, and

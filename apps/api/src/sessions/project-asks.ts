@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { Db } from "../db/client";
 import { asks, projectAsks, projectLinks, projects, queuedMessages, sessions, tasks } from "../db/schema";
 import { QUOTED_SOURCES, quoteData } from "../prompt/quote";
-import { partToCome } from "./goals";
+import { goalOf, partToCome } from "./goals";
 import type { ChatTool } from "./replies";
 import type { SessionStore } from "./store";
 import type { Starter } from "./threads";
@@ -142,15 +142,16 @@ export function createProjectAsks(db: Db, store: SessionStore, chatOf: (ownerSub
   }
 
   /** Into the other project's chat. One that can't get there ends with the reason. */
-  async function deliver(ask: Row, identity: Identity | null): Promise<void> {
+  async function deliver(ask: Row, identity: Identity | null, sharedGoal?: string): Promise<void> {
     const { ownerSub } = ask;
+    const goal = sharedGoal ?? (await goalOf(db, ask.id));
     const fail = async (reason: string) => {
       if (await move(ownerSub, ask.id, ["sent", "working"], { state: "cant", answer: reason })) ended(ownerSub, ask.fromSessionId);
     };
     const [from, chat, chatId] = await Promise.all([projectBy(ownerSub, ask.fromProjectId), store.get(ownerSub, ask.fromSessionId), chatOf(ownerSub, ask.toProjectId)]);
     if (!starter || !from || !chatId) return fail("Its chat can't be reached.");
     await db.update(projectAsks).set({ toSessionId: chatId }).where(eq(projectAsks.id, ask.id));
-    const link: ThreadLink[] = [{ id: ask.fromSessionId, way: "from", title: (chat?.title?.trim() || from.name).slice(0, 200), project: from.name.slice(0, 200), ask: ask.id }];
+    const link: ThreadLink[] = [{ id: ask.fromSessionId, way: "from", title: (chat?.title?.trim() || from.name).slice(0, 200), project: from.name.slice(0, 200), ask: ask.id, ...(goal && { goal }) }];
     const alias = await answersWith(ownerSub, chatId, ask.alias);
     // After what's being said there, never into the middle of it.
     if (starter.busy(ownerSub, chatId)) {
@@ -168,9 +169,9 @@ export function createProjectAsks(db: Db, store: SessionStore, chatOf: (ownerSub
     return own && starter!.knows(own) ? own : asked;
   };
 
-  async function make(values: typeof projectAsks.$inferInsert, identity: Identity | null): Promise<Row> {
+  async function make(values: typeof projectAsks.$inferInsert, identity: Identity | null, goal?: string): Promise<Row> {
     const [ask] = await db.insert(projectAsks).values(values).returning();
-    if (ask!.state === "sent") await deliver(ask!, identity);
+    if (ask!.state === "sent") await deliver(ask!, identity, goal);
     return ask!;
   }
 
@@ -288,8 +289,8 @@ export function createProjectAsks(db: Db, store: SessionStore, chatOf: (ownerSub
     tools: [askProject, answerProject],
     others,
     /** For a goal the person started: their one OK covers it, so it goes at once. */
-    async sendFor(ask: Pick<typeof projectAsks.$inferInsert, "ownerSub" | "fromProjectId" | "fromSessionId" | "toProjectId" | "words" | "alias">, identity: Identity | null): Promise<string> {
-      return (await make({ ...ask, state: "sent", pressedAt: new Date() }, identity)).id;
+    async sendFor(ask: Pick<typeof projectAsks.$inferInsert, "ownerSub" | "fromProjectId" | "fromSessionId" | "toProjectId" | "words" | "alias">, goal: string, identity: Identity | null): Promise<string> {
+      return (await make({ ...ask, state: "sent", pressedAt: new Date() }, identity, goal)).id;
     },
     allowedBetween,
     setAllowed,

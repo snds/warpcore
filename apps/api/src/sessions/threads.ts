@@ -227,7 +227,7 @@ export function createThreads(db: Db, store: SessionStore, chatOf: (ownerSub: st
   };
 
   return {
-    tools: [startThread, sendToThread, goals.tool, ...between.tools],
+    tools: [startThread, sendToThread, ...goals.tools, ...between.tools],
     /** How this project and others ask each other. */
     between,
     /** Goals this project leads and shares with others. */

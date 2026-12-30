@@ -413,5 +413,20 @@
     "text": "You said {…} is fine, {…}",
     "job": "state",
     "without": "Undo sits beside a name alone, with nothing to say what it takes back."
+  },
+  {
+    "text": "Part of a shared goal: {…}",
+    "job": "state",
+    "without": "The other project's chat shows one request, with nothing to say why it came or that others depend on it."
+  },
+  {
+    "text": "{…} joined the goal",
+    "job": "state",
+    "without": "Once answered, the question is gone and the message above still says it isn't part of the goal."
+  },
+  {
+    "text": "{…} was left out",
+    "job": "state",
+    "without": "Once answered, nothing says which way it was decided, here or from Home."
   }
 ]
