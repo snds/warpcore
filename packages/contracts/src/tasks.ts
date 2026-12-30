@@ -137,8 +137,8 @@ export const AskChoice = z.object({ label: z.string().min(1).max(60), recommende
 export type AskChoice = z.infer<typeof AskChoice>;
 export const ASK_CHOICES_MAX = 4;
 
-/** One expert's look at another's changes. `passes` is null when the review didn't go through. */
-export const ExpertReview = z.object({ by: z.string(), passes: z.boolean().nullable(), words: z.string() });
+/** One expert's look at another's changes. `passes` is null when the review didn't go through. `fixed`: small polish the Checker did itself, a line each. */
+export const ExpertReview = z.object({ by: z.string(), passes: z.boolean().nullable(), words: z.string(), fixed: z.array(z.object({ path: z.string(), was: z.string(), now: z.string() })).optional() });
 export type ExpertReview = z.infer<typeof ExpertReview>;
 
 export const TaskWaiting = z.discriminatedUnion("kind", [

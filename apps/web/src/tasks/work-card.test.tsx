@@ -129,6 +129,14 @@ describe("work asked for in a chat", () => {
     expect(within(list).getByText("a.ts: no check.")).toBeVisible();
   });
 
+  it("shows the small things the Checker fixed", () => {
+    const reviews = [{ by: "checker", passes: true, words: "", fixed: [{ path: "a.md", was: "Teh notes", now: "The notes" }] }];
+    const { card } = show(task({ ...ready(), waiting: { ...ready().waiting!, reviews } as TaskView["waiting"] }));
+    expect(within(card).getByText("Teh notes")).not.toBeVisible();
+    fireEvent.click(within(card).getByRole("button", { name: "Checker fixed one small thing" }));
+    expect(within(card).getByText("The notes")).toBeVisible();
+  });
+
   it("says only what it is and how far while its changes stand beside it", () => {
     const { card } = show(ready(), undefined, "changes");
     expect(within(card).getByRole("status")).toHaveTextContent("Ready for you · 5 files");

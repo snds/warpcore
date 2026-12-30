@@ -272,7 +272,7 @@ export function createComputer(root: string, { claude, chatGpt = async () => nul
         inUse.delete(task);
       }
     },
-    async change(task, { path, before, after }) {
+    async change(task, { path, ...how }) {
       await swept;
       const folder = join(root, `${KEPT}${task}`);
       const was = await readFile(join(folder, WHOLE), "utf8").catch(() => null);
@@ -288,7 +288,10 @@ export function createComputer(root: string, { claude, chatGpt = async () => nul
         const file = join(await realpath(workdir), path);
         const about = await lstat(file);
         // A link the task left could lead anywhere on this computer.
-        if (!about.isFile() || (await realpath(file)) !== file || (await readFile(file, "utf8")) !== before) throw new Error("the file isn't as it was left");
+        if (!about.isFile() || (await realpath(file)) !== file) throw new Error("the file isn't as it was left");
+        const text = await readFile(file, "utf8");
+        const after = "edit" in how ? how.edit(text) : text === how.before ? how.after : null;
+        if (after === null) throw new Error("the file isn't as it was left");
         await rm(join(folder, WHOLE));
         // Written beside it and moved over it, so another name for the same file elsewhere keeps what it had.
         const fresh = join(folder, "changed");

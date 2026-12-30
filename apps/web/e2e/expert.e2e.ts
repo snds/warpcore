@@ -58,7 +58,7 @@ async function open(page: Page, at: string, worked = false, crew: "kept" | "live
   return world;
 }
 const TASK = "55555555-5555-4555-8555-555555555555";
-const REVIEWS = [{ by: "back_end", passes: false, words: "api/dates.ts: anyone can save a date." }, { by: "front_end", passes: true, words: "" }];
+const REVIEWS = [{ by: "back_end", passes: false, words: "api/dates.ts: anyone can save a date." }, { by: "front_end", passes: true, words: "" }, { by: "checker", passes: true, words: "", fixed: [{ path: "web/date.tsx", was: "<p>Pick teh date</p>", now: "<p>Pick the date</p>" }, { path: "web/date.css", was: "margin-top: 7px;", now: "margin-top: 8px;" }] }];
 const task = { id: TASK, sessionId: THREAD, projectId: GARDEN, engine: "claude-code", asked: true, sessionTitle: null, title: "Pick a date", instructions: "Pick a date", plan: ["Do it"], state: "needs_you", stopping: false, progress: null, stepsDone: 1, alias: "draft", policy: "auto", urgent: false, doneWhen: null, autonomy: "auto", gaming: null, spendCapUsd: 5, spentUsd: null, repo: { remote: "https://github.com/octocat/garden", baseRef: "main" }, projectTag: "Garden", waiting: { kind: "proposal", summary: "Done.", files: [{ path: "web/date.tsx", change: "modified" }, { path: "api/dates.ts", change: "modified" }], applyBlocked: null, applyAs: "pull_request", reviews: REVIEWS }, outcome: null, resolution: null, resultUrl: null, context: null, elapsedMs: 1000, createdAt: NOW, updatedAt: NOW };
 const chip = (page: Page) => page.locator("[data-expert-chip]");
 // The same rows are a menu on a desktop and a sheet on a phone.
@@ -120,12 +120,15 @@ for (const [name, viewport, colorScheme] of [["desktop", { width: 1280, height: 
     test("changes say who reviewed them, and what's still open", async ({ page }) => {
       await open(page, THREAD, true);
       const reviews = page.getByRole("list", { name: "Reviews" }).first();
-      await expect(reviews).toContainText("Front end passed it");
+      await expect(reviews).toContainText("Front end and Checker passed it");
       await shot(page, `reviews-${name}`);
       await clean(page);
       await reviews.getByRole("button", { name: "Back end found problems" }).click();
       await expect(page.getByText(/anyone can save a date/).first()).toBeVisible();
+      await reviews.getByRole("button", { name: "Checker fixed 2 small things" }).click();
+      await expect(reviews.getByText("<p>Pick the date</p>")).toBeVisible();
       await shot(page, `review-open-${name}`);
+      await clean(page);
     });
 
     test("who an expert brought in shows as they work, and opens to what each made", async ({ page }) => {
