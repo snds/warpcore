@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { staysHere, type AliasInfo, type ChecklistItem, type ExpertId, type LineNote, type Message, type QueuedMessage, type Partition, type Reply, type ReplyEvent, type Session, type Spend, type TaskRepo, type UpdateSessionRequest, DEFAULT_TASK_ALIAS } from "@warpcore/contracts";
+import { staysHere, type AliasInfo, type ChecklistItem, type ExpertId, type LineNote, type Message, type QueuedMessage, type Partition, type Reply, type ReplyEvent, type Session, type Spend, type TaskRepo, type ToolCall, type UpdateSessionRequest, DEFAULT_TASK_ALIAS } from "@warpcore/contracts";
 import type { AnswerQuestionRequest } from "@warpcore/contracts/question";
 import { starterMessage, starterOf, type Starter } from "@warpcore/contracts/starters";
 import { api, ApiFailure, EARLIER_PAGE, Offline, onApiTrouble, OPEN_PAGE } from "./api";
@@ -50,6 +50,8 @@ export type LiveReply = {
   route: Extract<ReplyEvent, { type: "routing" }> | null;
   /** What it has done and is doing, step by step (TH.9). */
   steps: ReplyStep[];
+  /** Who it brought in, by the call that did, and how far each is. */
+  crews: ToolCall[];
   /** A quiet stretch the server named, and since when (pi-desktop: every wait has a name). Words or a tool end it. */
   wait: { phase: ReplyWait; attempt: number | null; since: number } | null;
   /** What it wants to do in another app, until the person answers. */
@@ -429,7 +431,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const follow = useCallback(
     (reply: Reply) => {
       stopFollowing();
-      setLive({ reply, text: "", route: null, steps: [], wait: null, ask: null });
+      setLive({ reply, text: "", route: null, steps: [], crews: [], wait: null, ask: null });
       let pending = "";
       let paint: ReturnType<typeof setTimeout> | undefined;
       const flush = () => {
@@ -482,11 +484,14 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
               break;
             case "tool_call":
               calls.set(event.call.id, event.call.arguments);
+              // Words said before the call are drawn before it: drawn after, they'd end the step it starts.
+              clearTimeout(paint);
+              flush();
               if (event.call.name === "update_checklist") {
                 const items = checklistFrom(event.call.arguments);
                 if (items) setLiveChecklist({ chat: reply.sessionId, items: items.length ? items : null });
               }
-              setLive((current) => (current?.reply.id === reply.id ? { ...current, steps: stepStarted(current.steps, event.call, Date.now()), wait: null } : current));
+              setLive((current) => (current?.reply.id === reply.id ? { ...current, steps: stepStarted(current.steps, event.call, Date.now()), crews: event.call.name === "bring_in" ? [...current.crews.filter((it) => it.id !== event.call.id), event.call] : current.crews, wait: null } : current));
               break;
             case "integrations":
               setSession((current) => (current?.id === reply.sessionId ? { ...current, integrations: event.items } : current));

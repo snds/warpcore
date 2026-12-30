@@ -8,6 +8,7 @@ export type ReplyStep = { id: string; label: string; startedAt: number; endedAt:
 const TOOL_WORDS: Record<string, string> = {
   start_task: "Starting work",
   set_reminder: "Setting a reminder",
+  bring_in: "Working with others",
   update_checklist: "Updating the plan",
   web_search: "Searching the web",
 };
@@ -18,6 +19,8 @@ export function toolWords(name: string): string {
 
 /** A tool call begins a step, and ends any step still open. */
 export function stepStarted(steps: readonly ReplyStep[], call: { id: string; name: string }, now: number): ReplyStep[] {
+  // One that comes again only says how far it is.
+  if (steps.some((step) => step.id === call.id)) return [...steps];
   return [...endOpen(steps, now), { id: call.id, label: toolWords(call.name), startedAt: now, endedAt: null }];
 }
 

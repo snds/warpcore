@@ -9,9 +9,15 @@ const NOW = "2026-12-29T10:00:00.000Z";
 const base = { projectTag: "Garden", projectId: GARDEN, partition: "personal", lastSeq: 1, createdAt: NOW, updatedAt: NOW };
 const message = (sessionId: string, role: string, content: string, threads: object[] | null) => ({ id: `33333333-3333-4333-8333-0000000000${sessionId.slice(0, 2)}`, sessionId, seq: 1, role, content, threads, status: "complete", toolCalls: null, toolCallId: null, alias: "draft", model: null, routing: null, inputTokens: null, outputTokens: null, costUsd: null, createdAt: NOW });
 
-async function open(page: Page, at: string, worked = false) {
+const people = (...states: string[]) => JSON.stringify({ people: CREW.map((it, at) => ({ ...it, state: states[at], made: states[at] === "done" ? MADE[at] : "" })) });
+const CREW = [{ name: "Flows", job: "Count how many taps each way of picking a date takes on a phone." }, { name: "Visuals", job: "Draw three ways it could look, with Unicron parts only." }, { name: "Words", job: "Name each choice." }];
+const MADE = ["**Quick picks** takes one tap for most dates. The other two take at least three.", "Quick picks fits above the keyboard.", "Today, Tomorrow, Next week, Pick a date"];
+const REPLY = "77777777-7777-4777-8777-777777777777";
+
+async function open(page: Page, at: string, worked = false, crew: "kept" | "live" | null = null) {
   const chat = { ...base, id: CHAT, title: "Garden", kind: "project_chat" };
   const world = { thread: { ...base, id: THREAD, title: "Picking a date on a small phone screen", expert: "design" as string | null }, sent: [] as unknown[] };
+  let served = 0;
   await page.route("**/api/**", (r) => {
     const path = new URL(r.request().url()).pathname.replace("/api", "");
     const json = (it: unknown, code = 200) => r.fulfill({ status: code, json: it });
@@ -35,7 +41,13 @@ async function open(page: Page, at: string, worked = false) {
       world.sent.push("message");
       return json({ message: message(THREAD, "user", "Design a date picker.", null) }, 201);
     }
-    if (path === `/sessions/${THREAD}/messages`) return json({ messages: [message(THREAD, "user", "Design a date picker.", null)] });
+    if (path === `/sessions/${THREAD}/messages`) return json({ messages: [message(THREAD, "user", "Design a date picker.", null), ...(crew === "kept" ? [{ ...message(THREAD, "assistant", "I'm bringing in three others.\n\nQuick picks takes one tap for most dates, so I'd go with it.", null), id: "88888888-8888-4888-8888-888888888888", seq: 2, toolCalls: [{ id: "c1", name: "bring_in", arguments: people("done", "done", "failed") }] }] : [])] });
+    if (path.endsWith("/replies/active") && crew === "live" && path.includes(THREAD)) return json({ reply: { id: REPLY, sessionId: THREAD, alias: "draft", state: "running" } });
+    if (path.includes(`/replies/${REPLY}/events`)) {
+      if (served++) return;
+      const events = [{ type: "routing", alias: "draft", model: "ollama_chat/a", routing: "primary" }, { type: "token", text: "I'm bringing in three others." }, ...[["working", "working", "working"], ["done", "working", "working"]].map((it) => ({ type: "tool_call", call: { id: "c1", name: "bring_in", arguments: people(...it) } }))];
+      return r.fulfill({ headers: { "content-type": "text/event-stream" }, body: events.map((it, n) => `id: ${n + 1}\ndata: ${JSON.stringify(it)}\n\n`).join("") });
+    }
     if (path === `/sessions/${CHAT}/messages`) return json({ messages: [message(CHAT, "assistant", "Design goes first.", [{ id: THREAD, way: "started", title: "Picking a date" }])] });
     if (path === "/tasks") return json({ tasks: worked ? [task] : [], available: true });
     if (path === `/tasks/${TASK}`) return json({ task, trace: [{ seq: 1, at: NOW, event: { type: "reviewed", reviews: REVIEWS, sentBack: false } }] });
@@ -114,6 +126,35 @@ for (const [name, viewport, colorScheme] of [["desktop", { width: 1280, height: 
       await reviews.getByRole("button", { name: "Back end found problems" }).click();
       await expect(page.getByText(/anyone can save a date/).first()).toBeVisible();
       await shot(page, `review-open-${name}`);
+    });
+
+    test("who an expert brought in shows as they work, and opens to what each made", async ({ page }) => {
+      await open(page, THREAD, false, "kept");
+      const crew = page.getByRole("list", { name: "Brought in" });
+      await expect(crew.getByRole("button")).toHaveText([/^Flows.*Done$/, /^Visuals.*Done$/, /^Words.*Didn't finish$/]);
+      await shot(page, `crew-${name}`);
+      await crew.getByRole("button", { name: /^Flows/ }).click();
+      await expect(crew.getByText("takes one tap for most dates")).toBeVisible();
+      await page.waitForTimeout(300);
+      await shot(page, `crew-open-${name}`);
+      await clean(page);
+    });
+
+    test("each one brought in is done on its own time", async ({ page }) => {
+      await open(page, THREAD, false, "live");
+      const crew = page.getByRole("list", { name: "Brought in" });
+      await expect(crew.getByRole("button")).toHaveText([/^Flows.*Done$/, /^Visuals.*Working$/, /^Words.*Working$/]);
+      await expect(page.getByText(/Working with others/)).toHaveCount(1);
+      await shot(page, `crew-live-${name}`);
+    });
+
+    test("bringing someone in starts the words in the message box", async ({ page }) => {
+      await open(page, THREAD);
+      await chip(page).click();
+      await page.getByRole("menuitem", { name: "Bring in someone" }).click();
+      const box = page.locator('[data-slot="composer-field"]');
+      await expect(box).toHaveValue("Bring in someone for ");
+      await expect(box).toBeFocused();
     });
 
     test("the project's chat shows who has each thread", async ({ page }) => {

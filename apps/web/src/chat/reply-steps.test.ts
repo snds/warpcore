@@ -23,6 +23,11 @@ describe("living reply steps (TH.9)", () => {
     expect(steps[1]!.endedAt).toBeNull();
   });
 
+  it("a call that comes again says how far it is, and starts nothing", () => {
+    const steps = stepStarted([], { id: "a", name: "bring_in" }, 0);
+    expect(stepStarted(steps, { id: "a", name: "bring_in" }, 2_000)).toEqual([{ id: "a", label: "Working with others", startedAt: 0, endedAt: null }]);
+  });
+
   it("folds finished steps into one quiet line with their time", () => {
     expect(foldedLine([])).toBeNull();
     expect(foldedLine([{ id: "a", label: "x", startedAt: 0, endedAt: 3_000 }])).toBe("1 step · 0:03");

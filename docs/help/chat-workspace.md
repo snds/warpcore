@@ -75,6 +75,11 @@ To start a chat with an expert yourself, press **+** in the message box and pick
 
 An expert keeps to its own field. Work it finds for someone else goes back to the project's chat.
 
+For a job with several parts, an expert can bring in up to three others from its field, such as **Flows**, **Visuals**,
+and **Words**. They show under its message. Press one to see what it was asked and what it made. To ask for one
+yourself, press the expert's name and choose **Bring in someone**. They can't change files, and in a chat that works in
+a repo nobody is brought in.
+
 When an expert's changes to a repo are ready, other experts read them before you do: one for each field the changed
 files belong to, then the Checker. A small change to styles or words goes straight to the Checker. If they find a
 problem, the work goes back, twice at most. The card then says who passed it and what's still open. You're the only

@@ -87,6 +87,7 @@ function ConversationHeader({ fresh, thread }: { fresh: boolean; thread: boolean
 }
 
 // The Chat sheet loads on its first opening: most visits never open it.
+const Crew = lazy(() => import("./crew").then((m) => ({ default: m.Crew })));
 const ExpertChip = lazy(() => import("./expert-chip").then((m) => ({ default: m.ExpertChip })));
 const RepoAccountAsk = lazy(() => import("./repo-account").then((m) => ({ default: m.RepoAccountAsk })));
 const PausedCard = lazy(() => import("./paused-card").then((m) => ({ default: m.PausedCard })));
@@ -400,6 +401,11 @@ function LiveMessage({ live, stopping }: { live: LiveReply; stopping: boolean })
     : { alias: null, model: null, routing: null, inputTokens: null, outputTokens: null, costUsd: null };
   return (
     <LiveChatMessage provenance={provenance} name={aliasLabel(live.reply.alias)} phase={phase} orb={orb} text={live.text} writingSeq={seq}>
+      {live.crews.map((call) => (
+        <Suspense key={call.id} fallback={null}>
+          <Crew call={call} />
+        </Suspense>
+      ))}
       <FoldedSteps steps={live.steps} />
       {live.ask && !stopping && (
         <Suspense fallback={null}>
