@@ -21,6 +21,7 @@ const TaskPeek = lazy(() => import("../tasks/task-peek").then((m) => ({ default:
 const DeleteTaskAsk = lazy(() => import("../tasks/task-cancel").then((m) => ({ default: m.DeleteTaskAsk })));
 const ChatPermit = lazy(() => import("./chat-permit").then((m) => ({ default: m.ChatPermit })));
 const ChatGoalAsk = lazy(() => import("./shared-goals").then((m) => ({ default: m.ChatGoalAsk })));
+const ChatFactoryAsk = lazy(() => import("./factory-ask").then((m) => ({ default: m.ChatFactoryAsk })));
 const SharedGoals = lazy(() => import("./shared-goals").then((m) => ({ default: m.SharedGoals })));
 const ChatQuestion = lazy(() => import("./chat-question").then((m) => ({ default: m.ChatQuestion })));
 const TaskAsk = lazy(() => import("../tasks/task-ask").then((m) => ({ default: m.TaskAsk })));
@@ -281,7 +282,12 @@ export function HomeBoard({
               <ChatGoalAsk chat={chat} project={nameOf(chat.projectId)} />
             </Suspense>
           ))}
-          {asking.filter((it) => !it.question && !it.permit && !it.goalAsk).map((chat) => (
+          {asking.filter((it) => it.factoryAsk).map((chat) => (
+            <Suspense key={`${chat.factoryAsk!.id}${chat.factoryAsk!.run?.step}`} fallback={null}>
+              <ChatFactoryAsk chat={chat} project={nameOf(chat.projectId)} />
+            </Suspense>
+          ))}
+          {asking.filter((it) => !it.question && !it.permit && !it.goalAsk && !it.factoryAsk).map((chat) => (
             <ListRow
               key={chat.id}
               role="listitem"

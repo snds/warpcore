@@ -96,6 +96,7 @@ const ChatSheet = lazy(() => import("./chat-sheet").then((m) => ({ default: m.Ch
 const ChatDetailsSheet = lazy(() => import("./chat-sheet").then((m) => ({ default: m.ChatDetailsSheet })));
 
 const ThreadAsks = lazy(() => import("./project-ask").then((m) => ({ default: m.ThreadAsks })));
+const FactoryStepAsk = lazy(() => import("./factory-card").then((m) => ({ default: m.FactoryStepAsk })));
 const ThreadQuestion = lazy(() => import("./question-card").then((m) => ({ default: m.ThreadQuestion })));
 const WorkCard = lazy(() => import("../tasks/work-card").then((m) => ({ default: m.WorkCard })));
 
@@ -607,6 +608,8 @@ function MessageList({ stopping }: { stopping: boolean }) {
   const superseded = useMemo(() => supersededPartials(messages), [messages]);
   // This chat's tasks, each where it was made among the messages (chat workspace 01).
   // Each thread's question goes under the newest word of it here.
+  const waiting = sessions.find((it) => it.id === session?.id);
+  const factoryAsk = waiting?.factoryAsk?.run ? waiting : null;
   const reported = useMemo(() => {
     const at = new Map<string, string>();
     for (const m of messages) if (m.role === "assistant") for (const link of m.threads ?? []) if (link.way === "from") at.set(link.id, m.id);
@@ -798,6 +801,11 @@ function MessageList({ stopping }: { stopping: boolean }) {
             {placed.after.has(message.id) && <InlineTasks tasks={placed.after.get(message.id)!} />}
           </Fragment>
         ))}
+        {factoryAsk && !live && (
+          <Suspense fallback={null}>
+            <FactoryStepAsk chat={factoryAsk} />
+          </Suspense>
+        )}
         {live && <LiveMessage live={live} stopping={stopping} />}
         {pressed && (
           <MessageMenu

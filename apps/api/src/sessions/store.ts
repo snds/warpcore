@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, gt, gte, inArray, lt, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { searchWords, type ChatIntegration, type MessageSource, type CreateSessionRequest, type LineNote, type Message, type QueuedMessage, type SearchResult, type Session, type ThreadLink, type ToolCall, type UpdateSessionRequest } from "@warpcore/contracts";
 import { ASK_FORM_TOOL } from "@warpcore/contracts/ask-form";
 import { NEAR_MISS_CALL, type NearMiss, type NearMissAnswer, readNearMiss } from "@warpcore/contracts/near-miss";
@@ -6,9 +7,10 @@ import type { IntegrationTalk } from "../integrations/in-chat";
 import { OPEN_ASK_STATES } from "@warpcore/contracts/project-asks";
 import { questionIn, type AnswerQuestionRequest } from "@warpcore/contracts/question";
 import type { Db } from "../db/client";
-import { asks, docs, goalParts, goals, messageSummaries, messages, projectAsks, projects, queuedMessages, replyDrafts, searchVector, sessions, tasks } from "../db/schema";
+import { asks, docs, factories, factoryRuns, factoryRunSteps, goalParts, goals, messageSummaries, messages, projectAsks, projects, queuedMessages, replyDrafts, searchVector, sessions, tasks } from "../db/schema";
 import type { Lessons } from "../learning/lessons";
 import type { Summary } from "./compactor";
+import { choicesIn } from "./factories";
 import { createProjectStore } from "../projects/store";
 
 /** What the server records for a turn. Only the server fills in model, routing, tokens and cost. */
@@ -161,6 +163,23 @@ export function createSessionStore(db: Db, lessons: Pick<Lessons, "renamed" | "n
         .where(and(eq(goals.ownerSub, ownerSub), or(eq(goals.state, "draft"), and(inArray(goals.state, ["working", "done"]), isNotNull(goalParts.id)))))
         .orderBy(desc(goals.createdAt), desc(goalParts.position));
       const goalAsks = new Map(waiting.map((it) => [it.chat, { goalId: it.goalId, title: it.title, part: it.state !== "draft" && it.part ? { id: it.part, project: it.project!, words: it.words! } : null }]));
+      // Factories they haven't kept, and steps of a run that are theirs.
+      const before = alias(factoryRunSteps, "before");
+      const [drafts, steps] = await Promise.all([
+        db.select({ chat: factories.sessionId, id: factories.id, factory: factories.name }).from(factories).where(and(eq(factories.ownerSub, ownerSub), eq(factories.state, "draft"))),
+        db
+          .select({ chat: factoryRuns.sessionId, id: factories.id, factory: factories.name, run: factoryRuns.id, step: factoryRunSteps.id, title: sql<string>`${factoryRunSteps.step}->>'title'`, subject: factoryRuns.subject, state: factoryRunSteps.state, result: factoryRunSteps.result, before: before.result })
+          .from(factoryRunSteps)
+          .innerJoin(factoryRuns, eq(factoryRuns.id, factoryRunSteps.runId))
+          .innerJoin(factories, eq(factories.id, factoryRuns.factoryId))
+          .leftJoin(before, and(eq(before.runId, factoryRunSteps.runId), eq(before.position, sql`${factoryRunSteps.position} - 1`)))
+          .where(and(eq(factoryRuns.ownerSub, ownerSub), eq(factoryRuns.state, "working"), inArray(factoryRunSteps.state, ["needs_you", "not_passed"])))
+          .orderBy(desc(factoryRuns.updatedAt)),
+      ]);
+      const factoryAsks = new Map<string, NonNullable<Session["factoryAsk"]>>([
+        ...drafts.map(({ chat, ...it }) => [chat ?? "", { ...it, run: null }] as const),
+        ...steps.map(({ chat, id, factory, run, step, title, subject, state, result, before: made }) => [chat, { id, factory, run: { id: run, step, title, subject, choices: state === "needs_you" ? choicesIn(made) : [], found: state === "needs_you" ? null : (result ?? "") } }] as const),
+      ]);
       return rows.map(({ session, role, status, toolCalls, needsYou, working, ask, answeredByWork }) => ({
         ...toSession(session),
         replyState: (role === "user" && !answeredByWork) || status === "interrupted" ? "failed" : null,
@@ -168,9 +187,10 @@ export function createSessionStore(db: Db, lessons: Pick<Lessons, "renamed" | "n
         working: Boolean(working),
         ask,
         // The newest word is the model's ask form or question: the chat waits on the person (audit G4).
-        asking: role === "assistant" && ((toolCalls ?? []).some((call) => call.name === ASK_FORM_TOOL) || questionIn(toolCalls) !== null) || permits.has(session.id) || goalAsks.has(session.id),
+        asking: role === "assistant" && ((toolCalls ?? []).some((call) => call.name === ASK_FORM_TOOL) || questionIn(toolCalls) !== null) || permits.has(session.id) || goalAsks.has(session.id) || factoryAsks.has(session.id),
         permit: permits.get(session.id) ?? null,
         goalAsk: goalAsks.get(session.id) ?? null,
+        factoryAsk: factoryAsks.get(session.id) ?? null,
         waitingFor: [...new Set(out.filter((it) => it.chat === session.id && it.state !== "draft").map((it) => it.project))],
         question: role === "assistant" ? questionIn(toolCalls) : null,
       }));

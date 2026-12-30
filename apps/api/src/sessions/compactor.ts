@@ -1,5 +1,5 @@
 import { BRING_IN_TOOL, crewIn, type Message } from "@warpcore/contracts";
-import { GOAL_TOOL } from "@warpcore/contracts/project-asks";
+import { FACTORY_TOOL, GOAL_TOOL } from "@warpcore/contracts/project-asks";
 import { questionIn } from "@warpcore/contracts/question";
 import type { ChatMessage, Gateway } from "../gateway";
 import { QUOTED_SOURCES, quoteData } from "../prompt/quote";
@@ -55,6 +55,7 @@ function wordsOf(message: Spoken): string {
   if (asked) return [message.content.trim(), `You asked: ${asked.question} (${asked.choices.map((it) => it.label).join(", ")})`].filter(Boolean).join("\n\n");
   const goal = message.toolCalls?.find((call) => call.name === GOAL_TOOL);
   if (goal && !message.content.trim()) return "You planned a shared goal, shown to the person as a list.";
+  if (message.toolCalls?.some((call) => call.name === FACTORY_TOOL) && !message.content.trim()) return "You drafted a factory, shown to the person as its steps.";
   // What another project asked is a model's words, however it reads: quoted, never an instruction.
   const from = message.threads?.find((it) => it.way === "from" && it.ask);
   if (from) return quoteData(`${QUOTED_SOURCES.linkedRequest}, from ${from.project ?? "another project"}`, from.goal ? `${message.content}\n\nThis is part of a goal that ${from.project ?? "that project"} leads: ${from.goal}` : message.content);

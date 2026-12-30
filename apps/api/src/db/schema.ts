@@ -3,7 +3,7 @@ import type { StoredContext } from "../workspace/context";
 import { sql, type SQL } from "drizzle-orm";
 import { bigint, boolean, customType, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Budgets } from "@warpcore/contracts/budgets";
-import type { AskEachOther, GoalPartState, GoalState, ProjectAskState } from "@warpcore/contracts/project-asks";
+import type { AskEachOther, FactoryRunState, FactoryState, FactoryStepState, GoalPartState, GoalState, ProjectAskState } from "@warpcore/contracts/project-asks";
 import type { Answered, ExpertReview, ChatIntegration, MessageSource, LineNote, Session, TaskRepo, ThreadLink, Schedule, TaskAutonomy, TaskPolicy, ToolCall } from "@warpcore/contracts";
 import type { AbilityRules, AccountKind, AccountUse, AppAbility } from "@warpcore/contracts/connected-apps";
 import type { NotificationAction, NotificationKind, NotificationTone } from "@warpcore/contracts/notifications";
@@ -455,6 +455,66 @@ export const goalParts = pgTable(
     result: text("result"),
   },
   (t) => [unique("goal_parts_position").on(t.goalId, t.position)],
+);
+
+/** A step as it was written. `id` lasts through changes to the factory, so a run knows which of its steps are the same. */
+export type FactoryStep = { id: string; who: string; title: string; words: string; repo: TaskRepo | null };
+
+/** Steps a project repeats. Drafted by its chat, and only the person's press keeps them. */
+export const factories = pgTable(
+  "factories",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerSub: text("owner_sub").notNull(),
+    projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+    /** The chat that drafted it. The factory outlasts it. */
+    sessionId: uuid("session_id").references(() => sessions.id, { onDelete: "set null" }),
+    name: text("name").notNull(),
+    steps: jsonb("steps").$type<FactoryStep[]>().notNull(),
+    state: text("state").$type<FactoryState>().notNull().default("draft"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("factories_project").on(t.projectId, t.createdAt), index("factories_session").on(t.sessionId, t.createdAt)],
+);
+
+/** One thing going through a factory. The same thing asked for again goes on with the same run. */
+export const factoryRuns = pgTable(
+  "factory_runs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerSub: text("owner_sub").notNull(),
+    factoryId: uuid("factory_id").notNull().references(() => factories.id, { onDelete: "cascade" }),
+    sessionId: uuid("session_id").notNull().references(() => sessions.id, { onDelete: "cascade" }),
+    subject: text("subject").notNull(),
+    /** What was asked for, then each change since. */
+    words: text("words").notNull(),
+    alias: text("alias").notNull(),
+    state: text("state").$type<FactoryRunState>().notNull().default("working"),
+    /** Times the Checker sent it back since the person last had a say. */
+    sentBack: integer("sent_back").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("factory_runs_session").on(t.sessionId, t.createdAt), index("factory_runs_factory").on(t.factoryId, t.createdAt)],
+);
+
+/** One step of a run, with the step as it was when the run began. */
+export const factoryRunSteps = pgTable(
+  "factory_run_steps",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    runId: uuid("run_id").notNull().references(() => factoryRuns.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    step: jsonb("step").$type<FactoryStep>().notNull(),
+    state: text("state").$type<FactoryStepState>().notNull().default("waiting"),
+    threadId: uuid("thread_id").references(() => sessions.id, { onDelete: "set null" }),
+    /** A mark of all it was given. A finished step is kept while that's still the same. */
+    given: text("given"),
+    /** What it came to, in its own words. For the person's own step: what they decided. */
+    result: text("result"),
+  },
+  (t) => [index("factory_run_steps_run").on(t.runId, t.position)],
 );
 
 /**
