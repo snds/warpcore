@@ -17,6 +17,10 @@ async function open(page: Page, at: string, worked = false) {
     const json = (it: unknown, code = 200) => r.fulfill({ status: code, json: it });
     if (path === "/me") return json({ identity: { email: "viewer@example.com", sub: "u1" } });
     if (path === "/aliases") return json({ aliases: [{ alias: "draft", description: "Everyday", model: "ollama_chat/a", fallback: "anthropic/b" }] });
+    if (path === "/sessions" && r.request().method() === "POST") {
+      world.thread = { ...world.thread, expert: null };
+      return json({ session: world.thread }, 201);
+    }
     if (path === "/sessions") return json({ sessions: [chat, world.thread] });
     if (path === "/projects") return json({ projects: [{ id: GARDEN, name: "Garden", folder: "garden", partition: "personal", archived: false, unsorted: false, createdAt: NOW, updatedAt: NOW }] });
     if (path === `/sessions/${THREAD}` && r.request().method() === "PATCH") {
@@ -27,6 +31,10 @@ async function open(page: Page, at: string, worked = false) {
     }
     if (path === `/sessions/${THREAD}`) return json({ session: world.thread });
     if (path === `/sessions/${CHAT}`) return json({ session: chat });
+    if (path === `/sessions/${THREAD}/messages` && r.request().method() === "POST") {
+      world.sent.push("message");
+      return json({ message: message(THREAD, "user", "Design a date picker.", null) }, 201);
+    }
     if (path === `/sessions/${THREAD}/messages`) return json({ messages: [message(THREAD, "user", "Design a date picker.", null)] });
     if (path === `/sessions/${CHAT}/messages`) return json({ messages: [message(CHAT, "assistant", "Design goes first.", [{ id: THREAD, way: "started", title: "Picking a date" }])] });
     if (path === "/tasks") return json({ tasks: worked ? [task] : [], available: true });
@@ -41,6 +49,8 @@ const TASK = "55555555-5555-4555-8555-555555555555";
 const REVIEWS = [{ by: "back_end", passes: false, words: "api/dates.ts: anyone can save a date." }, { by: "front_end", passes: true, words: "" }];
 const task = { id: TASK, sessionId: THREAD, projectId: GARDEN, engine: "claude-code", asked: true, sessionTitle: null, title: "Pick a date", instructions: "Pick a date", plan: ["Do it"], state: "needs_you", stopping: false, progress: null, stepsDone: 1, alias: "draft", policy: "auto", urgent: false, doneWhen: null, autonomy: "auto", gaming: null, spendCapUsd: 5, spentUsd: null, repo: { remote: "https://github.com/octocat/garden", baseRef: "main" }, projectTag: "Garden", waiting: { kind: "proposal", summary: "Done.", files: [{ path: "web/date.tsx", change: "modified" }, { path: "api/dates.ts", change: "modified" }], applyBlocked: null, applyAs: "pull_request", reviews: REVIEWS }, outcome: null, resolution: null, resultUrl: null, context: null, elapsedMs: 1000, createdAt: NOW, updatedAt: NOW };
 const chip = (page: Page) => page.locator("[data-expert-chip]");
+// The same rows are a menu on a desktop and a sheet on a phone.
+const row = (page: Page, name: string) => page.getByRole("menuitemradio", { name }).or(page.getByRole("radio", { name }));
 const shot = async (page: Page, name: string) => {
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/expert-${name}.png` });
 };
@@ -62,6 +72,37 @@ for (const [name, viewport, colorScheme] of [["desktop", { width: 1280, height: 
       await page.getByRole("menuitemradio", { name: "Front end" }).click();
       await expect(chip(page)).toHaveAccessibleName("Expert: Front end");
       expect(world.sent).toEqual([{ expert: "front_end" }]);
+    });
+
+    test("a new chat can start with an expert picked under +", async ({ page }) => {
+      const world = await open(page, "new");
+      const pick = page.locator("[data-new-expert]");
+      const add = page.getByRole("button", { name: "Add", exact: true });
+      await add.click();
+      await expect(page.getByText("No expert")).toHaveCount(0);
+      await page.waitForTimeout(300);
+      await shot(page, `add-${name}`);
+      await clean(page);
+      await row(page, "Back end").click();
+      await expect(pick).toHaveAccessibleName("Expert: Back end");
+      // Nobody has to be picked, so it can be taken back. The first menu has to be gone, or its going closes this one.
+      await expect(row(page, "Back end")).toHaveCount(0);
+      await pick.click();
+      await row(page, "No expert").click();
+      await expect(pick).toHaveCount(0);
+      await expect(row(page, "Back end")).toHaveCount(0);
+      await add.click();
+      await row(page, "Design").click();
+      await expect(pick).toHaveAccessibleName("Expert: Design");
+      await expect(pick).toBeInViewport({ ratio: 1 });
+      await page.waitForTimeout(300);
+      await shot(page, `picked-${name}`);
+      await page.getByRole("textbox", { name: /message|ask/i }).first().fill("Design a date picker.");
+      await page.getByRole("button", { name: /^Send/ }).first().click();
+      await expect(chip(page)).toHaveAccessibleName("Expert: Design");
+      await expect(pick).toHaveCount(0);
+      // It's in charge before the first message goes.
+      expect(world.sent).toEqual([{ expert: "design" }, "message"]);
     });
 
     test("changes say who reviewed them, and what's still open", async ({ page }) => {

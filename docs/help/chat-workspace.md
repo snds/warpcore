@@ -63,6 +63,8 @@ To find a chat by its words, use **Search** (the magnifier, or `/`) and its **Ch
 In a project, the project's chat splits what you ask into threads and puts one expert in charge of each. The
 expert's name is beside the thread's title. Press it to put another in charge, from your next message on.
 
+To start a chat with an expert yourself, press **+** in the message box and pick one under **Expert**.
+
 | Expert | Does |
 |---|---|
 | Design | How it works, looks, and reads |
