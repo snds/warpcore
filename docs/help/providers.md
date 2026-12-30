@@ -47,6 +47,7 @@ goes on with the next.
 Open an agent to set where it stops: for everything, or with **Add a limit** for automations, helpers,
 chats, or one project. The closest limit counts: a project's own, then one for a kind of work, then the
 agent's. **Past the plan** is what you pay once a plan is used up. It has its own limit and its own row.
+Work spends up to a paid limit without asking, unless you turn on **Ask before moving on to it**.
 
 The chat box shows who answers and what they have left. Pick another there for that chat. When a limit
 stops a chat, your message is kept, and a card offers the agents that can go on.

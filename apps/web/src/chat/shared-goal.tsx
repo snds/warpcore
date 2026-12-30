@@ -4,6 +4,7 @@ import { Button, Collapsible, CollapsibleContent, CollapsibleTrigger, Icon, Icon
 import { useEffect, useId, useState } from "react";
 import { projectMark, useProjects } from "../shell/projects";
 import { apiRequest, wordsFor } from "./api";
+import { keptIn, toBox } from "./card-bits";
 import { useConversation } from "./conversation-state";
 import { addLabel, LEAVE_OUT, NOT_NOW, pressGoal, START } from "./goal-press";
 import { QuestionCard } from "./question-card";
@@ -13,26 +14,7 @@ import { StreamingText } from "./streaming-text";
 /** As often as an ask of another project is looked at. */
 const CHECK_MS = 4_000;
 
-/** What the reply's call keeps. Null for one that wasn't taken on, which has the model's own words in it. */
-function keptIn<K extends string>(call: ToolCall, ...keys: K[]): Record<K, string> | null {
-  try {
-    const it = JSON.parse(call.arguments) as Record<K, unknown>;
-    return keys.every((key) => typeof it[key] === "string") && !("instructions" in it) ? (it as Record<K, string>) : null;
-  } catch {
-    return null;
-  }
-}
-
 const onList = (it: GoalPart) => it.state !== "offered" && it.state !== "left_out";
-/** To the message box, with something to finish. */
-function toBox() {
-  // Once the box has the words.
-  requestAnimationFrame(() => {
-    const box = document.querySelector<HTMLTextAreaElement>('[data-slot="composer-field"]');
-    box?.focus();
-    box?.setSelectionRange?.(box.value.length, box.value.length);
-  });
-}
 
 function useGoal(sessionId: string, id: string | undefined, moved: unknown) {
   const [goal, setGoal] = useState<Goal | null | undefined>();

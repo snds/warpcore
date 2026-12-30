@@ -102,6 +102,16 @@ export const Session = z.object({
   permit: z.object({ askId: z.string().uuid(), project: z.string(), words: z.string() }).nullable().optional(),
   /** Only the list reports this: a shared goal waiting for the person to start it, or to let one more part (`part`) join. */
   goalAsk: z.object({ goalId: z.string().uuid(), title: z.string(), part: z.object({ id: z.string().uuid(), project: z.string(), words: z.string() }).nullable() }).nullable().optional(),
+  /** Only the list reports this: a factory waiting for the person to keep it (`run` is null), or a step of a run that's theirs. */
+  factoryAsk: z
+    .object({
+      id: z.string().uuid(),
+      factory: z.string(),
+      /** `found`: what the Checker sent back once too often. Null on a step of the person's own. */
+      run: z.object({ id: z.string().uuid(), step: z.string().uuid(), title: z.string(), subject: z.string(), choices: z.array(z.string()), found: z.string().nullable() }).nullable(),
+    })
+    .nullable()
+    .optional(),
   /** Only the list reports this: the projects it waits on for an answer. */
   waitingFor: z.array(z.string()).optional(),
   /** Only the list reports these: an agent is at work on what was asked in it, and how what its project's chat asked of it last stands. */

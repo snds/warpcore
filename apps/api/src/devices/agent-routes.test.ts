@@ -49,8 +49,8 @@ describe("a server's agents, asked from the desktop app", () => {
   });
 
   it("keeps the line open while a model thinks, and gives up on a silent one", async () => {
-    const slow = async () => (await wait(150), says({ text: "ok" })());
-    expect(await all(await askServer(server(slow, { stillHereMs: 20 }).there, "general", hi, never, undefined, 80))).toEqual([{ text: "ok" }]);
+    const slow = async () => (await wait(600), says({ text: "ok" })());
+    expect(await all(await askServer(server(slow, { stillHereMs: 20 }).there, "general", hi, never, undefined, 400))).toEqual([{ text: "ok" }]);
     await expect(askServer(server(slow).there, "general", hi, never, undefined, 40)).rejects.toMatchObject({ code: "unreachable" });
   });
 

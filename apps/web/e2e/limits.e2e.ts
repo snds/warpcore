@@ -83,6 +83,20 @@ test("the agents on the person's own server are one row, used or not used from h
   await expect(rows(page).last()).toContainText("Your server");
 });
 
+test("a paid limit says work spends up to it without asking; a share of a plan costs nothing more, so it doesn't", async ({ page }) => {
+  await start(page);
+  await page.goto("/settings/models/claude-code");
+  const said = "When this is off, work spends up to your limit without asking.";
+  await page.getByRole("button", { name: "Add a limit" }).click();
+  const share = page.getByRole("dialog", { name: "Add a limit for Claude Code" });
+  await expect(share.getByRole("switch", { name: /Ask before moving on to it/ })).toBeVisible();
+  await expect(share.getByText(said)).toHaveCount(0);
+  await share.getByRole("button", { name: "Cancel" }).click();
+  await page.locator('[data-slot="field-row"]', { hasText: "Past the plan" }).getByRole("button", { name: "Change" }).click();
+  const paid = page.getByRole("dialog", { name: "Claude Code, past the plan" });
+  await expect(paid.getByText(said)).toBeVisible();
+});
+
 test("Copilot and Grok Build say what they need before they download", async ({ page }) => {
   await start(page);
   await page.goto("/settings/models");

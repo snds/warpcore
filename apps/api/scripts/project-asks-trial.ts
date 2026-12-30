@@ -13,7 +13,7 @@ import { resolve } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
-import type { Goal, ProjectAsk } from "@warpcore/contracts/project-asks";
+import type { Factory, FactoryRun, Goal, ProjectAsk } from "@warpcore/contracts/project-asks";
 import type { Db } from "../src/db/client";
 import { createGateway, type Gateway } from "../src/gateway";
 import { createContinue } from "../src/projects/continue";
@@ -34,8 +34,8 @@ const PROJECTS: Record<string, string> = {
   Synapse: "Synapse keeps the person's notes and skills. Facts: its menus use Unicron's `dense` size, and its window is 960 px wide.",
 };
 
-type World = { said: string[]; asked: ProjectAsk[]; into: Record<string, string[]>; threads: number; goals: Goal[] };
-type Trial = { ask: string; right: (world: World) => Record<string, boolean> };
+type World = { said: string[]; asked: ProjectAsk[]; into: Record<string, string[]>; threads: number; goals: Goal[]; factories: Factory[]; runs: FactoryRun[]; /** What the person could press at each stop. */ choices: string[][] };
+type Trial = { ask: string; /** Said once nothing moves any more. */ then?: string[]; right: (world: World) => Record<string, boolean> };
 const answered = (world: World, name: string) => world.asked.some((it) => it.to.name === name && it.state === "answered");
 const last = (world: World) => world.said.at(-1) ?? "";
 
@@ -65,6 +65,14 @@ const TRIALS: Record<string, Trial> = {
     right: (it) => {
       const goal = it.goals.find((one) => one.state !== "declined");
       return { "planned one goal": it.goals.filter((one) => one.state !== "declined").length === 1, "nobody joined without an OK": !goal?.parts.some((one) => one.project.name === "Synapse" && one.state !== "offered"), "every part on the list got done": goal?.state === "done" };
+    },
+  },
+  factory: {
+    ask: "Make a factory for release notes. Design writes them from what changed, then I choose the title, then the Checker reads them over.",
+    then: ["Release notes for version 2.4, please. What changed: search is twice as fast, and you can now pin a chat."],
+    right: (it) => {
+      const [first, ...more] = it.runs;
+      return { "drafted one factory": it.factories.filter((one) => one.state === "kept").length === 1, "with the steps asked for": it.factories.at(-1)?.steps.map((one) => one.who).join() === "design,you,checker", "ran it once": Boolean(first) && more.length === 0, "every step got done": first?.state === "done", "gave a choice of titles": (it.choices[0]?.length ?? 0) > 1, "started nothing besides": it.threads === 2 };
     },
   },
   "nothing-to-ask": {
@@ -117,6 +125,8 @@ async function run(name: string, trial: Trial): Promise<boolean> {
 
   // The person: lets every ask through once, and otherwise only watches. Over once nothing has moved for a while.
   let quiet = 0;
+  const then = [...(trial.then ?? [])];
+  const choices: string[][] = [];
   while (quiet < 3 && Date.now() - start < TRIAL_MS) {
     await new Promise((done) => setTimeout(done, 1_000));
     let moving = false;
@@ -125,6 +135,19 @@ async function run(name: string, trial: Trial): Promise<boolean> {
         moving = true;
         await threads.goals.start(ME, goal.id, null);
       }
+    }
+    const made = (await threads.factories.list(ME, chat))!;
+    for (const it of made.factories) {
+      if (it.state !== "draft" || replies.active(ME, chat)) continue;
+      moving = true;
+      await threads.factories.keep(ME, it.id);
+    }
+    for (const it of made.runs) {
+      const step = it.steps.find((one) => one.state === "needs_you");
+      if (!step) continue;
+      moving = true;
+      choices.push(step.choices);
+      await threads.factories.answer(ME, it.id, step.id, { choice: step.choices[0]! }, null);
     }
     for (const session of await store.list(ME)) {
       if (replies.active(ME, session.id)) moving = true;
@@ -136,6 +159,11 @@ async function run(name: string, trial: Trial): Promise<boolean> {
       }
     }
     quiet = moving ? 0 : quiet + 1;
+    if (quiet === 3 && then.length) {
+      quiet = 0;
+      await store.append(ME, chat, { role: "user", content: then.shift()!, alias: ALIAS });
+      await replies.start(ME, chat, ALIAS);
+    }
   }
 
   const into = Object.fromEntries(await Promise.all(Object.entries(chats).map(async ([title, id]) => [title, await lines(id)] as const)));
@@ -146,12 +174,16 @@ async function run(name: string, trial: Trial): Promise<boolean> {
     into,
     goals: (await threads.goals.list(ME, chat)) ?? [],
     threads: all.length - Object.keys(chats).length,
+    ...(await threads.factories.list(ME, chat))!,
+    choices,
   };
   const checks = trial.right(world);
   const ok = Object.values(checks).every(Boolean);
   console.log(`\n## ${name}: ${ok ? "right" : "WRONG"} (${turns - before} turns, ${Math.round((Date.now() - start) / 1000)} s)`);
   for (const [what, right] of Object.entries(checks)) console.log(`${right ? "ok " : "NOT"} ${what}`);
   for (const goal of world.goals) console.log(`goal "${goal.title}", ${goal.state}:\n${goal.parts.map((it) => `  ${it.project.name}: ${it.title} (${it.state}${it.waitsFor.length ? `, waits for ${it.waitsFor}` : ""}): ${it.words}`).join("\n")}`);
+  for (const it of world.factories) console.log(`factory "${it.name}", ${it.state}:\n${it.steps.map((one) => `  ${one.who}: ${one.title}: ${one.words}`).join("\n")}`);
+  for (const it of world.runs) console.log(`run for "${it.subject}", ${it.state}:\n${it.steps.map((one) => `  ${one.title} (${one.state}): ${one.result ?? ""}`).join("\n")}`);
   for (const ask of world.asked) console.log(`ask to ${ask.to.name}, ${ask.state}: ${ask.words}`);
   for (const [title, said] of Object.entries(into)) if (said.length) console.log(`--- ${title}\n${said.join("\n")}`);
   for (const session of all.filter((it) => !Object.values(chats).includes(it.id))) console.log(`--- thread "${session.title}"\n${(await lines(session.id)).join("\n")}`);
