@@ -349,7 +349,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
     // Project Settings: the person's own instructions for this project come right after Chat's rules.
     const instructions = reply.projectId ? await store.projectInstructions(reply.ownerSub, reply.projectId).catch(() => null) : null;
     const head: ChatMessage[] = instructions ? [RULES, { role: "system", content: projectInstructionsText(instructions) }] : [RULES];
-    const expert = reply.chat ? null : expertRule(reply.session.expert);
+    const expert = reply.chat ? null : threads ? await threads.ruleFor(reply.ownerSub, reply.session.expert).catch(() => null) : expertRule(reply.session.expert);
     if (expert) head.push({ role: "system", content: expert });
     if (reply.chat) {
       head.push({ role: "system", content: PROJECT_CHAT_RULE });
@@ -360,7 +360,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
         head.push({ role: "system", content: GOALS_RULE });
         prompt.splice(Math.max(0, prompt.length - 1), 0, { role: "user", content: quoteData("goals this project shares with others", goals) });
       }
-      const factories = await threads!.factories.about(reply.chat).catch(() => null);
+      const factories = await threads!.factories.about(reply.ownerSub, reply.chat).catch(() => null);
       if (factories) {
         head.push({ role: "system", content: FACTORIES_RULE });
         prompt.splice(Math.max(0, prompt.length - 1), 0, { role: "user", content: quoteData("this project's factories", factories) });
@@ -390,7 +390,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
     if (reply.telling?.reports.length) {
       head.push({ role: "system", content: REPORT_RULE });
       prompt.push({ role: "user", content: reportsText(reply.telling.reports) });
-      const again = await threads!.factories.toOffer(reply.sessionId).catch(() => null);
+      const again = await threads!.factories.toOffer(reply.ownerSub, reply.sessionId).catch(() => null);
       if (again) {
         prompt.splice(prompt.length - 1, 0, { role: "user", content: quoteData("made the same way", again) });
         // Last of all: before the reports, a small model tells what came back and stops there.

@@ -135,10 +135,11 @@ export function createChatWork({ sessions, tasks, runner, gateway, taskCap, work
   runner.tellChats({
     async review(row, { summary, diff }, stopped) {
       const maker = expertOf(row.expert);
-      if (!maker || !gateway?.aliases().some((it) => it.alias === row.alias)) return [];
+      if (!row.expert || !gateway?.aliases().some((it) => it.alias === row.alias)) return [];
       const session = row.sessionId ? await sessions.get(row.ownerSub, row.sessionId) : null;
       const choice = await budgets?.choose(row.ownerSub, { alias: row.alias, use: "chats", projectId: row.projectId, picked: session?.budgetId ?? null, repo: false });
-      const changes = { asked: row.instructions, summary, diff, maker: maker.id, alias: row.alias };
+      const changes = { asked: row.instructions, summary, diff, maker: maker?.id ?? "general", // One the person added has no files of its own, so every field it touched looks.
+        alias: row.alias };
       // Out of budget, it's as unreviewed as when no model answers.
       return reviewChanges(onlyAgents(gateway, choice && "agents" in choice ? choice : null), changes, choice && "paused" in choice ? AbortSignal.abort() : stopped);
     },

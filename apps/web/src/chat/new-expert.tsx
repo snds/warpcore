@@ -1,7 +1,6 @@
 import { AdaptiveMenu, AdaptiveMenuRadioGroup, AdaptiveMenuRadioItem, FilterChip } from "@unicron/ui";
-import { EXPERTS, expertOf } from "@warpcore/contracts";
 import { useConversation } from "./conversation-state";
-import { expertIn, iconOf } from "./expert-icons";
+import { useExpert, useExperts } from "./expert-icons";
 
 const NOBODY = "none";
 
@@ -12,11 +11,12 @@ const NOBODY = "none";
  */
 export function ExpertRows({ label }: { label?: string }) {
   const { newExpert, setNewExpert } = useConversation();
+  const all = useExperts();
   return (
-    <AdaptiveMenuRadioGroup label={label} value={newExpert ?? NOBODY} onValueChange={(it) => setNewExpert(expertOf(it)?.id ?? null)}>
+    <AdaptiveMenuRadioGroup label={label} value={newExpert ?? NOBODY} onValueChange={(it) => setNewExpert(it === NOBODY ? null : it)}>
       {newExpert && <AdaptiveMenuRadioItem value={NOBODY}>No expert</AdaptiveMenuRadioItem>}
-      {EXPERTS.map((it) => (
-        <AdaptiveMenuRadioItem key={it.id} value={it.id} icon={iconOf(it.id)}>
+      {all.map((it) => (
+        <AdaptiveMenuRadioItem key={it.id} value={it.id} icon={it.icon}>
           {it.name}
         </AdaptiveMenuRadioItem>
       ))}
@@ -27,7 +27,7 @@ export function ExpertRows({ label }: { label?: string }) {
 /** The pick, in the composer's row until the first message. After that it's beside the chat's name. */
 export function NewExpertChip() {
   const { session, newExpert } = useConversation();
-  const picked = session ? null : expertIn(newExpert);
+  const picked = useExpert(session ? null : newExpert);
   if (!picked) return null;
   return (
     <AdaptiveMenu

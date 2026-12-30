@@ -44,6 +44,7 @@ const GO_TO: { label: string; icon: IconName; path: string; also?: string; keys?
   { label: "Settings", icon: "settings", path: SETTINGS_PATH_ROOT, keys: "mod ," },
   { label: "Profile", icon: "user--avatar", path: settingsPath("profile"), also: "settings name photo picture account" },
   { label: "Providers", icon: "machine-learning-model", path: settingsPath("models"), also: "settings models api key sign in endpoint limits usage left" },
+  { label: "Experts", icon: "user--multiple", path: settingsPath("experts"), also: "settings agents roles skills" },
   { label: "Integrations", icon: "cube", path: settingsPath("integrations"), also: "settings skills tools repos github packages find gallery" },
   { label: "General", icon: "settings", path: settingsPath("general"), also: "settings appearance theme text size send return" },
   { label: "Past work", icon: "download", path: settingsPath("past-work"), also: "settings import claude code codex export history" },

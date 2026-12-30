@@ -1,13 +1,14 @@
 import { createHash, randomUUID } from "node:crypto";
 import { and, asc, desc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
-import { EXPERTS, expertOf, type Identity, type Session, type TaskRepo } from "@warpcore/contracts";
-import { FACTORY_RUN_TOOL, FACTORY_TOOL, GO_ON, MAX_FACTORY_STEPS, MAX_FACTORY_THINGS, PERSON_STEP, type AnswerStepRequest, type Factory, type FactoryRun, type FactoryRunStep, type FactoryStepState, type SaveFactoryRequest } from "@warpcore/contracts/project-asks";
+import { type Identity, type Session, type TaskRepo } from "@warpcore/contracts";
+import { FACTORY_RUN_TOOL, FACTORY_TOOL, GO_ON, MAX_FACTORY_STEPS, MAX_FACTORY_THINGS, type OwnExpert, PERSON_STEP, type AnswerStepRequest, type Factory, type FactoryRun, type FactoryRunStep, type FactoryStepState, type SaveFactoryRequest } from "@warpcore/contracts/project-asks";
 import { z } from "zod";
 import type { Db } from "../db/client";
 import { asks, automations, factories, factoryRuns, factoryRunSteps, projects, sessions, type FactoryStep } from "../db/schema";
 import { QUOTED_SOURCES, quoteData } from "../prompt/quote";
 import { readReview } from "../tasks/expert-review";
-import { EXPERT_CHOICES, expertCalled } from "./experts";
+import { EXPERT_CHOICES, expertCalled, expertName } from "./experts";
+import type { OwnExperts } from "./own-experts";
 import type { OwnThreads } from "./goals";
 import type { ChatTool } from "./replies";
 import type { SessionStore } from "./store";
@@ -54,7 +55,7 @@ const argsIn = <T>(shape: z.ZodType<T>, text: string): T | null => {
 };
 const refused = (reason: string) => JSON.stringify({ done: false, reason });
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
-const whoCalled = (said: string) => (/^(you|the )?(person|you|user|human)?$/i.test(said) ? PERSON_STEP : expertCalled(said));
+const whoCalled = (said: string, own: readonly OwnExpert[]) => (/^(you|the )?(person|you|user|human)?$/i.test(said) ? PERSON_STEP : expertCalled(said, own));
 
 /** The choices the one before a person's step wrote for them, on a last line of its own. */
 export function choicesIn(result: string | null): string[] {
@@ -84,9 +85,9 @@ type Step = typeof factoryRunSteps.$inferSelect;
 /** Why these steps can't be a factory, or null. */
 const wrongOrder = (steps: { who: string }[]) => (steps[0]!.who === PERSON_STEP || steps[0]!.who === "checker" ? "The first step has to make something, so give it to another expert." : null);
 const isMaker = (it: Step) => it.step.who !== PERSON_STEP && it.step.who !== "checker";
-const nameOf = (who: string) => (who === PERSON_STEP ? "The person" : (expertOf(who)?.name ?? "General"));
+const nameOf = (who: string, own: readonly OwnExpert[]) => (who === PERSON_STEP ? "The person" : (expertName(who, own) ?? "General"));
 
-export function createFactories(db: Db, store: SessionStore, threads: OwnThreads, chatOf: (ownerSub: string, projectId: string) => Promise<string | null>) {
+export function createFactories(db: Db, store: SessionStore, threads: OwnThreads, chatOf: (ownerSub: string, projectId: string) => Promise<string | null>, experts: Pick<OwnExperts, "list">) {
   /** One thing at a time for each run, so nothing is started twice. */
   const turns = new Map<string, Promise<unknown>>();
   function inTurn<T>(id: string, run: () => Promise<T>): Promise<T> {
@@ -111,21 +112,22 @@ export function createFactories(db: Db, store: SessionStore, threads: OwnThreads
   const markOf = (run: Run, step: Step, before: Step[]) =>
     createHash("sha256").update(JSON.stringify([step.step.who, step.step.title, step.step.words, step.step.repo, run.subject, run.words, before.map((it) => it.result)])).digest("hex");
 
-  function wordsFor(run: Run, name: string, step: Step, all: Step[]): string {
+  async function wordsFor(run: Run, name: string, step: Step, all: Step[]): Promise<string> {
+    const added = await experts.list(run.ownerSub);
     const before = all.filter((it) => it.position < step.position);
     const next = all.find((it) => it.position === step.position + 1)?.step;
     const checks = step.step.who === "checker";
     return [
       step.step.words || step.step.title,
       `This is for: ${run.subject}\n${run.words}`,
-      ...before.map((it) => (it.step.who === PERSON_STEP ? `At "${it.step.title}", the person decided: ${it.result ?? GO_ON}` : quoteData(`${QUOTED_SOURCES.thread} ${nameOf(it.step.who)}, ${it.step.title}`, (it.result ?? "Done.").slice(0, RESULT_CHARS)))),
+      ...before.map((it) => (it.step.who === PERSON_STEP ? `At "${it.step.title}", the person decided: ${it.result ?? GO_ON}` : quoteData(`${QUOTED_SOURCES.thread} ${nameOf(it.step.who, added)}, ${it.step.title}`, (it.result ?? "Done.").slice(0, RESULT_CHARS)))),
       `It's step ${step.position + 1} of ${all.length} in "${name}". Do only this step, "${step.step.title}".`,
       checks
         ? CHECK_WORDS
         : next?.who === PERSON_STEP
           ? `After this the person decides: "${next.title}". They see only your last message, so put in it what they need for that. If they have to pick one of several, make the very last line "Choices: " and two to five short names with | between them. Don't ask them yourself.`
           : next
-            ? `${nameOf(next.who)} goes on with it and sees only your last message, so put in it all they need.`
+            ? `${nameOf(next.who, added)} goes on with it and sees only your last message, so put in it all they need.`
             : "The person gets your last message, so put what you made in it.",
     ].join("\n\n");
   }
@@ -205,7 +207,7 @@ export function createFactories(db: Db, store: SessionStore, threads: OwnThreads
       if (step.state === "failed" || step.state === "stopped" || step.state === "not_passed") return;
       if (step.step.who === PERSON_STEP) return void (step.given !== given && (await setStep(step.id, { state: "needs_you", given, result: null })));
       const again = step.threadId && step.given ? "What this step was given has changed. Do it again with this, and keep what still holds.\n\n" : "";
-      if (await give(run, step, again + wordsFor(run, name, step, all), identity, { given })) await hush(run, last);
+      if (await give(run, step, again + (await wordsFor(run, name, step, all)), identity, { given })) await hush(run, last);
       return;
     }
   }
@@ -281,7 +283,7 @@ export function createFactories(db: Db, store: SessionStore, threads: OwnThreads
           items: {
             type: "object",
             properties: {
-              who: { type: "string", enum: [...EXPERTS.map((it) => it.id), PERSON_STEP], description: `Who does it. ${EXPERT_CHOICES}; ${PERSON_STEP}: the person decides or reads.` },
+              who: { type: "string", description: `Who does it: ${EXPERT_CHOICES}; ${PERSON_STEP}: the person decides or reads. Or the name of an expert the person added, when it's listed and fits better.` },
               title: { type: "string", description: "The step in two to six plain words, starting with a verb. For the person's: what they decide, such as \"Choose the design\"." },
               instructions: { type: "string", description: "What to do every time, whatever it's for. Leave out what's only about one case. Empty for the person's." },
               repo: { type: "string", description: "Only when the step changes files in a repo: its https address." },
@@ -300,17 +302,18 @@ export function createFactories(db: Db, store: SessionStore, threads: OwnThreads
       if (!args) return refused("Give the factory a name, and each step who does it and a title.");
       const from = await home(call.ownerSub, call.sessionId);
       if (!from || !call.reply?.keep) return refused("A factory can't be made from here.");
+      const added = await experts.list(call.ownerSub);
       const seen = call.reply.telling ? await sameWay(from.chat.id) : null;
       if (call.reply.forAsk || (call.reply.telling && !seen)) return refused("The person hasn't asked for a factory here.");
       // Unasked, it's what was done and nothing made up. A stop is the person's to add.
       if (seen) {
-        args.steps = args.steps.filter((it) => whoCalled(it.who) !== PERSON_STEP);
-        if (args.steps.map((it) => whoCalled(it.who)).join() !== seen.map((it) => it.who).join()) return refused(`Give exactly these steps, in this order: ${seen.map((it) => it.who).join(", ")}.`);
+        args.steps = args.steps.filter((it) => whoCalled(it.who, added) !== PERSON_STEP);
+        if (args.steps.map((it) => whoCalled(it.who, added)).join() !== seen.map((it) => it.who).join()) return refused(`Give exactly these steps, in this order: ${seen.map((it) => (expertName(it.who, added) ?? it.who)).join(", ")}.`);
       }
       if (args.steps.length < 2 || args.steps.length > MAX_FACTORY_STEPS) return refused(`A factory has 2 to ${MAX_FACTORY_STEPS} steps.`);
       const steps: FactoryStep[] = [];
       for (const it of args.steps) {
-        const who = whoCalled(it.who);
+        const who = whoCalled(it.who, added);
         if (!who) return refused(`There's no expert called ${it.who}. These can do a step: ${EXPERT_CHOICES}; ${PERSON_STEP}: the person.`);
         const repo: TaskRepo | string | null = it.repo && who !== PERSON_STEP ? await threads.repoCalled(call.ownerSub, from.chat, it.repo) : null;
         if (typeof repo === "string") return refused(repo);
@@ -541,7 +544,8 @@ export function createFactories(db: Db, store: SessionStore, threads: OwnThreads
         if ((await keptIn(found.projectId)).some((it) => it.id !== id && same(it.name, to.name))) return { wrong: "Another factory here has that name." };
         const [now] = await db.select().from(factories).where(eq(factories.id, id));
         if (!now || (now.state !== "kept" && now.state !== "removed")) return "gone";
-        if (to.steps.some((it) => it.who !== PERSON_STEP && !expertOf(it.who))) return { wrong: "One of the steps has nobody to do it." };
+        const added = await experts.list(ownerSub);
+        if (to.steps.some((it) => it.who !== PERSON_STEP && !expertName(it.who, added))) return { wrong: "One of the steps has nobody to do it." };
         const wrong = wrongOrder(to.steps);
         if (wrong) return { wrong };
         const left = [...now.steps];
@@ -645,21 +649,22 @@ export function createFactories(db: Db, store: SessionStore, threads: OwnThreads
     },
 
     /** What the last things a chat had made have in common, for it to offer as a factory. Null: nothing to offer. */
-    async toOffer(chatId: string): Promise<string | null> {
-      const steps = await sameWay(chatId);
-      return steps && steps.map((it, at) => `${at + 1}. ${nameOf(it.who)}: ${it.titles.join("; ")}`).join("\n");
+    async toOffer(ownerSub: string, chatId: string): Promise<string | null> {
+      const [steps, added] = await Promise.all([sameWay(chatId), experts.list(ownerSub)]);
+      return steps && steps.map((it, at) => `${at + 1}. ${nameOf(it.who, added)}: ${it.titles.join("; ")}`).join("\n");
     },
 
     /** What a project's chat knows of its factories before it answers. Null: none. */
-    async about(chat: Session): Promise<string | null> {
+    async about(ownerSub: string, chat: Session): Promise<string | null> {
       if (!chat.projectId) return null;
+      const added = await experts.list(ownerSub);
       const [kept, runs, drafts] = await Promise.all([
         keptIn(chat.projectId),
         db.select().from(factoryRuns).where(eq(factoryRuns.sessionId, chat.id)).orderBy(desc(factoryRuns.updatedAt)).limit(LISTED_RUNS),
         db.select().from(factories).where(and(eq(factories.sessionId, chat.id), eq(factories.state, "draft"))),
       ]);
       if (kept.length + drafts.length === 0) return null;
-      const line = (it: { who: string; title: string }, at: number) => `${at + 1}. ${nameOf(it.who)}: ${it.title}`;
+      const line = (it: { who: string; title: string }, at: number) => `${at + 1}. ${nameOf(it.who, added)}: ${it.title}`;
       const HOW: Record<FactoryStepState, string> = { waiting: "not started", working: "working", needs_you: "waits for the person", done: "done", failed: "couldn't finish", not_passed: "the Checker didn't pass it, waits for the person", stopped: "stopped" };
       const seen = await Promise.all(runs.map(viewRun));
       return [

@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
-import { DEFAULT_TASK_ALIAS, EXPERTS, expertOf, TaskRepo, type Identity, type Message, type Session, type ThreadLink } from "@warpcore/contracts";
+import { DEFAULT_TASK_ALIAS, TaskRepo, type Identity, type Message, type Session, type ThreadLink } from "@warpcore/contracts";
 import { z } from "zod";
 import type { Db } from "../db/client";
 import { asks, messages, projects, sessions, tasks, type AskState } from "../db/schema";
@@ -7,7 +7,8 @@ import { QUOTED_SOURCES, quoteData } from "../prompt/quote";
 import { createFactories, stepToCome } from "./factories";
 import { createGoals, partToCome, type OwnThreads } from "./goals";
 import { createProjectAsks } from "./project-asks";
-import { EXPERT_CHOICES, expertCalled } from "./experts";
+import { EXPERT_ARG, expertCalled, expertName, expertRule } from "./experts";
+import { createOwnExperts } from "./own-experts";
 import type { MadeCall } from "./compactor";
 import type { ChatTool } from "./replies";
 import type { SessionStore } from "./store";
@@ -97,6 +98,7 @@ export const linksOf = (reports: Report[]): ThreadLink[] => reports.map(({ threa
 /** `chatOf`: a project's own chat, made if it has none yet. */
 export function createThreads(db: Db, store: SessionStore, chatOf: (ownerSub: string, projectId: string) => Promise<string | null> = async () => null) {
   const between = createProjectAsks(db, store, chatOf);
+  const experts = createOwnExperts(db);
   let starter: Starter | null = null;
 
   const projectOf = async (ownerSub: string, id: string | null) => (id ? (await db.select().from(projects).where(and(eq(projects.id, id), eq(projects.ownerSub, ownerSub))))[0] : undefined);
@@ -135,7 +137,7 @@ export function createThreads(db: Db, store: SessionStore, chatOf: (ownerSub: st
   /** A new thread with its first words, or why there's none. */
   async function open(ownerSub: string, chat: Session, how: { title: string; words: string; expert: string; repo: TaskRepo | null; alias: string; identity: Identity | null; forAskId: string | null }): Promise<{ id: string } | { reason: string }> {
     const made = await store.create(ownerSub, { partition: chat.partition, ...(how.repo && { repo: how.repo }) });
-    await store.update(ownerSub, made.id, { projectId: chat.projectId, expert: expertCalled(how.expert) ?? "general", ...(chat.budgetId && { budgetId: chat.budgetId }) });
+    await store.update(ownerSub, made.id, { projectId: chat.projectId, expert: expertCalled(how.expert, await experts.list(ownerSub)) ?? "general", ...(chat.budgetId && { budgetId: chat.budgetId }) });
     await store.autoName(ownerSub, made.id, how.title);
     const reason = await give(ownerSub, chat, made.id, how.words, aliasFor(how.repo, how.alias), how.identity, how.forAskId);
     if (!reason) return { id: made.id };
@@ -156,8 +158,8 @@ export function createThreads(db: Db, store: SessionStore, chatOf: (ownerSub: st
       await starter?.stop(ownerSub, null, threadIds);
     },
   };
-  const goals = createGoals(db, store, between, own);
-  const factories = createFactories(db, store, own, chatOf);
+  const goals = createGoals(db, store, between, own, experts);
+  const factories = createFactories(db, store, own, chatOf, experts);
 
   /** What a thread waits on when it would ask another project. */
   const permitOf = async (threadId: string) => {
@@ -175,7 +177,7 @@ export function createThreads(db: Db, store: SessionStore, chatOf: (ownerSub: st
       properties: {
         title: { type: "string", description: "The job in three to six plain words, such as \"Shorter settings menus\"." },
         instructions: { type: "string", description: "What to do, complete enough for someone who sees only this. Use the person's own words." },
-        expert: { type: "string", enum: EXPERTS.map((it) => it.id), description: `Who's in charge of it. ${EXPERT_CHOICES}.` },
+        expert: { type: "string", description: EXPERT_ARG },
         repo: { type: "string", description: "Only when the job changes files in a repo: its https address, one of this project's repos or one the person named." },
       },
       required: ["title", "instructions", "expert"],
@@ -191,7 +193,7 @@ export function createThreads(db: Db, store: SessionStore, chatOf: (ownerSub: st
       const stop = (call.reply.telling && ((await partToCome(db, chat.id, project.id)) || (await stepToCome(db, chat.id, call.reply.telling)))) || (await full(chat.id));
       if (stop) return refused(stop);
       // A model that leaves it out, or makes one up, still gets its thread: one nobody in particular is in charge of.
-      const expert = expertCalled(args.expert ?? "") ?? "general";
+      const expert = expertCalled(args.expert ?? "", await experts.list(call.ownerSub)) ?? "general";
       let repo: TaskRepo | null = null;
       if (args.repo) {
         repo = repoCalled(chat, project.repos, args.repo);
@@ -241,6 +243,10 @@ export function createThreads(db: Db, store: SessionStore, chatOf: (ownerSub: st
     goals,
     /** Steps this project repeats, and what's going through them. */
     factories,
+    /** The experts the person added. */
+    experts,
+    /** What the expert in charge of a thread is told. */
+    ruleFor: async (ownerSub: string, id: string | null | undefined): Promise<string | null> => expertRule(id) ?? (id ? expertRule(id, (await experts.list(ownerSub)).find((it) => it.id === id)) : null),
 
     startWith(it: Starter, ended: (ownerSub: string, chatId: string) => void) {
       starter = it;
@@ -301,9 +307,12 @@ export function createThreads(db: Db, store: SessionStore, chatOf: (ownerSub: st
         return "nothing going on";
       };
       const repos = [...new Map([...(chat.repo ? [chat.repo] : []), ...project.repos].map((it) => [it.remote, it])).values()];
+      const added = await experts.list(ownerSub);
+      const picks = added.filter((it) => !it.removed);
       const parts = [
+        picks.length ? `Experts the person added:\n${picks.map((it) => `- ${it.name}: ${it.covers}`).join("\n")}` : "",
         repos.length ? `Repos:\n${repos.map((it) => `- ${it.remote}${it.remote === (chat.repo?.remote ?? project.defaultRepo) ? " (the one to use unless they say otherwise)" : ""}`).join("\n")}` : "",
-        rows.length ? `Threads:\n${rows.map((it) => `- ${titleOf(it.title)} (id ${it.id}${expertOf(it.expert) ? `, ${expertOf(it.expert)!.name}` : ""}): ${standing(it)}${questions.get(it.id) ? `, who was asked "${questions.get(it.id)!.question}"` : ""}`).join("\n")}` : "",
+        rows.length ? `Threads:\n${rows.map((it) => `- ${titleOf(it.title)} (id ${it.id}${expertName(it.expert, added) ? `, ${expertName(it.expert, added)}` : ""}): ${standing(it)}${questions.get(it.id) ? `, who was asked "${questions.get(it.id)!.question}"` : ""}`).join("\n")}` : "",
       ].filter(Boolean);
       return parts.length ? parts.join("\n\n") : null;
     },

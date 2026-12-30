@@ -1,11 +1,12 @@
 import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
-import { EXPERTS, type Identity, type Session, type TaskRepo } from "@warpcore/contracts";
+import { type Identity, type Session, type TaskRepo } from "@warpcore/contracts";
 import { GOAL_ADD_TOOL, GOAL_TOOL, MAX_GOAL_PARTS, type Goal, type GoalPart, type GoalPartState } from "@warpcore/contracts/project-asks";
 import { z } from "zod";
 import type { Db } from "../db/client";
 import { asks, goalParts, goals, projectAsks, projects } from "../db/schema";
 import { QUOTED_SOURCES, quoteData } from "../prompt/quote";
-import { EXPERT_CHOICES, expertCalled } from "./experts";
+import { EXPERT_ARG, expertCalled } from "./experts";
+import type { OwnExperts } from "./own-experts";
 import type { ProjectAsks } from "./project-asks";
 import type { ChatTool } from "./replies";
 import type { SessionStore } from "./store";
@@ -45,7 +46,7 @@ const PART_FIELDS = {
   title: { type: "string", description: "The part in three to seven plain words, starting with a verb." },
   instructions: { type: "string", description: "What to do and what to hand back, complete enough for someone who sees only this. Use the person's own words where they matter." },
   after: { type: "array", items: { type: "integer" }, description: "The numbers of the parts whose result it uses, counting from 1, such as [1]. Without the number, it starts at once and never sees that result. [] when it needs none." },
-  expert: { type: "string", enum: EXPERTS.map((it) => it.id), description: `Only for this project's own parts: who's in charge. ${EXPERT_CHOICES}.` },
+  expert: { type: "string", description: `Only for this project's own parts. ${EXPERT_ARG}` },
   repo: { type: "string", description: "Only for this project's own parts that change files in a repo: its https address." },
 };
 const PART_NEEDS = ["project", "title", "instructions", "after"];
@@ -86,7 +87,7 @@ export type OwnThreads = {
   stop: (ownerSub: string, chatId: string, threadIds: string[]) => Promise<void>;
 };
 
-export function createGoals(db: Db, store: SessionStore, between: Pick<ProjectAsks, "others" | "allowedBetween" | "sendFor" | "takeBack" | "again">, threads: OwnThreads) {
+export function createGoals(db: Db, store: SessionStore, between: Pick<ProjectAsks, "others" | "allowedBetween" | "sendFor" | "takeBack" | "again">, threads: OwnThreads, experts: Pick<OwnExperts, "list">) {
   /** One thing at a time for each goal, so two parts ending together can't both start the next one. */
   const turns = new Map<string, Promise<unknown>>();
   function inTurn<T>(id: string, run: () => Promise<T>): Promise<T> {
@@ -180,7 +181,7 @@ export function createGoals(db: Db, store: SessionStore, between: Pick<ProjectAs
     const own = whose.id === project.id;
     const repo = own && it.repo ? await threads.repoCalled(ownerSub, chat, it.repo) : null;
     if (typeof repo === "string") return repo;
-    return { position: at, projectId: whose.id, title: it.title.slice(0, TITLE_CHARS), words: it.instructions.slice(0, WORDS_CHARS), needs, expert: own ? (expertCalled(it.expert ?? "") ?? "general") : null, repo };
+    return { position: at, projectId: whose.id, title: it.title.slice(0, TITLE_CHARS), words: it.instructions.slice(0, WORDS_CHARS), needs, expert: own ? (expertCalled(it.expert ?? "", await experts.list(ownerSub)) ?? "general") : null, repo };
   }
   const leading = async (ownerSub: string, sessionId: string) => {
     const chat = await store.get(ownerSub, sessionId);

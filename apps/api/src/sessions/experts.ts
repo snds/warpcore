@@ -1,4 +1,5 @@
 import { EXPERTS, expertOf, type ExpertId } from "@warpcore/contracts";
+import type { OwnExpert } from "@warpcore/contracts/project-asks";
 
 /**
  * What each expert is told (agent roles canvas). Short on purpose: how a field does its work belongs in skills, which
@@ -30,24 +31,27 @@ const BRIEFS: Record<ExpertId, string[]> = {
   general: ["You're in charge of a small job that needs no expert. Do just what was asked, in the simplest way that works."],
 };
 
-const names = (except: ExpertId) => EXPERTS.filter((it) => it.id !== except && it.id !== "general").map((it) => it.name).join(", ");
+const names = (except: string) => EXPERTS.filter((it) => it.id !== except && it.id !== "general").map((it) => it.name).join(", ");
 
-/** What an expert is told before its thread's words. Null when nobody in particular is in charge. */
-export function expertRule(id: string | null | undefined): string | null {
+/** What an expert is told before its thread's words. `own`: the one the person added, when that's who it is. Null when nobody in particular is in charge. */
+export function expertRule(id: string | null | undefined, own: Pick<OwnExpert, "name" | "covers" | "words"> | null = null): string | null {
   const expert = expertOf(id);
-  if (!expert) return null;
+  if (!id || (!expert && !own)) return null;
   return [
-    ...BRIEFS[expert.id],
-    `Keep to this. If you find work that belongs to someone else (${names(expert.id)}), leave it, and end by saying what it is and whose it is, so it can be given to them.`,
+    // The person wrote these, or let them through, so they're instructions as their project's are.
+    ...(expert ? BRIEFS[expert.id] : [`You're the ${own!.name} expert in charge of this thread. This is yours: ${own!.covers}`, "Work as a senior in this would. When there's a real choice to make, show the options and say which you'd pick and why.", ...(own!.words ? [`The person's instructions for this expert:\n${own!.words}`] : [])]),
+    `Keep to this. If you find work that belongs to someone else (${names(id)}), leave it, and end by saying what it is and whose it is, so it can be given to them.`,
     "Say that something works only if you checked it.",
   ].join("\n");
 }
 
-/** What a project's chat may write for one: its id or its name, however it's spelled. */
-export function expertCalled(said: string): ExpertId | null {
-  const plain = (words: string) => words.toLowerCase().replace(/[^a-z]/g, "");
-  return EXPERTS.find((it) => plain(it.name) === plain(said) || plain(it.id) === plain(said))?.id ?? null;
+const plain = (words: string) => words.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+/** What a project's chat may write for one: its id or its name, however it's spelled. `own`: the ones the person added. */
+export function expertCalled(said: string, own: readonly OwnExpert[] = []): string | null {
+  if (!plain(said)) return null;
+  return [...EXPERTS, ...own.filter((it) => !it.removed)].find((it) => plain(it.name) === plain(said) || plain(it.id) === plain(said))?.id ?? null;
 }
+export const expertName = (id: string | null | undefined, own: readonly OwnExpert[] = []): string | null => (expertOf(id) ?? own.find((it) => it.id === id))?.name ?? null;
 
 const DOES: Record<ExpertId, string> = {
   design: "how it works, looks, and reads",
@@ -57,3 +61,5 @@ const DOES: Record<ExpertId, string> = {
   general: "small jobs that need no expert",
 };
 export const EXPERT_CHOICES = EXPERTS.map((it) => `${it.id}: ${DOES[it.id]}`).join("; ");
+/** For a tool that names one: what each does, and where the person's own are. */
+export const EXPERT_ARG = `Who's in charge. ${EXPERT_CHOICES}. Or the name of one the person added, when it's listed and fits better.`;

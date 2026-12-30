@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { staysHere, type AliasInfo, type ChecklistItem, type ExpertId, type LineNote, type Message, type QueuedMessage, type Partition, type Reply, type ReplyEvent, type Session, type Spend, type TaskRepo, type ToolCall, type UpdateSessionRequest, DEFAULT_TASK_ALIAS } from "@warpcore/contracts";
+import { staysHere, type AliasInfo, type ChecklistItem, type LineNote, type Message, type QueuedMessage, type Partition, type Reply, type ReplyEvent, type Session, type Spend, type TaskRepo, type ToolCall, type UpdateSessionRequest, DEFAULT_TASK_ALIAS } from "@warpcore/contracts";
 import type { AnswerQuestionRequest } from "@warpcore/contracts/question";
 import { starterMessage, starterOf, type Starter } from "@warpcore/contracts/starters";
 import { api, ApiFailure, EARLIER_PAGE, Offline, onApiTrouble, OPEN_PAGE } from "./api";
@@ -83,8 +83,8 @@ export type ConversationState = {
   budgetId: string | null;
   setBudgetId: (budgetId: string | null) => Promise<void>;
   /** The expert picked for the new chat about to start. Null: nobody in particular. A chat that's begun has its own. */
-  newExpert: ExpertId | null;
-  setNewExpert: (expert: ExpertId | null) => void;
+  newExpert: string | null;
+  setNewExpert: (expert: string | null) => void;
   /** Opens a new chat with these words in its box and this repo picked. Nothing is sent. */
   draftNew: (words: string, repo: TaskRepo | null) => void;
   /** The repo a new chat starts with until the person picks: its project's own. */
@@ -250,7 +250,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   // The repo a new chat works in: what the person picked, which may be none, or what its project offers.
   const [pickedRepo, setPickedRepo] = useState<TaskRepo | null | undefined>(undefined);
   const [pickedBudget, setPickedBudget] = useState<string | null>(null);
-  const [newExpert, setNewExpert] = useState<ExpertId | null>(null);
+  const [newExpert, setNewExpert] = useState<string | null>(null);
   const [offeredRepo, setOfferedRepo] = useState<TaskRepo | null>(null);
   const [handedTo, setHandedTo] = useState<string | null>(null);
   const [positions, setPositions] = useState<ReadPositions | null>(readPositions);

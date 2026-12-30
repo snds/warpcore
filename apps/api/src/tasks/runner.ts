@@ -3,6 +3,7 @@ import { runTask, type TaskParts } from "../engines/run-task";
 import { SandboxError, type SandboxLimits } from "../engines/sandbox-client";
 import { composeTaskFile, parseTaskFile } from "../engines/task-file";
 import { DATA_RULE, quoteData } from "../prompt/quote";
+import type { OwnExpert } from "@warpcore/contracts/project-asks";
 import { expertRule } from "../sessions/experts";
 import { MAX_SENT_BACK, sentBackText } from "./expert-review";
 import type { TaskSource } from "../sources/store";
@@ -72,9 +73,9 @@ const sameQuestion = (a: string, b: string) => a.trim().toLowerCase().replace(/\
 export const NO_REPO_NOTE =
   "This task has no repo: the folder you start in is empty. Anything the person should get, such as a document or a file, goes in this folder, and it's what they review. If the answer is just words, say it in your last message and leave the folder empty.";
 
-export function composeInstructions(task: Pick<TaskRow, "instructions" | "plan"> & { doneWhen?: string | null; context?: TaskRow["context"]; repoRemote?: string | null; expert?: string | null }, allowed: string[]): string {
+export function composeInstructions(task: Pick<TaskRow, "instructions" | "plan"> & { doneWhen?: string | null; context?: TaskRow["context"]; repoRemote?: string | null; expert?: string | null; ownExpert?: Pick<OwnExpert, "name" | "covers" | "words"> | null }, allowed: string[]): string {
   const parts = [task.instructions.trim()];
-  const expert = expertRule(task.expert);
+  const expert = expertRule(task.expert, task.ownExpert);
   if (expert) parts.push(expert);
   // The person's own words too, so not quoted: the outcome they'll check the work against.
   if (task.doneWhen?.trim()) parts.push(`Done when:\n${task.doneWhen.trim()}\nWork toward that, and say in your last message whether it is met.`);
@@ -256,7 +257,7 @@ export function createTaskRunner(options: RunnerOptions) {
     if (move === "migrate") {
       const moved = await moveForGame(id, ["queued"], row.alias);
       if (!moved) return;
-      row = { ...moved, projectTag: row.projectTag, expert: row.expert };
+      row = { ...moved, projectTag: row.projectTag, expert: row.expert, ownExpert: row.ownExpert };
     }
     handle.task = { alias: row.alias, policy: row.policy, urgent: row.urgent };
     const resumeFrom = row.checkpoint ? Checkpoint.parse(row.checkpoint) : undefined;

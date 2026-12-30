@@ -435,6 +435,13 @@
       "when": 1798610691226,
       "tag": "0061_automation_factory",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1798615923706,
+      "tag": "0062_own_experts",
+      "breakpoints": true
     }
   ]
 }
