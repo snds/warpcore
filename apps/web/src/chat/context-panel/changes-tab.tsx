@@ -27,6 +27,9 @@ type Kept = { leftOut: ReadonlySet<string>; whole: boolean; split: boolean; orde
 const kept = new Map<string, Kept>();
 const START: Kept = { leftOut: new Set(), whole: false, split: true, order: "size", since: "latest", replying: null, words: "", toAgent: true, listing: false, fromList: false, showing: null };
 
+/** The files the person left out here, for sending the work from somewhere else. */
+export const leftOutOf = (taskId: string) => [...(kept.get(taskId)?.leftOut ?? [])];
+
 function useKept(taskId: string) {
   const [, draw] = useState(0);
   const now = kept.get(taskId) ?? START;
@@ -538,7 +541,7 @@ function PhoneChanges({ task, files, all, showLatest, hasLatest, latestPaths, le
 }
 
 /** `README.md is left out`, or how many are. */
-const leftOutWords = (paths: string[]) => (paths.length === 1 ? `${paths[0]!.split("/").at(-1)} is left out` : `${paths.length} are left out`);
+export const leftOutWords = (paths: string[]) => (paths.length === 1 ? `${paths[0]!.split("/").at(-1)} is left out` : `${paths.length} are left out`);
 
 /** What happens to the changes, at the panel's foot. Nothing goes anywhere until one of these is pressed. */
 function Decision({ task, files, leftOut }: { task: TaskView; files: readonly ChangedFile[]; leftOut: ReadonlySet<string> }) {

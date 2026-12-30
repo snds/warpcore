@@ -22,6 +22,7 @@ import type { CodeAt } from "./code-button";
 import { CodeLink } from "./code-link";
 import "./code-mode.css";
 import { Editor, Opened, size } from "./editor";
+import { Finish } from "./finish";
 
 const ASK_MS = 500;
 /** Long past what VS Code takes to show, on a slow computer the first time too. */
@@ -199,6 +200,7 @@ export function CodeMode({ at: { remote, task, title }, shown, onLeave, onGone }
         <span className="shrink-0 text-body font-medium">{name}</span>
         {title ? <span className="min-w-0 truncate text-body text-text-muted">{title}</span> : null}
         <span className="ms-auto flex shrink-0 items-center gap-2">
+          {task && at.is === "ready" ? <Finish taskId={task} /> : null}
           <IconButton
             icon={chat ? "open-panel--filled--right" : "open-panel--right"}
             size="icon-sm"

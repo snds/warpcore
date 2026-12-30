@@ -116,7 +116,13 @@ export type AnswerTaskRequest = z.infer<typeof AnswerTaskRequest>;
  * Accept, with the files the person left out of it (pi-desktop's per-file undo, at review time). Each is a
  * path from the proposal; at least one file must stay in.
  */
-export const ApproveTaskRequest = z.object({ leaveOut: z.array(z.string().min(1).max(1000)).max(500).default([]) }).strict();
+export const ApproveTaskRequest = z
+  .object({
+    leaveOut: z.array(z.string().min(1).max(1000)).max(500).default([]),
+    /** A pull request, where Accept would otherwise push to the base branch. Nothing here asks for a push: only the repo's profile allows one. */
+    as: z.literal("pull_request").optional(),
+  })
+  .strict();
 export type ApproveTaskRequest = z.infer<typeof ApproveTaskRequest>;
 
 /** A small fix by hand: `line` in the file as it is now, what it says there, and what it should say, which may be several lines. */
