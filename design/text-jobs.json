@@ -428,5 +428,10 @@
     "text": "{…} was left out",
     "job": "state",
     "without": "Once answered, nothing says which way it was decided, here or from Home."
+  },
+  {
+    "text": "When this is off, work spends up to your limit without asking.",
+    "job": "consequence",
+    "without": "People can't tell that setting a limit also lets work spend their money."
   }
 ]
