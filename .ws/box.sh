@@ -7,8 +7,8 @@ pg_data=$HOME/pg
 PATH=$node_dir/node_modules/.bin:$(ls -d /usr/lib/postgresql/*/bin | tail -1):$PATH
 export PATH TEST_DATABASE_URL=postgres://postgres:ci-only@127.0.0.1:5432/postgres
 if [ "${1:-}" = setup ]; then
-  # The perf ratchet compares with the commit before this one.
-  git fetch --quiet --depth 2 origin "$(git rev-parse HEAD)" || echo "no earlier commit to compare budgets with"
+  # The perf ratchet compares with the commit before this one, and on a merge reads the messages of every commit merged.
+  git fetch --quiet --unshallow origin "$(git rev-parse HEAD)" || echo "no earlier commit to compare budgets with"
   mkdir -p "$node_dir" && npm install --silent --no-audit --no-fund --prefix "$node_dir" "node@$(cat .nvmrc)"
   echo ci-only > "$HOME/pgpass"
   initdb -D "$pg_data" -U postgres --auth=scram-sha-256 --pwfile="$HOME/pgpass" > /dev/null
