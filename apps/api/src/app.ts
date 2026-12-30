@@ -59,6 +59,7 @@ import { lessonRoutes } from "./learning/routes";
 import type { SourcesEngine } from "./skill-sources/engine";
 import { skillSourceRoutes } from "./skill-sources/routes";
 import type { SourceStore } from "./sources/store";
+import { commentRoutes, type CommentStore } from "./sessions/comments";
 import type { SessionStore } from "./sessions/store";
 import { monitorRoutes } from "./monitor/routes";
 import type { Ledger } from "./monitor/ledger";
@@ -166,6 +167,8 @@ export function createApp(
   lessons: Lessons | null = null,
   /** One of a server's providers, asked by name for the person's desktop app. */
   askProvider: AskProvider | null = null,
+  /** What the person says on places in what a chat makes. */
+  comments: CommentStore | null = null,
 ) {
   const app = new Hono<{ Variables: AccessVariables }>().basePath("/api");
 
@@ -196,6 +199,7 @@ export function createApp(
   if (docs) app.route("/", docRoutes(docs, onDocDeleted));
   // Before the sessions routes too, for `/sessions/:id/tasks`.
   if (tasks) app.route("/", taskRoutes(tasks.store, tasks.runner, caps ? async () => (await caps.get().catch(() => null))?.taskUsd ?? null : undefined, tasks.workspace ?? null, isOwner, tasks.files ? { reader: tasks.files, repoOf: async (sub, id) => (await store.get(sub, id))?.repo ?? null } : null, tasks.pulls ?? null, tasks.pullReviews ?? null));
+  if (comments) app.route("/", commentRoutes(comments));
   // Before the sessions routes, for `/sessions/:id/suggestions` and `/sessions/:id/continue`.
   if (continuing) app.route("/", continueRoutes(continuing));
   // Chat's tools: it can start a task (Sean, 2026-11-26), through the same checks as New task.
@@ -231,7 +235,7 @@ export function createApp(
         .finally(() => (looking = false));
     }, 60_000).unref();
   }
-  app.route("/sessions", sessionRoutes(store, replies, integrations && nearMissAnswers(integrations, isOwner, store)));
+  app.route("/sessions", sessionRoutes(store, replies, integrations && nearMissAnswers(integrations, isOwner, store), comments));
   if (threads) app.route("/", projectAskRoutes(threads.between)).route("/", goalRoutes(threads.goals)).route("/", factoryRoutes(threads.factories)).route("/", expertRoutes(threads.experts));
   if (chatCopies) {
     chatCopies.busy = (sub, id) => replies.active(sub, id) !== null;

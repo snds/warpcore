@@ -54,4 +54,10 @@ export const ABOUT = [
   message(FIRST, 3, "user", { content: "Is this gray light enough on black?", about: { taskId: WORK, path: "src/settings/settings.css", line: 24, side: "new", code: ".settings-hint { color: var(--text-secondary); }" } }),
   message(FIRST, 4, "assistant", { content: "Yes. It's the same gray the rest of the app uses for small text." }),
 ];
+const noteOn = (n: number, path: string, line: number, code: string, body: string, over: object = {}) => ({ id: `66666666-6666-4666-8666-${String(n).padStart(12, "0")}`, place: { kind: "line", taskId: WORK, path, line, side: "new", code }, body, messageId: null, resolved: false, createdAt: new Date().toISOString(), ...over });
+export const NOTES = [
+  noteOn(1, "src/settings/settings.css", 9, "  color: var(--text-secondary);", "Look at how Unicron's own field does this before we ship."),
+  noteOn(2, "src/settings/settings.css", 24, ".settings-hint { color: var(--text-secondary); }", "Is this gap right on small screens?"),
+  noteOn(3, "src/settings/settings.css", 9, "  color: var(--text-secondary);", "Too light.", { resolved: true }),
+];
 export const withWork = { repo: REPO, files: FILES, tasks: [work()], diffs: { [WORK]: DIFF }, messages: TALK, me: "you@this-computer.local" };

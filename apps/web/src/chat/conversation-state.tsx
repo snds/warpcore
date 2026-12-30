@@ -159,8 +159,8 @@ export type ConversationState = {
   send: () => Promise<void>;
   /** A chip above the box: starts the chat with its words, and anything already typed. */
   start: (starter: Starter) => Promise<void>;
-  /** Sends these words as the person's message, whatever is in the box: an ask form's answers, or a word about a line of code. Whether it went. */
-  answer: (words: string, about?: LineNote) => Promise<boolean>;
+  /** Sends these words as the person's message, whatever is in the box: an ask form's answers, or a word about a line of code. `comments`: the notes it sends. Whether it went. */
+  answer: (words: string, about?: LineNote, comments?: string[]) => Promise<boolean>;
   /** Opens a new chat and sends these words in it. Offline, or with no model to answer, they wait in its box. */
   askNew: (words: string) => void;
   /** pi-desktop's agent checklist: the plan this chat's model keeps, newest first from a reply in progress. */
@@ -845,7 +845,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     return autoAlias(draft, available);
   }, [draft, messages, offered, repo, shownChoice]);
 
-  const sendWords = useCallback(async (typed: string, fromBox: boolean, about?: LineNote): Promise<boolean> => {
+  const sendWords = useCallback(async (typed: string, fromBox: boolean, about?: LineNote, comments?: string[]): Promise<boolean> => {
     const { content, replyTo: link } = outgoing(fromBox ? replyTo : null, typed.trim());
     if (!typed.trim() || !alias || live) return false;
     // Nothing would arrive. The words stay in the box, where they can still be changed, until it would.
@@ -890,7 +890,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
         }
         draftKey = current.id;
       }
-      const message = await api.send(current.id, content, alias, link, about);
+      const message = await api.send(current.id, content, alias, link, about, comments);
       sent = true;
       if (fromBox) clearDraftIfUnchanged(draftKey, typed);
       setMessages((list) => [...list, message]);
@@ -988,7 +988,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     [draft, sendWords, setDraft],
   );
   // An ask form's answers: the box keeps whatever the person was typing.
-  const answer = useCallback((words: string, about?: LineNote) => sendWords(words, false, about), [sendWords]);
+  const answer = useCallback((words: string, about?: LineNote, comments?: string[]) => sendWords(words, false, about, comments), [sendWords]);
 
   // Back online with a send waiting: send it, as it reads now.
   const sendNow = useRef(send);
