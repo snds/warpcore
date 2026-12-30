@@ -1,8 +1,9 @@
 import type { ApiError, Identity } from "@warpcore/contracts";
-import { AddWorkspaceProjectsRequest, ChangeUpkeepNetwork, HelperRequest, LinkGitHubRequest, NewRepoRequest, type NewRepoResponse, OpenAtLogin, GitHubRepoName, type RepoBranches, type ReposHere, ServerSignInRequest, type ThisComputer, type ToolsHere, type UpkeepNetwork, type WorkspaceProjectsResponse, type YourServer } from "@warpcore/contracts/this-computer";
+import { AddWorkspaceProjectsRequest, ChangeUpkeepNetwork, type CodeEditor, HelperRequest, LinkGitHubRequest, NewRepoRequest, type NewRepoResponse, OpenAtLogin, OpenEditorRequest, type OpenEditorResponse, GitHubRepoName, type RepoBranches, type ReposHere, ServerSignInRequest, type ThisComputer, type ToolsHere, type UpkeepNetwork, type WorkspaceProjectsResponse, type YourServer } from "@warpcore/contracts/this-computer";
 import { type ImportPreview, type ImportResponse, type PastWork, PastWorkRetry, PastWorkSettings, PastWorkSource } from "@warpcore/contracts";
 import { Hono } from "hono";
 import type { AccessVariables } from "../access";
+import type { Editor } from "./editor/editor";
 import type { NewRepoTrouble, Tools } from "./tools/tools";
 import type { PastWorkHere } from "./past-work/past-work";
 import type { Shell } from "./shell";
@@ -20,13 +21,13 @@ const NO_NEW_REPO: Record<NewRepoTrouble, [409 | 403 | 503, ApiError["error"]]> 
   unknown: [503, { code: "provider_unreachable", message: "GitHub didn't answer, so check there before trying again." }],
 };
 
-export type ThisComputerParts = { models: LocalModels["thisComputer"]; tools: Tools; projects: WorkspaceProjects; server: YourServerLink; pastWork: PastWorkHere | null; shell: Shell; upkeep: Upkeep; workspaceRepo?: WorkspaceForServer };
+export type ThisComputerParts = { models: LocalModels["thisComputer"]; tools: Tools; projects: WorkspaceProjects; server: YourServerLink; pastWork: PastWorkHere | null; shell: Shell; upkeep: Upkeep; editor?: Editor | null; workspaceRepo?: WorkspaceForServer };
 
 /**
  * What can answer chats from this computer, and the tools on it, for setup and Settings. Only the desktop app's own server has these, behind
  * its door, so whoever asks is the person at this computer.
  */
-export function thisComputerRoutes({ models, tools, projects, server, pastWork, shell, upkeep, workspaceRepo }: ThisComputerParts, isOwner: (identity: Identity) => boolean) {
+export function thisComputerRoutes({ models, tools, projects, server, pastWork, shell, upkeep, editor, workspaceRepo }: ThisComputerParts, isOwner: (identity: Identity) => boolean) {
   const invalid = (message: string) => ({ error: { code: "invalid_request", message } }) satisfies ApiError;
   const gone = (message: string) => ({ error: { code: "not_found", message } }) satisfies ApiError;
   const past = new Hono<{ Variables: AccessVariables }>()
@@ -48,6 +49,22 @@ export function thisComputerRoutes({ models, tools, projects, server, pastWork, 
       if (!body.success) return c.json(invalid("Say which app to read."), 400);
       const started = await pastWork?.retry(c.get("identity").sub, body.data.app);
       return started ? c.json<ImportResponse>({ import: started }, 202) : c.body(null, 204);
+    });
+  const code = new Hono<{ Variables: AccessVariables }>()
+    .get("/", async (c) => (editor ? c.json<CodeEditor>(await editor.status()) : c.json(gone("There's nowhere to keep it here."), 404)))
+    .post("/get", async (c) => (editor ? c.json<CodeEditor>(await editor.get()) : c.json(gone("There's nowhere to keep it here."), 404)))
+    .post("/open", async (c) => {
+      const body = OpenEditorRequest.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json(invalid("Say which repo to open."), 400);
+      // A folder is never taken from the page: only the ones this computer has a repo in.
+      const dir = await tools.folderOf(body.data.repo);
+      if (!dir || !editor) return c.json(gone("That repo isn't on this computer."), 404);
+      try {
+        const url = await editor.open(dir, body.data.dark);
+        return url ? c.json<OpenEditorResponse>({ url }) : c.json<ApiError>({ error: { code: "conflict", message: "VS Code isn't downloaded yet." } }, 409);
+      } catch {
+        return c.json<ApiError>({ error: { code: "internal", message: "VS Code didn't open. Try again." } }, 500);
+      }
     });
   return new Hono<{ Variables: AccessVariables }>()
     .use("*", async (c, next) => (isOwner(c.get("identity")) ? next() : c.json<ApiError>({ error: { code: "forbidden", message: "Only an owner can see this." } }, 403)))
@@ -87,6 +104,7 @@ export function thisComputerRoutes({ models, tools, projects, server, pastWork, 
       return c.json<WorkspaceProjectsResponse>({ projects: await projects.add(c.get("identity").sub, body.data.folders) });
     })
     .route("/past-work", past)
+    .route("/editor", code)
     .route("/workspace-repo", workspaceRepoRoutes(workspaceRepo ?? null, isOwner))
     .get("/open-at-login", async (c) => {
       const on = await shell.openAtLogin();

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Banner, Button } from "@unicron/ui";
 import { artifactOrigin } from "./origin";
 import { appFonts, themeSnapshot } from "./theme-snapshot";
@@ -18,6 +18,8 @@ type Props = {
   origin?: string | null;
   /** As tall as the page reports, with no cap: the frame stands in a pane that scrolls (the beside pane). */
   fill?: boolean;
+  /** A small picture of the page: a frame of one set size the caller scales down, and `instead` where the page can't be drawn. */
+  picture?: { instead: ReactNode };
   /** The page has said how tall it is, so it's drawn. */
   onReady?: () => void;
 };
@@ -31,7 +33,7 @@ type Props = {
  * address. Nothing sent is secret from the artifact: its own HTML and the app's colours. The HTML
  * goes once only, so a page the artifact navigates to can't ask for it again.
  */
-export function ArtifactFrame({ html, title, origin = artifactOrigin(), fill = false, onReady }: Props) {
+export function ArtifactFrame({ html, title, origin = artifactOrigin(), fill = false, picture, onReady }: Props) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState<number | null>(null);
   // T4.9: the host never answered, so the frame shows why there's nothing and a way to ask again.
@@ -95,6 +97,7 @@ export function ArtifactFrame({ html, title, origin = artifactOrigin(), fill = f
     };
   }, [html, origin, attempt]);
 
+  if (picture && (!origin || down)) return picture.instead;
   if (!origin) return null;
   if (down)
     return (
@@ -131,8 +134,9 @@ export function ArtifactFrame({ html, title, origin = artifactOrigin(), fill = f
       loading="lazy"
       data-testid="artifact-frame"
       data-fill={fill ? "" : undefined}
+      data-picture={picture ? "" : undefined}
       className="artifact-frame block w-full border-0"
-      style={height === null ? undefined : { height }}
+      style={height === null || picture ? undefined : { height }}
     />
   );
 }

@@ -1,0 +1,229 @@
+/*
+ * Unicron's shapes and type over VS Code's own page. Colors come from the theme, and icons from the icon themes, both VS
+ * Code's own way. VS Code has no such way for corners and buttons, so this file names its parts, which can change
+ * with any version: look at every screen again when apps/api/src/local/editor/program.ts takes a new one.
+ * The variables are Unicron's, written in by look.ts.
+ */
+.monaco-workbench {
+  font-family: var(--font-sans) !important;
+  font-size: 13px;
+}
+.monaco-workbench .monaco-button,
+.monaco-dialog-box .monaco-button {
+  border-radius: var(--radius-round) !important;
+  font: 500 13px/18px var(--font-sans) !important;
+  min-height: 32px;
+  padding: 0 14px !important;
+  box-sizing: border-box;
+  border: 0;
+}
+.monaco-workbench .monaco-button.secondary,
+.monaco-dialog-box .monaco-button.secondary {
+  background: transparent !important;
+  box-shadow: inset 0 0 0 1px var(--vscode-widget-border);
+}
+.monaco-workbench .monaco-button-dropdown>.monaco-button:first-child {
+  border-radius: var(--radius-round) 0 0 var(--radius-round) !important;
+}
+.monaco-workbench .monaco-button-dropdown>.monaco-button:last-child {
+  border-radius: 0 var(--radius-round) var(--radius-round) 0 !important;
+  padding: 0 8px !important;
+}
+.monaco-workbench .monaco-button-dropdown .monaco-button-dropdown-separator {
+  padding: 0 !important;
+}
+.monaco-inputbox,
+.monaco-workbench .suggest-input-container,
+.monaco-workbench .scm-editor-container,
+.monaco-workbench .monaco-select-box {
+  border-radius: var(--radius-md) !important;
+}
+.monaco-workbench .monaco-select-box {
+  height: 32px !important;
+  padding: 0 28px 0 10px !important;
+}
+.monaco-inputbox .input,
+.monaco-inputbox textarea.input {
+  font-size: 13px !important;
+}
+.monaco-workbench .monaco-list .monaco-list-row {
+  border-radius: var(--radius-md);
+}
+.monaco-workbench .action-item .action-label.codicon {
+  border-radius: var(--radius-md);
+}
+.monaco-menu-container,
+.context-view .monaco-menu {
+  border-radius: var(--radius-lg) !important;
+}
+.monaco-menu {
+  padding: 4px !important;
+  font-size: 13px !important;
+}
+.monaco-menu .monaco-action-bar.vertical .action-item>.action-menu-item {
+  border-radius: var(--radius-md) !important;
+  min-height: 30px;
+  align-items: center;
+}
+.quick-input-widget {
+  border-radius: var(--radius-xl) !important;
+  font-size: 13px;
+}
+.quick-input-widget .monaco-inputbox {
+  border-radius: var(--radius-md) !important;
+  min-height: 34px;
+  align-items: center;
+}
+.monaco-dialog-box {
+  border-radius: var(--radius-xl) !important;
+  padding: 8px !important;
+}
+.monaco-dialog-box .dialog-message-text {
+  font: 600 16px/22px var(--font-sans) !important;
+}
+.notification-toast {
+  border-radius: var(--radius-lg) !important;
+  overflow: hidden;
+}
+.notifications-center {
+  border-radius: var(--radius-xl) !important;
+  overflow: hidden;
+}
+.monaco-editor .suggest-widget,
+.monaco-editor .find-widget,
+.monaco-hover,
+.monaco-editor .parameter-hints-widget,
+.action-widget,
+.monaco-editor .rename-box {
+  border-radius: var(--radius-lg) !important;
+}
+.monaco-editor .suggest-widget .monaco-list-row {
+  border-radius: var(--radius-md) !important;
+}
+.monaco-custom-toggle {
+  border-radius: var(--radius-control) !important;
+}
+.monaco-count-badge,
+.monaco-workbench .badge .badge-content {
+  border-radius: var(--radius-round) !important;
+  font-weight: 500 !important;
+}
+.settings-editor .setting-item-contents .setting-item-value .monaco-custom-toggle.setting-value-checkbox,
+.monaco-custom-toggle.monaco-checkbox {
+  border-radius: var(--radius-xs) !important;
+}
+.pane-header h3.title {
+  text-transform: none !important;
+  font-weight: 600 !important;
+  font-size: 12px !important;
+}
+.composite.title h2 {
+  text-transform: none !important;
+  font-weight: 600 !important;
+  font-size: 13px !important;
+}
+.monaco-keybinding-key {
+  border-radius: var(--radius-control) !important;
+  box-shadow: none !important;
+  border-bottom-width: 1px !important;
+  font-size: 11px !important;
+}
+.debug-toolbar {
+  border-radius: var(--radius-round) !important;
+  padding: 2px 6px !important;
+}
+.extension-list-item .install-count,
+.extension-list-item .ratings {
+  display: none !important;
+}
+#status\.host,
+#status\.editor\.keyboardLayout,
+[id="status.keyboardLayout"],
+[id="status.workbench.keyboardLayout"] {
+  display: none !important;
+}
+.monaco-diff-editor .diffViewport {
+  background: transparent !important;
+  border: 0 !important;
+}
+.editor-group-watermark .letterpress {
+  display: none !important;
+}
+.quick-input-widget {
+  margin-top: 10px;
+}
+.quick-input-widget .quick-input-list .monaco-list-row {
+  border-radius: var(--radius-md) !important;
+}
+.monaco-workbench .part.statusbar {
+  font-size: 12px;
+}
+.monaco-editor .peekview-widget .head,
+.monaco-editor .zone-widget .head {
+  font-family: var(--font-sans);
+}
+.quick-input-widget .quick-input-box .monaco-inputbox {
+  min-height: 0 !important;
+}
+.quick-input-widget .quick-input-box .monaco-inputbox .input {
+  padding: 7px 10px !important;
+  height: 32px !important;
+  line-height: 18px !important;
+  box-sizing: border-box;
+}
+.floating-click-widget,
+.floating-menu-overlay-widget,
+.floating-menu-overlay-widget .action-label {
+  border-radius: var(--radius-round) !important;
+}
+.monaco-action-bar .action-item .action-label.extension-action.label {
+  border-radius: var(--radius-round) !important;
+  height: 26px !important;
+  line-height: 26px !important;
+  padding: 0 12px !important;
+  font-weight: 500;
+}
+.review-widget .review-thread-reply-button {
+  font: 400 13px/20px var(--font-sans) !important;
+  border-radius: var(--radius-md) !important;
+  padding: 6px 10px !important;
+  box-shadow: inset 0 0 0 1px var(--vscode-widget-border);
+  color: var(--vscode-descriptionForeground) !important;
+  height: 32px !important;
+}
+.settings-editor .settings-tabs-widget .action-item:has([aria-label^="Remote"]),
+.settings-editor .settings-tabs-widget .action-item:has(.user-remote-settings) {
+  display: none !important;
+}
+.part.panel .composite-bar .action-item:has([aria-label^="Comments"]) {
+  display: none !important;
+}
+.monaco-modal-editor-block .modal-editor-shadow,
+.monaco-modal-editor-block .modal-editor-part {
+  border-radius: var(--radius-xl) !important;
+  overflow: hidden;
+}
+.notebookOverlay .cell-editor-container,
+.notebookOverlay .cell.code .cell-editor-part {
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+.monaco-table .monaco-button {
+  min-height: 0 !important;
+  height: 20px;
+  line-height: 20px !important;
+  padding: 0 10px !important;
+}
+.notifications-list-container .monaco-button {
+  min-height: 0 !important;
+  height: 26px !important;
+  line-height: 26px !important;
+  padding: 0 12px !important;
+  display: inline-flex !important;
+  align-items: center;
+}
+.extension-list-item .monaco-action-bar .action-label.extension-action.label {
+  height: 20px !important;
+  line-height: 20px !important;
+  padding: 0 10px !important;
+}

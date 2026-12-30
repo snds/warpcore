@@ -37,6 +37,13 @@ export function docRoutes(docs: DocStore, onDeleted: (docId: string) => void = (
     return c.json(await docs.pages(c.get("identity").sub, query.data));
   });
 
+  // What a project's chats made, for its Threads tab. Another viewer's project answers as an empty one does.
+  app.get("/projects/:id/made", async (c) => {
+    const id = Id.safeParse(c.req.param("id"));
+    if (!id.success) return notFound(c);
+    return c.json({ items: await docs.made(c.get("identity").sub, id.data) });
+  });
+
   // One doc, so a doc has one address that works on its own: shared, bookmarked, on another device (Warpcore 13).
   app.get("/docs/:id", async (c) => {
     const id = Id.safeParse(c.req.param("id"));

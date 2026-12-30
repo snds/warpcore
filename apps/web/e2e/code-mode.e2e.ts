@@ -1,0 +1,121 @@
+import { expectNoBlockingViolations } from "./support/axe";
+import { expect, test, type Page } from "@playwright/test";
+import { FIRST, NOW, SESSIONS, open } from "./support/panel-api";
+
+// Code mode from a project's own chat: setting it up, what can go wrong, and the ways back. VS Code itself is a
+// stand-in page here; apps/api/src/local/editor holds the tests of the real one's door.
+
+const PROJECT = "33333333-3333-4333-8333-333333333333";
+const REMOTE = "https://github.com/acme/demo";
+const FRAME = "http://127.0.0.1:4999/";
+const SIZE = 223_948_752;
+type State = "missing" | "absent" | "getting" | "no-space" | "ready";
+
+async function project(page: Page, { state, here = true, copies = ["acme/demo"] }: { state: State; here?: boolean; copies?: readonly string[] }) {
+  const world = { state, got: 0, short: 0, opens: true, asked: [] as unknown[], gets: 0 };
+  await open(page, { kept: { state: "open" } });
+  await page.route("**/api/me", (r) => r.fulfill({ json: { identity: { email: here ? "you@this-computer.local" : "viewer@example.com", sub: "u1" } } }));
+  const chat = { ...SESSIONS[0], title: "Demo", kind: "project_chat", projectId: PROJECT, projectTag: "Demo" };
+  await page.route(/\/api\/sessions(\?.*)?$/, (r) => r.fulfill({ json: { sessions: [chat] } }));
+  await page.route(new RegExp(`/api/sessions/${FIRST}$`), (r) => r.fulfill({ json: { session: chat } }));
+  await page.route(/\/api\/projects(\?.*)?$/, (r) =>
+    r.fulfill({ json: { projects: [{ id: PROJECT, name: "Demo", folder: "demo", unsorted: false, partition: "personal", createdAt: NOW, updatedAt: NOW, archived: false, repos: [{ remote: REMOTE, baseRef: "main" }], defaultRepo: REMOTE }] } }),
+  );
+  await page.route("**/api/this-computer/tools/repos", (r) => r.fulfill({ json: { repos: copies.map((repo) => ({ repo, branch: "main", folder: "~/Projects/demo", kind: null })), accounts: [] } }));
+  await page.route(/\/api\/this-computer\/editor(\/get|\/open)?$/, (r) => {
+    const path = new URL(r.request().url()).pathname;
+    if (path.endsWith("/open")) {
+      world.asked.push(r.request().postDataJSON());
+      return world.opens ? r.fulfill({ json: { url: FRAME } }) : r.fulfill({ status: 500, json: { error: { code: "internal", message: "No." } } });
+    }
+    if (path.endsWith("/get")) {
+      world.gets++;
+      if (world.state === "absent") world.state = "getting";
+    }
+    return r.fulfill({ json: { state: world.state, got: world.got, size: SIZE, short: world.short } });
+  });
+  await page.route(`${FRAME}**`, (r) =>
+    r.fulfill({
+      contentType: "text/html",
+      body: `<title>VS Code</title><textarea aria-label="Editor" autofocus></textarea><script>
+        parent.postMessage({ warpcore: "ready" }, "*");
+        addEventListener("keydown", (e) => { if (e.code === "KeyH" && e.ctrlKey && (e.altKey || e.metaKey)) parent.postMessage({ warpcore: "chat-mode" }, "*"); });
+      </script>`,
+    }),
+  );
+  await page.goto(`/c/${FIRST}`);
+  await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
+  return { world, button: page.getByRole("button", { name: "Open code mode" }), mode: page.getByRole("region", { name: "Code mode" }) };
+}
+
+test("the first time, it asks, shows the download, and opens the project's repo", async ({ page }) => {
+  const { world, button, mode } = await project(page, { state: "absent" });
+  await button.click();
+  const ask = page.getByRole("dialog", { name: "Set up code mode?" });
+  await expect(ask).toContainText("about 224 MB");
+  await ask.getByRole("button", { name: "Not now" }).click();
+  await expect(mode).toBeHidden();
+  expect(world.gets).toBe(0);
+
+  await button.click();
+  await ask.getByRole("button", { name: "Set up" }).click();
+  await expect(mode.getByRole("progressbar", { name: "Getting VS Code" })).toBeVisible();
+  world.got = SIZE / 2;
+  await expect(mode.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "50");
+  await expectNoBlockingViolations(page);
+
+  world.state = "ready";
+  await expect(page.frameLocator("iframe").getByRole("textbox", { name: "Editor" })).toBeVisible();
+  expect(world.asked).toEqual([{ repo: "acme/demo", dark: false }]);
+});
+
+test("the keyboard is code mode's, and only its one key and Chat mode go back", async ({ page }) => {
+  const { world, button, mode } = await project(page, { state: "ready" });
+  await button.click();
+  const editor = page.frameLocator("iframe").getByRole("textbox", { name: "Editor" });
+  await expect(editor).toBeVisible();
+  await expect(page.locator("#root")).toHaveAttribute("inert", "");
+
+  // From the bar too, the app's own shortcuts wait.
+  await mode.getByRole("button", { name: "Chat mode" }).focus();
+  for (const key of ["/", "Control+k", "Meta+k", "Escape"]) await page.keyboard.press(key);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(mode).toBeVisible();
+
+  await editor.fill("half a thought");
+  await editor.press("Control+Alt+h");
+  await expect(mode).toBeHidden();
+  await expect(button).toBeFocused();
+  await expect(page.locator("#root")).not.toHaveAttribute("inert", "");
+
+  // Opened again, it's as it was left.
+  await button.click();
+  await expect(editor).toHaveValue("half a thought");
+  expect(world.asked).toHaveLength(1);
+  await mode.getByRole("button", { name: "Chat mode" }).click();
+  await expect(mode).toBeHidden();
+});
+
+test("too little space and a failed start each say so, and Try again carries on", async ({ page }) => {
+  const { world, button, mode } = await project(page, { state: "ready" });
+  world.state = "no-space";
+  world.short = 1_240_000_000;
+  await button.click();
+  await expect(mode.getByText("Free up 1.3 GB to set up code mode")).toBeVisible();
+  world.state = "ready";
+  world.opens = false;
+  await mode.getByRole("button", { name: "Try again" }).click();
+  await expect(mode.getByText("Code mode didn't open")).toBeVisible();
+  world.opens = true;
+  await mode.getByRole("button", { name: "Try again" }).click();
+  await expect(page.frameLocator("iframe").getByRole("textbox", { name: "Editor" })).toBeVisible();
+});
+
+test("no button where code mode can't open", async ({ page }) => {
+  for (const at of [{ state: "ready", here: false }, { state: "ready", copies: [] }, { state: "missing" }] as const) {
+    const { button } = await project(page, at);
+    await expect(page.getByRole("button", { name: "Full screen" })).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    await expect(button).toHaveCount(0);
+  }
+});

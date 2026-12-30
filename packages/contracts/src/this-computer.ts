@@ -13,6 +13,22 @@ export type UpkeepNetwork = z.infer<typeof UpkeepNetwork>;
 export const ChangeUpkeepNetwork = UpkeepNetwork.partial().strict();
 export type ChangeUpkeepNetwork = z.infer<typeof ChangeUpkeepNetwork>;
 
+/**
+ * GET /api/this-computer/editor, and POST /get under it: VS Code for code mode. `absent`: not downloaded yet. `paused`:
+ * the download stopped, and asking again goes on with it. `missing`: there's none for this kind of computer.
+ */
+export type CodeEditor = {
+  state: "missing" | "absent" | "getting" | "no-space" | "paused" | "ready";
+  /** Bytes so far, of how many. */
+  got: number;
+  size: number;
+  /** Bytes to free up first. */
+  short: number;
+};
+/** POST /api/this-computer/editor/open: a window on the person's own folder for a repo, as light or dark as the app is. */
+export const OpenEditorRequest = z.object({ repo: z.string().max(200).regex(/^[\w.-]+\/[\w.-]+$/), dark: z.boolean().default(false) }).strict();
+export type OpenEditorResponse = { url: string };
+
 /** What Warpcore knows of the Claude Code on this computer. It never sees the sign-in itself, only whether there is one. */
 export const ClaudeCodeState = z.enum(["ready", "off", "signed-out", "expired", "signing-in", "missing", "installing"]);
 export type ClaudeCodeState = z.infer<typeof ClaudeCodeState>;

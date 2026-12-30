@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
-import { DOC_CHANGES, searchWords, type Doc, type DocChange, type DocKind, type LibraryItem, type LibraryPage, type UpdateDocRequest } from "@warpcore/contracts";
+import { DOC_CHANGES, MADE_TEXT, searchWords, type Doc, type DocChange, type DocKind, type LibraryItem, type LibraryPage, type MadeItem, type UpdateDocRequest } from "@warpcore/contracts";
 import { htmlBlocksIn } from "@warpcore/contracts/html-blocks";
 import type { Db } from "../db/client";
 import { docs, docVersions, messages, projects, searchVector, sessions } from "../db/schema";
@@ -186,6 +186,50 @@ export function createDocStore(db: Db) {
       );
       // A full page of replies means there may be older ones; the next read starts before the last.
       return { items, more: rows.length === LIBRARY_PAGE };
+    },
+
+    /**
+     * What a project made, newest first: its canvases and notes with something in them, and the pages its
+     * chats' replies hold. A page made again under the same name in the same chat is one thing, its latest.
+     */
+    async made(ownerSub: string, projectId: string): Promise<MadeItem[]> {
+      const [written, replies] = await Promise.all([
+        db
+          .select({ id: docs.id, sessionId: docs.sessionId, kind: docs.kind, title: docs.title, text: sql<string>`left(btrim(${docs.text}), ${MADE_TEXT})`, updatedAt: docs.updatedAt })
+          .from(docs)
+          .where(and(eq(docs.ownerSub, ownerSub), eq(docs.projectId, projectId), sql`btrim(coalesce(${docs.text}, '')) <> ''`))
+          .orderBy(desc(docs.updatedAt), desc(docs.id))
+          .limit(LIBRARY_PAGE),
+        db
+          .select({ sessionId: messages.sessionId, seq: messages.seq, content: messages.content, createdAt: messages.createdAt })
+          .from(messages)
+          .innerJoin(sessions, eq(sessions.id, messages.sessionId))
+          .where(
+            and(
+              eq(sessions.ownerSub, ownerSub),
+              eq(sessions.projectId, projectId),
+              eq(messages.role, "assistant"),
+              eq(messages.status, "complete"),
+              sql`${messages.content} ilike '%html%'`,
+            ),
+          )
+          .orderBy(desc(messages.createdAt), desc(messages.seq))
+          .limit(LIBRARY_PAGE),
+      ]);
+      const seen = new Set<string>();
+      const pages = replies.flatMap((row) =>
+        htmlBlocksIn(row.content)
+          .map((block, at) => ({ block, n: at + 1 }))
+          .filter(({ block }) => {
+            const name = `${row.sessionId}:${block.title}`;
+            // "Page" is what a page with no name of its own is called, so two of those aren't the same thing.
+            if (!block.closed || (block.title !== "Page" && seen.has(name))) return false;
+            seen.add(name);
+            return true;
+          })
+          .map(({ block, n }): MadeItem => ({ kind: "page", sessionId: row.sessionId, seq: row.seq, n, title: block.title, at: row.createdAt.toISOString() })),
+      );
+      return [...written.map(({ updatedAt, ...doc }): MadeItem => ({ ...doc, at: updatedAt.toISOString() })), ...pages].sort((a, b) => b.at.localeCompare(a.at)).slice(0, LIBRARY_PAGE);
     },
 
     /** Docs saved before their text was kept. Once this has run, every save keeps it current. */
