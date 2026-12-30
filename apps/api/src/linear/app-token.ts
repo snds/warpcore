@@ -16,10 +16,10 @@ export class LinearRefused extends Error {}
 const split = (s: string) => s.split(/[,\s]+/).map((x) => x.trim()).filter(Boolean);
 
 /** The granted scopes must be exactly the ones asked for: more can do too much, fewer fail later, far from the reason. */
-export function checkGranted(granted: string[]): void {
-  const extra = granted.filter((g) => !(MIRROR_SCOPES as readonly string[]).includes(g));
+export function checkGranted(granted: string[], asked: readonly string[] = MIRROR_SCOPES): void {
+  const extra = granted.filter((g) => !asked.includes(g));
   if (extra.length) throw new LinearRefused(`Linear granted more than the mirror needs (${extra.join(", ")}). Remove those scopes from the app in Linear's settings, then connect again.`);
-  const missing = MIRROR_SCOPES.filter((a) => !granted.includes(a));
+  const missing = asked.filter((a) => !granted.includes(a));
   if (missing.length) throw new LinearRefused(`Linear didn't grant ${missing.join(", ")}, which the mirror needs.`);
 }
 

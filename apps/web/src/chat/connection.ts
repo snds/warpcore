@@ -6,7 +6,7 @@ const PROBE_MS = 5_000;
 type Listener = (online: boolean) => void;
 
 /** The desktop app's own server is on this computer: losing the Wi-Fi doesn't lose it, so only a request that fails says so. */
-const serverIsHere = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window && location.hostname === "127.0.0.1";
+export const serverIsHere = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window && location.hostname === "127.0.0.1";
 
 /** Whether this device's own word on the network stands in the way of the server. */
 export const networkUp = () => typeof navigator === "undefined" || navigator.onLine !== false || serverIsHere();

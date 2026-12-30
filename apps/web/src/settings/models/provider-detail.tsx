@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   AdaptiveDialog,
   AppFrameColumn,
@@ -24,7 +24,8 @@ import { useConversation } from "../../chat/conversation-state";
 import { modelName } from "../../chat/provenance";
 import { DetailChrome } from "../../shell/detail-chrome";
 import { meta } from "../../shell/format";
-import { applyProviders, useProviders } from "./providers-store";
+import { openSignIn } from "../../shell/open-sign-in";
+import { applyProviders, loadProviders, useProviders } from "./providers-store";
 import { ACCOUNT_ID, disconnectEffects, KEY_SAVED, PLAN_WORDS, READ_ONLY, TRAINS, wordsFor } from "./words";
 import { KeyLine } from "./key-line";
 import { AgentLimits } from "./agent-limits";
@@ -33,6 +34,8 @@ import { useViewer } from "../../shell/status";
 import { useFieldCheck, NAME_NEEDED } from "../../layout/field-check";
 
 type Busy = null | "connect" | "save" | "signin";
+/** How often a sign-in open in the browser is looked at. */
+const AWAY_MS = 2_000;
 type Asking = null | "disconnect" | "remove" | "discard";
 
 const isPlan = (value: string): value is ProviderPlan => value === "free" || value === "paid";
@@ -84,6 +87,8 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
   const [models, setModels] = useState(() => Object.fromEntries(provider.aliases.map((a) => [a.alias, a.model])));
   const [plan, setPlan] = useState(provider.plan);
   const [busy, setBusy] = useState<Busy>(null);
+  /** Signing in, in the person's browser. */
+  const [away, setAway] = useState(false);
   const [keyError, setKeyError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [planError, setPlanError] = useState<string | null>(null);
@@ -148,6 +153,17 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
     }
   };
 
+  useEffect(() => {
+    if (!away) return;
+    const timer = setInterval(() => void loadProviders(), AWAY_MS);
+    return () => clearInterval(timer);
+  }, [away]);
+  useEffect(() => {
+    if (!away || !provider.connected) return;
+    void refreshAliases();
+    close();
+  }, [away, provider.connected]);
+
   const save = async () => {
     if (busy || !pass(canSave)) return;
     const change = changes();
@@ -179,7 +195,9 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
     setBusy("signin");
     setError(null);
     try {
-      window.location.assign(await api.startOpenRouterSignIn());
+      if (!(await openSignIn(await api.startOpenRouterSignIn()))) return;
+      setBusy(null);
+      setAway(true);
     } catch (err) {
       setError(wordsFor(err));
       setBusy(null);

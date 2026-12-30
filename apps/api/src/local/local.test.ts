@@ -1,3 +1,4 @@
+import { SignInFailed } from "../linear/sign-in";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -29,6 +30,7 @@ beforeAll(async () => {
   const local = createLocal({ key, port: 8931, databaseUrl: "postgres://unused", web });
   door = local.door;
   const fetch = await local.serving(createApp({ verify: door.verify }, {} as SessionStore), async (state) => {
+    if (state === "refused") throw new SignInFailed("Linear said no.");
     if (state !== "made-here") throw new Error("invalid");
   });
   send = async (path, headers = {}, method = "GET") => fetch(new Request(`http://${here}${path}`, { method, headers: { host: here, ...headers } }));
@@ -60,6 +62,11 @@ describe("the door", () => {
     expect(await ok.text()).toContain("You can go back to Warpcore.");
     expect((await back("state=guess&code=c")).status).toBe(400);
     expect((await back("state=made-here")).status).toBe(400);
+    // The person's browser is told why. The app's own window, which has no Back button, gets a way out too.
+    const failed = async (headers = {}) => (await back("state=refused&code=c", headers)).text();
+    expect(await failed()).toContain("Linear said no.");
+    expect(await failed()).not.toContain("Back to Settings");
+    expect(await failed({ cookie })).toContain("Back to Settings");
     expect((await back("state=made-here&code=c", { host: "evil.test:8931" })).status).toBe(403);
   });
 
