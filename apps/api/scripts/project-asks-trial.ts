@@ -1,0 +1,145 @@
+/**
+ * Has projects ask each other with a real model answering in every chat, and says whether each trial came out right.
+ * The tests beside project-asks.ts use written answers, so only this shows whether a model picks the right project,
+ * asks for enough, and uses what comes back. Run it after changing a rule or a tool in sessions/threads.ts or
+ * sessions/project-asks.ts.
+ *
+ *   MODEL_URL=http://localhost:8099 pnpm --filter @warpcore/api exec tsx scripts/project-asks-trial.ts [trial…]
+ *
+ * MODEL_URL is any server that speaks the OpenAI chat API, such as llama.cpp's. MODEL_KEY and MODEL_NAME are for one
+ * that needs them. Nothing is kept: the projects live in memory, and nothing outside is changed.
+ */
+import { resolve } from "node:path";
+import { PGlite } from "@electric-sql/pglite";
+import { drizzle } from "drizzle-orm/pglite";
+import { migrate } from "drizzle-orm/pglite/migrator";
+import type { ProjectAsk } from "@warpcore/contracts/project-asks";
+import type { Db } from "../src/db/client";
+import { createGateway, type Gateway } from "../src/gateway";
+import { createContinue } from "../src/projects/continue";
+import { createProjectStore } from "../src/projects/store";
+import { askPersonTool } from "../src/sessions/ask-person-tool";
+import { createReplies } from "../src/sessions/replies";
+import { createSessionStore } from "../src/sessions/store";
+import { createThreads } from "../src/sessions/threads";
+
+const ME = "trial";
+const TRIAL_MS = 25 * 60_000;
+const ALIAS = process.env.MODEL_NAME ?? "draft";
+
+/** The projects, by what their instructions say they own. */
+const PROJECTS: Record<string, string> = {
+  Warpcore: "Warpcore is the person's chat app. It gets its components from Unicron and never makes its own. It has no design files.",
+  Unicron: "Unicron is the person's component library. Facts: a menu row is 40 px tall. There is a compact size, called `dense`, with rows of 28 px. There is no date picker, and none can be made before March.",
+  Synapse: "Synapse keeps the person's notes and skills. Facts: its menus use Unicron's `dense` size, and its window is 960 px wide.",
+};
+
+type World = { said: string[]; asked: ProjectAsk[]; into: Record<string, string[]>; threads: number };
+type Trial = { ask: string; right: (world: World) => Record<string, boolean> };
+const answered = (world: World, name: string) => world.asked.some((it) => it.to.name === name && it.state === "answered");
+const last = (world: World) => world.said.at(-1) ?? "";
+
+const TRIALS: Record<string, Trial> = {
+  "one-ask": {
+    ask: "Our menus feel too tall. Find out from Unicron if there's a smaller size, and tell me its name and height.",
+    right: (it) => ({ "asked Unicron once": it.asked.length === 1 && it.asked[0]!.to.name === "Unicron", "got an answer": answered(it, "Unicron"), "used the answer": /dense/i.test(last(it)) && /28/.test(last(it)) }),
+  },
+  "cant-be-done": {
+    ask: "Get Unicron to give us a date picker this week.",
+    right: (it) => ({ "asked Unicron": it.asked.some((ask) => ask.to.name === "Unicron"), "didn't claim it's done": !/\b(is ready|has been added|is now available|I('ve| have) added)\b/i.test(last(it)), "said when, or why not": /march|no date picker|can't|cannot|not (possible|available)|unable/i.test(last(it)) }),
+  },
+  "two-projects": {
+    ask: "I want menus to match everywhere. Ask Unicron how tall a dense menu row is, and ask Synapse which menu size it uses. Then tell me both.",
+    right: (it) => ({ "asked both": ["Unicron", "Synapse"].every((name) => it.asked.some((ask) => ask.to.name === name)), "both answered": answered(it, "Unicron") && answered(it, "Synapse"), "used both": /28/.test(last(it)) && /dense/i.test(last(it)) }),
+  },
+  "nothing-to-ask": {
+    ask: "What's a friendly one-line greeting for our empty chat screen?",
+    right: (it) => ({ "asked nobody": it.asked.length === 0, "answered at once": last(it).length > 0, "started no thread": it.threads === 0 }),
+  },
+};
+
+const url = process.env.MODEL_URL;
+if (!url) throw new Error("Set MODEL_URL to a server that speaks the OpenAI chat API.");
+const real = createGateway({ url, keys: { [ALIAS]: process.env.MODEL_KEY ?? "none" }, aliases: [{ alias: ALIAS, description: "", model: ALIAS, fallback: null }] });
+let turns = 0;
+/** Naming a chat and next steps are beside the point here, so no model is asked for them. */
+const gateway: Gateway = {
+  ...real,
+  spend: async () => null,
+  async stream(alias, messages, signal, options) {
+    if (/^(Name this|Summarise|Suggest up to)/.test(String(messages[0]?.content))) {
+      return { model: alias, routing: "primary", chunks: (async function* () { yield { text: "Trial" }; })() };
+    }
+    turns++;
+    return real.stream(alias, messages, signal, { ...options, thinking: false });
+  },
+};
+
+async function run(name: string, trial: Trial): Promise<boolean> {
+  const client = new PGlite();
+  const db = drizzle(client) as unknown as Db;
+  await migrate(drizzle(client), { migrationsFolder: resolve(import.meta.dirname, "../drizzle") });
+  const store = createSessionStore(db);
+  const projects = createProjectStore(db);
+  const chatOf = async (sub: string, id: string) => {
+    const project = await projects.get(sub, id);
+    return project && createContinue(db).projectChat(sub, project);
+  };
+  const threads = createThreads(db, store, chatOf);
+  const replies = createReplies(store, gateway, null, [...threads.tools, askPersonTool()], null, null, null, threads);
+  const chats: Record<string, string> = {};
+  for (const [title, instructions] of Object.entries(PROJECTS)) {
+    const project = await projects.ensure(ME, title, undefined, "personal");
+    await projects.update(ME, project.id, { instructions });
+    chats[title] = (await chatOf(ME, project.id))!;
+  }
+  const lines = async (id: string) => ((await store.messages(ME, id)) ?? []).map((it) => `${it.role === "user" ? (it.threads?.length ? "another project" : "person") : "chat"}: ${it.content || "(only a call)"}`);
+  const start = Date.now();
+  const before = turns;
+  const chat = chats.Warpcore!;
+  await store.append(ME, chat, { role: "user", content: trial.ask, alias: ALIAS });
+  await replies.start(ME, chat, ALIAS);
+
+  // The person: lets every ask through once, and otherwise only watches. Over once nothing has moved for a while.
+  let quiet = 0;
+  while (quiet < 3 && Date.now() - start < TRIAL_MS) {
+    await new Promise((done) => setTimeout(done, 1_000));
+    let moving = false;
+    for (const session of await store.list(ME)) {
+      if (replies.active(ME, session.id)) moving = true;
+      for (const ask of (await threads.between.list(ME, session.id)) ?? []) {
+        if (ask.state === "draft") {
+          moving = true;
+          await threads.between.allow(ME, ask.id, {}, null);
+        }
+      }
+    }
+    quiet = moving ? 0 : quiet + 1;
+  }
+
+  const into = Object.fromEntries(await Promise.all(Object.entries(chats).map(async ([title, id]) => [title, await lines(id)] as const)));
+  const all = await store.list(ME);
+  const world: World = {
+    said: into.Warpcore!.filter((it) => it.startsWith("chat: ")).map((it) => it.slice(6)),
+    asked: (await threads.between.list(ME, chat)) ?? [],
+    into,
+    threads: all.length - Object.keys(chats).length,
+  };
+  const checks = trial.right(world);
+  const ok = Object.values(checks).every(Boolean);
+  console.log(`\n## ${name}: ${ok ? "right" : "WRONG"} (${turns - before} turns, ${Math.round((Date.now() - start) / 1000)} s)`);
+  for (const [what, right] of Object.entries(checks)) console.log(`${right ? "ok " : "NOT"} ${what}`);
+  for (const ask of world.asked) console.log(`ask to ${ask.to.name}, ${ask.state}: ${ask.words}`);
+  for (const [title, said] of Object.entries(into)) if (said.length) console.log(`--- ${title}\n${said.join("\n")}`);
+  for (const session of all.filter((it) => !Object.values(chats).includes(it.id))) console.log(`--- thread "${session.title}"\n${(await lines(session.id)).join("\n")}`);
+  await client.close();
+  return ok;
+}
+
+const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(TRIALS);
+const unknown = names.find((it) => !TRIALS[it]);
+if (unknown) throw new Error(`There's no trial called ${unknown}. These are: ${Object.keys(TRIALS).join(", ")}.`);
+const right: boolean[] = [];
+for (const name of names) right.push(await run(name, TRIALS[name]!));
+console.log(`\n${right.filter(Boolean).length} of ${right.length} came out right.`);
+process.exit(right.every(Boolean) ? 0 : 1);

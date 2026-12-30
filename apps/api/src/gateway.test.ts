@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createGateway, GatewayError, type GatewayChunk, type StreamOptions } from "./gateway";
+import { createGateway, GatewayError, type GatewayChunk, type StreamOptions, wireMessages } from "./gateway";
 
 const KEYS = { draft: "key-draft", frontier: "key-frontier" };
 const signal = new AbortController().signal;
@@ -35,6 +35,13 @@ describe("stream", () => {
     expect(stream).toMatchObject({ model: "anthropic/claude-sonnet-5-5", routing: "fallback" });
     expect((sent?.headers as Record<string, string>).authorization).toBe("Bearer key-frontier");
     expect(JSON.parse(sent?.body as string)).toMatchObject({ model: "frontier", stream: true, max_tokens: expect.any(Number) });
+  });
+
+  it("sends the rules as one message at the start, and a later one as a turn", () => {
+    const wire = wireMessages([{ role: "system", content: "One." }, { role: "system", content: "Two." }, { role: "user", content: "Hi" }, { role: "assistant", content: "Hel" }, { role: "system", content: "Go on." }]);
+    expect(wire).toEqual([{ role: "system", content: "One.\n\nTwo." }, { role: "user", content: "Hi" }, { role: "assistant", content: "Hel" }, { role: "user", content: "Go on." }]);
+    expect(wireMessages([{ role: "user", content: "Hi" }])).toEqual([{ role: "user", content: "Hi" }]);
+    expect(wireMessages([{ role: "system", content: "Only." }])).toEqual([{ role: "system", content: "Only." }]);
   });
 
   it("yields text and usage, skipping reasoning, across chunk boundaries", async () => {

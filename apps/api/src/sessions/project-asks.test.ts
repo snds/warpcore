@@ -245,6 +245,17 @@ describe("one project asking another", () => {
     await soon(async () => expect(await asksOf(ids.Warpcore!.chat)).toMatchObject([{ state: "cant", answer: "It couldn't finish." }]));
   });
 
+  it("never asks back of a project that's waiting for the answer", async () => {
+    const { between, ids, tell, asksOf, turns } = await setup(["Warpcore", "Unicron"], (turn) =>
+      turn.where === "Warpcore" ? asks("Unicron")(turn) : turn.afterTool ? text("Rows are 28 px.") : call("ask_project", { project: "Warpcore", message: "How tall are menus?" }),
+    );
+    await between.setAllowed(ALICE, ids.Warpcore!.project, ids.Unicron!.project, "always");
+    await tell(ids.Warpcore!.chat, "Menus");
+    await soon(async () => expect(await asksOf(ids.Warpcore!.chat)).toMatchObject([{ state: "answered", answer: "Rows are 28 px." }]));
+    expect(await asksOf(ids.Unicron!.chat)).toEqual([]);
+    expect(turns.find((it) => it.where === "Unicron" && it.afterTool)!.afterTool).toContain("Warpcore is waiting for this answer");
+  });
+
   it("hands two projects going round in circles back to the person", async () => {
     const { between, ids, tell, asksOf } = await setup(["Warpcore", "Unicron"], (turn) => (turn.job === "asked" ? text("And you?") : turn.afterTool ? text("Ok") : call("ask_project", { project: turn.where === "Warpcore" ? "Unicron" : "Warpcore", message: `Again ${++nth}` })));
     await between.setAllowed(ALICE, ids.Warpcore!.project, ids.Unicron!.project, "always");

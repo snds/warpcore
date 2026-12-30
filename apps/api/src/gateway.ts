@@ -129,6 +129,17 @@ export async function* readStream(body: ReadableStream<Uint8Array>): AsyncGenera
   throw new GatewayError("gateway_error");
 }
 
+/**
+ * A whole prompt as every server takes it. Qwen's own template, among others, refuses a system message anywhere but
+ * first, so the rules at the start go as one, and one that comes later (Continue's) goes as a turn.
+ */
+export function wireMessages(messages: ChatMessage[]): Record<string, unknown>[] {
+  const spoken = messages.findIndex((it) => it.role !== "system");
+  const rules = messages.slice(0, spoken < 0 ? messages.length : spoken);
+  const turns = messages.slice(rules.length).map((it) => toWire(it.role === "system" ? { role: "user", content: it.content } : it));
+  return rules.length ? [{ role: "system", content: rules.map((it) => it.content).join("\n\n") }, ...turns] : turns;
+}
+
 /** A turn as the OpenAI API spells it. */
 export function toWire(message: ChatMessage): Record<string, unknown> {
   if (message.role === "tool") return { role: "tool", tool_call_id: message.toolCallId, content: message.content };
@@ -164,7 +175,7 @@ export function createGateway(
           signal,
           body: JSON.stringify({
             model: alias,
-            messages: messages.map(toWire),
+            messages: wireMessages(messages),
             stream: true,
             stream_options: { include_usage: true },
             max_tokens: MAX_REPLY_TOKENS,
