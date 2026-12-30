@@ -23,6 +23,7 @@ import { CodeLink } from "./code-link";
 import "./code-mode.css";
 import { Editor, Opened, size } from "./editor";
 import { Finish } from "./finish";
+import { FinishFolder } from "./finish-folder";
 
 const ASK_MS = 500;
 /** Long past what VS Code takes to show, on a slow computer the first time too. */
@@ -200,7 +201,7 @@ export function CodeMode({ at: { remote, task, title }, shown, onLeave, onGone }
         <span className="shrink-0 text-body font-medium">{name}</span>
         {title ? <span className="min-w-0 truncate text-body text-text-muted">{title}</span> : null}
         <span className="ms-auto flex shrink-0 items-center gap-2">
-          {task && at.is === "ready" ? <Finish taskId={task} /> : null}
+          {at.is === "ready" ? task ? <Finish taskId={task} /> : <FinishFolder repo={repo} shown={shown} /> : null}
           <IconButton
             icon={chat ? "open-panel--filled--right" : "open-panel--right"}
             size="icon-sm"

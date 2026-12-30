@@ -31,6 +31,23 @@ export const OpenEditorRequest = z
   .strict()
   .refine((it) => (it.repo === undefined) !== (it.task === undefined));
 export type OpenEditorResponse = { url: string };
+/** How work in the person's own folder is finished. Each one does what's before it too: a pull request is committed and pushed first. */
+export type FinishHow = "pull_request" | "commit" | "commit_push";
+/** GET /api/this-computer/editor/work: what's in the person's own folder for a repo. */
+export type FolderWork = {
+  /** Null: it's on a commit, not a branch. */
+  branch: string | null;
+  base: string;
+  /** Files not committed. */
+  changed: number;
+  /** Commits the base branch doesn't have, and ones GitHub doesn't. */
+  ahead: number;
+  unsent: number;
+  /** The branch's open pull request. */
+  pull: string | null;
+};
+/** POST /api/this-computer/editor/finish */
+export type FinishResponse = { url: string | null; work: FolderWork | null };
 
 /** What Warpcore knows of the Claude Code on this computer. It never sees the sign-in itself, only whether there is one. */
 export const ClaudeCodeState = z.enum(["ready", "off", "signed-out", "expired", "signing-in", "missing", "installing"]);

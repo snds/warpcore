@@ -25,6 +25,7 @@ import { createClaude } from "./integrations/claude";
 import { createLessons } from "./learning/lessons";
 import { createCopies } from "./local/editor/copies";
 import { createEditor } from "./local/editor/editor";
+import { createFinish } from "./local/editor/finish";
 import { createLook } from "./local/editor/look";
 import { createHelper, noHelper } from "./local/models/helper";
 import { createLocalModels, OPENROUTER } from "./local/models/models";
@@ -405,7 +406,7 @@ const app = createApp(
   profiles,
   glance,
   engineForChanges,
-  localModels && tools && yourServer ? { models: localModels.thisComputer, tools, projects: createWorkspaceProjects({ store: projectStore, contexts: contextFolders, workspaceDir: config.workspaceDir, repos: tools.repos }), server: yourServer, pastWork, shell: createShell({ input: process.stdin, output: process.stdout }), upkeep: createUpkeep(), editor, copies, workspaceRepo: createWorkspaceForServer({ dir: config.workspaceDir, tools, server: yourServer }) } : null,
+  localModels && tools && yourServer ? { models: localModels.thisComputer, tools, projects: createWorkspaceProjects({ store: projectStore, contexts: contextFolders, workspaceDir: config.workspaceDir, repos: tools.repos }), server: yourServer, pastWork, shell: createShell({ input: process.stdin, output: process.stdout }), upkeep: createUpkeep(), editor, copies, finish: createFinish({ tools }), workspaceRepo: createWorkspaceForServer({ dir: config.workspaceDir, tools, server: yourServer }) } : null,
   push,
   tray,
   chatCopies,

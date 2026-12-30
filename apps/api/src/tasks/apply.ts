@@ -276,6 +276,11 @@ export function createGitHub(config: { token: string | ((repo: string) => Promis
     async aheadOf(r: RepoRef, sha: string, branch: string): Promise<number> {
       return z.object({ ahead_by: z.number().int().nonnegative() }).parse(await ok("GET", `${repoPath(r)}/compare/${sha}...${encodePath(branch)}`)).ahead_by;
     },
+    /** A branch's open pull request. */
+    async openPull(r: RepoRef, branch: string): Promise<string | null> {
+      const query = new URLSearchParams({ state: "open", head: `${r.owner}:${branch}` });
+      return z.array(PullBody).parse(await ok("GET", `${repoPath(r)}/pulls?${query}`))[0]?.html_url ?? null;
+    },
     async pullRequest(r: RepoRef, input: { title: string; head: string; base: string; body: string }) {
       return PullBody.parse(await ok("POST", `${repoPath(r)}/pulls`, input)).html_url;
     },

@@ -294,3 +294,46 @@ test("a chat's work is sent from beside the code, as a pull request or straight 
   await expect(page.getByText("Opened a pull request", { exact: true })).toBeVisible();
   expect(asked).toEqual([{ leaveOut: [] }, { leaveOut: [], as: "pull_request" }]);
 });
+
+test("work in your own folder is finished your way, asked once, and kept in Settings", async ({ page }) => {
+  const { button, mode } = await project(page, { state: "ready" });
+  const work = { branch: "main", base: "main", changed: 0, ahead: 0, unsent: 0, pull: null as string | null };
+  const asked: { how: string }[] = [];
+  let refuse = true;
+  await page.route(/\/api\/this-computer\/editor\/work\?/, (r) => r.fulfill({ json: work }));
+  await page.route(/\/api\/this-computer\/editor\/finish$/, (r) => {
+    asked.push(r.request().postDataJSON());
+    if (refuse) return r.fulfill({ status: 409, json: { error: { code: "conflict", message: "Git didn't make the commit. Lint failed" } } });
+    Object.assign(work, { branch: "update-a", changed: 0, ahead: 1, pull: `${REMOTE}/pull/4` });
+    return r.fulfill({ json: { url: work.pull, work } });
+  });
+  await button.click();
+  const open = mode.getByRole("button", { name: "Open pull request" });
+  await expect(open).toBeDisabled();
+  work.changed = 1;
+  await expect(open).toBeEnabled();
+
+  await open.click();
+  const ask = page.getByRole("dialog", { name: "How do you like to finish?" });
+  await expect(ask.getByRole("radio", { name: "Open pull request" })).toBeChecked();
+  await expectNoBlockingViolations(page);
+  await ask.getByRole("radio", { name: "Commit and push" }).click();
+  await ask.getByRole("button", { name: "Always do this" }).click();
+  await expect(mode.getByRole("alert")).toHaveText("Git didn't make the commit. Lint failed");
+  // Their way from now on, and another just once from the arrow.
+  await expect(mode.getByRole("button", { name: "Commit and push" })).toBeEnabled();
+  refuse = false;
+  await mode.getByRole("button", { name: "Other ways to finish" }).click();
+  await page.getByRole("menuitem", { name: "Open pull request" }).click();
+  await expect(mode.getByRole("link", { name: "View pull request" })).toHaveAttribute("href", `${REMOTE}/pull/4`);
+  work.changed = 2;
+  await expect(mode.getByRole("button", { name: "Update pull request" })).toBeEnabled();
+  expect(asked).toEqual([{ repo: "acme/demo", how: "commit_push" }, { repo: "acme/demo", how: "pull_request" }]);
+
+  await page.goto("/settings/general");
+  const kept = page.getByRole("combobox", { name: "Finish with" });
+  await expect(kept).toHaveValue("commit_push");
+  await kept.selectOption("commit");
+  await page.reload();
+  await expect(kept).toHaveValue("commit");
+});

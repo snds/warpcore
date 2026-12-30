@@ -8,7 +8,15 @@ import { approveWord } from "../tasks/changed-files";
 import { useNeedsYou } from "../tasks/tasks-state";
 
 /** VS Code saves a second after the last key. What was just typed goes too. */
-const SAVES_MS = 1_500;
+export const SAVES_MS = 1_500;
+
+/** Why it wasn't sent. The whole of it is on the pointer too, since the bar has room for one line. */
+export const Problem = ({ words }: { words: string | null }) =>
+  words && (
+    <span role="alert" title={words} className="max-w-80 truncate type-caption text-critical-text">
+      {words}
+    </span>
+  );
 
 /** Sends a chat's changes from beside the code: as a pull request, or by the arrow straight to the branch where the repo allows it. */
 export function Finish({ taskId }: { taskId: string }) {
@@ -44,11 +52,7 @@ export function Finish({ taskId }: { taskId: string }) {
   const word = approveWord("pull_request", branch);
   return (
     <>
-      {problem && (
-        <span role="alert" title={problem} className="max-w-80 truncate type-caption text-critical-text">
-          {problem}
-        </span>
-      )}
+      <Problem words={problem} />
       {!problem && out.length > 0 && <span className="max-w-60 truncate type-caption text-text-secondary">{leftOutWords(out)}</span>}
       {proposal?.applyAs === "push" ? (
         <SplitButton

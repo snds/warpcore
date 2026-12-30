@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { FieldRow, RadioGroup, RadioGroupItem, SectionHeader, SegmentedToggle, SegmentedToggleItem, ToggleRow, useAppFrame } from "@unicron/ui";
+import { FieldRow, NativeSelect, NativeSelectOption, RadioGroup, RadioGroupItem, SectionHeader, SegmentedToggle, SegmentedToggleItem, ToggleRow, useAppFrame } from "@unicron/ui";
 import { onTouch, readSendKey, saveSendKey, sendKeys, type SendKey } from "../chat/send-key";
+import { FINISH, readFinishWith, saveFinishWith, WAYS } from "../code/finish-with";
 import { apiRequest } from "../chat/api";
 import { modKey } from "../shell/keys";
 import { setKeepsOffline, useKeepsOffline, useKept, type Kept } from "../offline/setting";
@@ -166,6 +167,7 @@ export function GeneralSettings({ theme, onTheme }: { theme: Theme; onTheme: (th
   const [textSize, setTextSize] = useTextSize();
   const [touch] = useState(onTouch);
   const [sendKey, setSendKey] = useState(() => readSendKey(touch));
+  const [finish, setFinish] = useState(() => readFinishWith() ?? "pull_request");
   const [auto, setAuto] = useState(readAutoUpdate);
   const mac = modKey() === "Cmd";
   const enter = mac || touch ? "Return" : "Enter";
@@ -207,6 +209,29 @@ export function GeneralSettings({ theme, onTheme }: { theme: Theme; onTheme: (th
           </SegmentedToggle>
         </FieldRow>
       </div>
+      {here && (
+        <div>
+          <SectionHeader title="Code" level={3} />
+          <FieldRow label="Finish with">
+            <NativeSelect
+              aria-label="Finish with"
+              value={finish}
+              onChange={(event) => {
+                const how = WAYS.find((it) => it === event.target.value);
+                if (!how) return;
+                setFinish(how);
+                saveFinishWith(how);
+              }}
+            >
+              {WAYS.map((how) => (
+                <NativeSelectOption key={how} value={how}>
+                  {FINISH[how]}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </FieldRow>
+        </div>
+      )}
       <div>
         <SectionHeader title={phone ? "This phone" : "This device"} level={3} />
         {!here && <KeepOfflineRow />}

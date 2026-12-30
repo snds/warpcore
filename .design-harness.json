@@ -82,6 +82,10 @@
     },
     "allow": [
       {
+        "text": "Commit and push",
+        "reason": "Git's own words for it, on a control only people working in code see. On the code mode canvas Sean approved, 2026-12-29."
+      },
+      {
         "text": "{…} tokens used in Warpcore today. Plans count your use everywhere.",
         "reason": "Sean asked for tokens used here, 2026-12-26: they say how much work was done."
       },
