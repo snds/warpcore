@@ -51,6 +51,8 @@ export type StreamOptions = {
 
 export type Gateway = {
   aliases: () => AliasInfo[];
+  /** Still finding out who can answer, so an empty list doesn't mean nobody can. */
+  looking?: () => boolean;
   stream: (alias: string, messages: ChatMessage[], signal: AbortSignal, options?: StreamOptions) => Promise<GatewayStream>;
   spend: () => Promise<Spend | null>;
   /** Spending is never counted here (a Warpcore on one computer), as against `spend` being null for now. */
