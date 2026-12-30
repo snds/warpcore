@@ -4,7 +4,8 @@ import { z } from "zod";
 import type { Db } from "../db/client";
 import { asks, messages, projects, sessions, tasks, type AskState } from "../db/schema";
 import { QUOTED_SOURCES, quoteData } from "../prompt/quote";
-import { createGoals, partToCome } from "./goals";
+import { createFactories, stepToCome } from "./factories";
+import { createGoals, partToCome, type OwnThreads } from "./goals";
 import { createProjectAsks } from "./project-asks";
 import { EXPERT_CHOICES, expertCalled } from "./experts";
 import type { ChatTool } from "./replies";
@@ -142,7 +143,7 @@ export function createThreads(db: Db, store: SessionStore, chatOf: (ownerSub: st
   const repoCalled = (chat: Session, known: TaskRepo[], remote: string): TaskRepo | null =>
     TaskRepo.safeParse([...(chat.repo ? [chat.repo] : []), ...known].find((it) => it.remote === remote) ?? { remote }).data ?? null;
 
-  const goals = createGoals(db, store, between, {
+  const own: OwnThreads = {
     open,
     repoCalled: async (ownerSub, chat, remote) => repoCalled(chat, (await projectOf(ownerSub, chat.projectId))?.repos ?? [], remote) ?? NO_REPO,
     say: async (ownerSub, chat, threadId, words, alias, identity) => give(ownerSub, chat, threadId, words, aliasFor((await store.get(ownerSub, threadId))?.repo ?? null, alias), identity, null),
@@ -150,7 +151,9 @@ export function createThreads(db: Db, store: SessionStore, chatOf: (ownerSub: st
       await db.update(asks).set({ state: "stopped", updatedAt: sql`now()`, toldAt: sql`now()` }).where(and(eq(asks.ownerSub, ownerSub), eq(asks.fromSessionId, chatId), inArray(asks.toSessionId, threadIds), inArray(asks.state, ["working", "needs_you"])));
       await starter?.stop(ownerSub, null, threadIds);
     },
-  });
+  };
+  const goals = createGoals(db, store, between, own);
+  const factories = createFactories(db, store, own);
 
   /** What a thread waits on when it would ask another project. */
   const permitOf = async (threadId: string) => {
@@ -181,7 +184,7 @@ export function createThreads(db: Db, store: SessionStore, chatOf: (ownerSub: st
       const chat = await store.get(call.ownerSub, call.sessionId);
       const project = await projectOf(call.ownerSub, chat?.projectId ?? null);
       if (!chat || !project || !starter || !call.reply) return refused("Threads can't be started here.");
-      const stop = (call.reply.telling && (await partToCome(db, chat.id, project.id))) || (await full(chat.id));
+      const stop = (call.reply.telling && ((await partToCome(db, chat.id, project.id)) || (await stepToCome(db, chat.id, call.reply.telling)))) || (await full(chat.id));
       if (stop) return refused(stop);
       // A model that leaves it out, or makes one up, still gets its thread: one nobody in particular is in charge of.
       const expert = expertCalled(args.expert ?? "") ?? "general";
@@ -227,11 +230,13 @@ export function createThreads(db: Db, store: SessionStore, chatOf: (ownerSub: st
   };
 
   return {
-    tools: [startThread, sendToThread, ...goals.tools, ...between.tools],
+    tools: [startThread, sendToThread, ...goals.tools, ...factories.tools, ...between.tools],
     /** How this project and others ask each other. */
     between,
     /** Goals this project leads and shares with others. */
     goals,
+    /** Steps this project repeats, and what's going through them. */
+    factories,
 
     startWith(it: Starter, ended: (ownerSub: string, chatId: string) => void) {
       starter = it;
@@ -281,7 +286,10 @@ export function createThreads(db: Db, store: SessionStore, chatOf: (ownerSub: st
         .set({ state, words: words?.slice(0, WORDS_CHARS) ?? null, updatedAt: sql`now()`, toldAt: state === "stopped" ? sql`now()` : null })
         .where(and(eq(asks.ownerSub, ownerSub), eq(asks.toSessionId, threadId), inArray(asks.state, ["working", "needs_you"])))
         .returning({ chat: asks.fromSessionId });
-      for (const chat of new Set(rows.map((it) => it.chat))) await goals.moved(ownerSub, chat);
+      for (const chat of new Set(rows.map((it) => it.chat))) {
+        await goals.moved(ownerSub, chat);
+        await factories.moved(ownerSub, chat);
+      }
       return state === "stopped" ? [] : [...new Set(rows.map((it) => it.chat))];
     },
 

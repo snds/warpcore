@@ -98,6 +98,22 @@ what, and offers to lead it. Open a part to read what it's told to do.
 If another project turns out to need work too, you're asked before it joins. Goals under way show once on **Home**,
 under **Shared goals**.
 
+## Steps a project repeats
+
+Say you want something done the same way every time, such as "make a factory for release notes, and I choose the
+title". The project's chat drafts the steps: who does each, and where it stops for you. **Make it** keeps them.
+
+Then ask for one, such as "release notes for 2.4". Each step starts by itself once the one before is done.
+
+- **A stop for you** shows its choices at the end of the chat and on **Home**. **Something else** sends your words back
+  to whoever made it, and you're asked again.
+- **The Checker** can send work back twice. After that you decide: try again, or take it as it is.
+- **Ask for the same thing again** and what's finished is kept. Say what should be different, and only what that
+  changes is made again.
+- **Stop** ends what's under way. **Go on** picks it up where it was.
+
+A factory makes one thing at a time. To change one, say what should be different: the new steps take its place.
+
 ## The panel
 
 What goes with this chat, on the right. **Show panel** at the end of the title bar opens it, and

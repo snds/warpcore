@@ -30,6 +30,7 @@ export const GLOSSARY: readonly GlossaryEntry[] = [
   { term: "Quiet", meaning: "Nothing happening, nothing needed.", behind: "Idle, a draft, or snoozed" },
   { term: "Done", meaning: "Finished and put away, still findable.", behind: "Resolved and archived" },
   { term: "Linked project", meaning: "Another project this one works with.", behind: "A typed project link, and requests and deliveries between the two" },
+  { term: "Factory", meaning: "Steps a project repeats, the same way every time.", behind: "Kept steps, each a thread with its expert or a stop for the person, and a record of what each was given and made" },
   { term: "Plugins", meaning: "Things you add to Warpcore.", behind: "Plugin packages with manifests, pins and grants", newcomer: "Connections" },
 ];
 

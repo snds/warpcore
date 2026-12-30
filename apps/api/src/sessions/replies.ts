@@ -18,6 +18,7 @@ import { NEAR_MISS_CALL, type NearMiss } from "@warpcore/contracts/near-miss";
 import { questionIn, type AnswerQuestionRequest } from "@warpcore/contracts/question";
 import type { Queued, SessionStore } from "./store";
 import { ANSWER_RULE, answersText, askIn, ASKED_RULE, checkText, plainAnswers, PROJECTS_RULE, type Answer } from "./project-asks";
+import { FACTORIES_RULE } from "./factories";
 import { GOALS_RULE } from "./goals";
 import { linksOf, plainReport, PROJECT_CHAT_RULE, REPORT_RULE, reportsText, type Over, type Report, type Threads } from "./threads";
 import { tracer } from "../telemetry";
@@ -60,7 +61,7 @@ export type ChatTool = ToolDefinition & {
   /** A call that was kept is the reply's last word: the person speaks next. */
   ends?: true;
   /** `reply`: the one that called it: what it uses, and how a thread is tied to the message it writes. */
-  run(args: string, call: { ownerSub: string; sessionId: string; identity: Identity | null; signal?: AbortSignal; reply?: { alias: string; link: (thread: ThreadLink) => void; /** Has the same model answer something on the side, within the reply's limits and counted with it. */ think?: (messages: ChatMessage[], signal: AbortSignal) => Promise<string>; /** Changes what's kept of this call, and shows it at once. */ keep?: (args: string) => void; /** What another project asked that this turn is about. */ forAsk?: string | null; /** Nobody asked for this turn: it only tells the person what ended. */ telling?: boolean } }): Promise<string>;
+  run(args: string, call: { ownerSub: string; sessionId: string; identity: Identity | null; signal?: AbortSignal; reply?: { alias: string; link: (thread: ThreadLink) => void; /** Has the same model answer something on the side, within the reply's limits and counted with it. */ think?: (messages: ChatMessage[], signal: AbortSignal) => Promise<string>; /** Changes what's kept of this call, and shows it at once. */ keep?: (args: string) => void; /** What another project asked that this turn is about. */ forAsk?: string | null; /** Nobody asked for this turn: it only tells the person what ended. The threads it tells of. */ telling?: string[] } }): Promise<string>;
 };
 
 /** Rounds of tool calls in one reply. Enough to start a task and say so; a model that keeps calling is stopped. */
@@ -357,6 +358,11 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
         head.push({ role: "system", content: GOALS_RULE });
         prompt.splice(Math.max(0, prompt.length - 1), 0, { role: "user", content: quoteData("goals this project shares with others", goals) });
       }
+      const factories = await threads!.factories.about(reply.chat).catch(() => null);
+      if (factories) {
+        head.push({ role: "system", content: FACTORIES_RULE });
+        prompt.splice(Math.max(0, prompt.length - 1), 0, { role: "user", content: quoteData("this project's factories", factories) });
+      }
     }
     // An integration the person's newest words fit: its skills, and a tool for the files they point to. A choice they
     // pressed isn't a new request, so the one it was about still counts.
@@ -517,7 +523,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
           const answer = ask ? await allowed(reply, id, ask) : "allowed";
           const refused = answer === "refused" ? "The person said no. Don't try it again unless they ask." : answer === "no_answer" ? "The person didn't answer, so it wasn't done." : null;
           const result = await tracer().run(`tool ${call.name}`, { "gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": call.name, "gen_ai.tool.call.id": id, "warpcore.tool_known": Boolean(tool) }, () =>
-            refused ? Promise.resolve(JSON.stringify({ done: false, reason: refused })) : tool ? tool.run(call.arguments, { ownerSub: reply.ownerSub, sessionId: reply.sessionId, identity: reply.identity, signal: reply.abort.signal, reply: { alias: reply.alias, link, think, keep, forAsk: reply.forAsks[0] ?? null, telling: reply.telling !== null } }) : Promise.resolve(JSON.stringify({ error: `There's no tool called ${call.name}.` })),
+            refused ? Promise.resolve(JSON.stringify({ done: false, reason: refused })) : tool ? tool.run(call.arguments, { ownerSub: reply.ownerSub, sessionId: reply.sessionId, identity: reply.identity, signal: reply.abort.signal, reply: { alias: reply.alias, link, think, keep, forAsk: reply.forAsks[0] ?? null, telling: reply.telling?.reports.map((it) => it.threadId) } }) : Promise.resolve(JSON.stringify({ error: `There's no tool called ${call.name}.` })),
           );
           emit(reply, { type: "tool_result", toolCallId: id, content: result });
           history.push({ role: "tool", toolCallId: id, content: result });
@@ -918,6 +924,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       const chats = await threads.recover();
       const { tell: asked, drain } = await threads.between.recover();
       await threads.goals.recover();
+      await threads.factories.recover();
       for (const { ownerSub, chatId } of [...chats, ...asked]) await tell(ownerSub, chatId);
       for (const { ownerSub, chatId } of drain) await drainIdle(ownerSub, chatId, null);
     },

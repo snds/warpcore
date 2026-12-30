@@ -15,6 +15,9 @@ export const goalCallOf = (message: Message): ToolCall | undefined => message.to
 /** The call that offered one more part for it, `GOAL_ADD_TOOL`. */
 export const goalAddCallOf = (message: Message): ToolCall | undefined => message.toolCalls?.find((call) => call.name === "add_to_goal");
 
+/** The call that drafted a factory or ran one, `FACTORY_TOOL` and `FACTORY_RUN_TOOL`. */
+export const factoryCallOf = (message: Message): ToolCall | undefined => message.toolCalls?.find((call) => call.name === "make_factory" || call.name === "run_factory");
+
 /** The call that asks whether a term meant an integration, `NEAR_MISS_CALL` in the contracts. */
 export const nearMissCallOf = (message: Message): ToolCall | undefined => message.toolCalls?.find((call) => call.name === "integration_near_miss");
 

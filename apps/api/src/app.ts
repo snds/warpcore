@@ -28,6 +28,7 @@ import { askFormTool } from "./sessions/ask-form-tool";
 import { askPersonTool } from "./sessions/ask-person-tool";
 import { bringInTool } from "./sessions/bring-in-tool";
 import { sessionRoutes } from "./sessions/routes";
+import { factoryRoutes } from "./sessions/factory-routes";
 import { goalRoutes } from "./sessions/goal-routes";
 import { projectAskRoutes } from "./sessions/project-ask-routes";
 import type { Threads } from "./sessions/threads";
@@ -225,7 +226,7 @@ export function createApp(
     }, 60_000).unref();
   }
   app.route("/sessions", sessionRoutes(store, replies, integrations && nearMissAnswers(integrations, isOwner, store)));
-  if (threads) app.route("/", projectAskRoutes(threads.between)).route("/", goalRoutes(threads.goals));
+  if (threads) app.route("/", projectAskRoutes(threads.between)).route("/", goalRoutes(threads.goals)).route("/", factoryRoutes(threads.factories));
   if (chatCopies) {
     chatCopies.busy = (sub, id) => replies.active(sub, id) !== null;
     // The desktop app's own server asks, and is never asked.
