@@ -1,9 +1,10 @@
-import { type AnswerTaskRequest, Checkpoint, type EngineEvent, filesInDiff, isPermissionQuestion, parseAsk, QUESTION_WAIT_MS, type TaskAutonomy, TaskSpec, taskStateAfter } from "@warpcore/contracts";
+import { type AnswerTaskRequest, Checkpoint, type EngineEvent, type ExpertReview, filesInDiff, isPermissionQuestion, parseAsk, QUESTION_WAIT_MS, type TaskAutonomy, TaskSpec, taskStateAfter } from "@warpcore/contracts";
 import { runTask, type TaskParts } from "../engines/run-task";
 import { SandboxError, type SandboxLimits } from "../engines/sandbox-client";
 import { composeTaskFile, parseTaskFile } from "../engines/task-file";
 import { DATA_RULE, quoteData } from "../prompt/quote";
 import { expertRule } from "../sessions/experts";
+import { MAX_SENT_BACK, sentBackText } from "./expert-review";
 import type { TaskSource } from "../sources/store";
 import { quoteContext } from "../workspace/context";
 import { type Applier, GitHubError, PatchError } from "./apply";
@@ -184,6 +185,38 @@ export function createTaskRunner(options: RunnerOptions) {
     return moved;
   }
 
+  /** What puts a task back to work on its own changes, with something more to do. Null when its words no longer fit. */
+  async function furtherWork(row: TaskRow & { projectTag: string | null; expert: string | null }, more: string, summary: string) {
+    const instructions = `${row.instructions}\n\n${more}`;
+    if (instructions.length > MAX_INSTRUCTIONS / 2) return null;
+    const allowed = await store.allowances(row.ownerSub, row.projectTag);
+    const checkpoint = Checkpoint.parse({
+      taskId: row.id,
+      step: Math.max(row.stepsDone - 1, 0),
+      // A new copy of the repo gets the changes put back. Any commit's name will do for a base it doesn't know.
+      taskFile: composeTaskFile({ text: composeInstructions({ ...row, instructions }, allowed), work: { base: row.baseSha ?? "0000000", diff: row.diff! } }),
+      stepLog: [],
+      summary,
+      createdAt: new Date(now()).toISOString(),
+    });
+    return { state: "queued" as const, waiting: null, checkpoint, instructions };
+  }
+
+  /** What the experts in its fields, and the Checker, say of its changes. None for work nobody in particular has. Ends early on Stop. */
+  async function reviewed(row: Awaited<ReturnType<typeof store.load>> & object, changes: { summary: string; diff: string }, handle: RunHandle): Promise<ExpertReview[]> {
+    if (!row.expert || !chat?.review || handle.stopAsked) return [];
+    const abort = new AbortController();
+    const watch = setInterval(() => handle.stopAsked && abort.abort(), 250);
+    try {
+      return await chat.review(row, changes, abort.signal);
+    } catch (error) {
+      console.error(`reviewing changes failed: ${error instanceof Error ? error.name : "unknown"}`);
+      return [];
+    } finally {
+      clearInterval(watch);
+    }
+  }
+
   async function execute(id: string, handle: RunHandle) {
     let row = await store.load(id);
     if (!row || row.state !== "queued") return;
@@ -352,6 +385,21 @@ export function createTaskRunner(options: RunnerOptions) {
       return;
     }
     if (outcome === "awaiting_approval" && proposal) {
+      const waiting = { kind: "proposal" as const, summary: proposal.summary, files: filesInDiff(proposal.diff) };
+      // Kept before anyone reads them, so a restart in the middle doesn't lose finished work.
+      await store.set(id, { diff, waiting });
+      const reviews = await reviewed(row, { summary: proposal.summary, diff: proposal.diff }, handle);
+      if (handle.stopAsked) return void (await end(id, ["running"], "stopped", "Stopped.", { ...after, diff }));
+      if (reviews.some((it) => it.passes === false) && (await store.sentBack(id)) < MAX_SENT_BACK) {
+        const change = await furtherWork({ ...row, ...after, diff: proposal.diff }, sentBackText(reviews), proposal.summary);
+        // What was new when the person last looked still is.
+        if (change && (await store.transition(id, ["running"], { ...change, ...after, openStep: null, runStartedAt: null, diff }))) {
+          await store.append(id, { type: "reviewed", reviews, sentBack: true });
+          enqueue(id);
+          return;
+        }
+      }
+      if (reviews.length) await store.append(id, { type: "reviewed", reviews, sentBack: false });
       await tell(row, proposal.summary);
       await store.transition(id, ["running"], {
         state: "needs_you",
@@ -360,7 +408,7 @@ export function createTaskRunner(options: RunnerOptions) {
         ...after,
         diff,
         outcome: null,
-        waiting: { kind: "proposal", summary: proposal.summary, files: filesInDiff(proposal.diff) },
+        waiting: { ...waiting, ...(reviews.length && { reviews }) },
       });
       return;
     }
@@ -456,19 +504,9 @@ export function createTaskRunner(options: RunnerOptions) {
         return true;
       }
       if (row.waiting?.kind !== "proposal" || !row.diff) return false;
-      const instructions = `${row.instructions}\n\nAfter seeing your changes, the person said:\n${words}`;
-      if (instructions.length > MAX_INSTRUCTIONS / 2) return false;
-      const allowed = await store.allowances(row.ownerSub, row.projectTag);
-      const checkpoint = Checkpoint.parse({
-        taskId: id,
-        step: Math.max(row.stepsDone - 1, 0),
-        // A new copy of the repo gets the changes put back. Any commit's name will do for a base it doesn't know.
-        taskFile: composeTaskFile({ text: composeInstructions({ ...row, instructions }, allowed), work: { base: row.baseSha ?? "0000000", diff: row.diff } }),
-        stepLog: [],
-        summary: row.waiting.summary,
-        createdAt: new Date(now()).toISOString(),
-      });
-      const moved = await store.transition(id, ["needs_you"], { state: "queued", waiting: null, checkpoint, instructions, earlierDiff: row.diff, askedSeq: seq, stopAskedAt: null });
+      const change = await furtherWork(row, `After seeing your changes, the person said:\n${words}`, row.waiting.summary);
+      if (!change) return false;
+      const moved = await store.transition(id, ["needs_you"], { ...change, earlierDiff: row.diff, askedSeq: seq, stopAskedAt: null });
       if (!moved) return false;
       await store.append(id, { type: "went_on", said: words });
       enqueue(id);
@@ -619,7 +657,10 @@ export function createTaskRunner(options: RunnerOptions) {
     /** At start: a run that was under way when the API stopped can't be picked up, and says so. Queued ones go again. */
     async recover() {
       for (const { id, state } of await store.unfinished()) {
-        if (state === "running") await end(id, ["running"], "failed", cutOff);
+        // Its changes were done, and only their review was cut off: they're the person's to look at.
+        const row = state === "running" ? await store.load(id) : null;
+        if (row?.diff && row.waiting?.kind === "proposal") await store.transition(id, ["running"], { state: "needs_you", openStep: null, runStartedAt: null, outcome: null });
+        else if (state === "running") await end(id, ["running"], "failed", cutOff);
         else enqueue(id);
       }
       // Held for a game that ended while the API was down.
@@ -662,6 +703,8 @@ export type ChatEar = {
   said(row: TaskRow, text: string): Promise<void>;
   /** The run is over, and its task shows how. */
   ended(id: string): Promise<void>;
+  /** Has other experts read its changes before the person does. */
+  review?(row: TaskRow & { expert: string | null }, changes: { summary: string; diff: string }, stopped: AbortSignal): Promise<ExpertReview[]>;
 };
 
 export type TaskRunner = ReturnType<typeof createTaskRunner>;

@@ -62,8 +62,9 @@ const asks = (question: string): Script =>
 const named: Gateway = {
   aliases: () => [{ alias: "coding", description: "", model: "claude-code/sonnet", fallback: "" }],
   spend: async () => null as never,
-  stream: async (_alias, messages) => ({ model: "m", routing: "primary", chunks: (async function* () { yield { text: messages[0]!.content.startsWith("Name this") ? "Greeting file" : "A model's reply" }; })() }),
+  stream: async (_alias, messages) => ({ model: "m", routing: "primary", chunks: (async function* () { yield { text: messages[0]!.content.startsWith("Name this") ? "Greeting file" : messages[0]!.content.includes("you review them") ? (await reviewer(messages)) : "A model's reply" }; })() }),
 };
+let reviewer: (messages: { content: string }[]) => string | Promise<string>;
 
 let engine: Engine;
 let blocked: string | null;
@@ -103,6 +104,99 @@ beforeAll(() => migrate(drizzle(client), { migrationsFolder: resolve(import.meta
 beforeEach(() => {
   engine = new Engine();
   blocked = null;
+  reviewer = () => "PASS";
+});
+
+describe("work an expert is in charge of", () => {
+  const code = (word: string): Script => async function* () {
+    yield { type: "step_started", step: 0, title: "Write" };
+    yield { type: "proposal", step: 0, proposalId: "p:0", summary: `Wrote ${word}.`, diff: `diff --git a/api/a.ts b/api/a.ts\n--- a/api/a.ts\n+++ b/api/a.ts\n@@ -1 +1 @@\n-old\n+${word}\n` };
+    yield { type: "step_done", step: 0, summary: `Wrote ${word}.` };
+  };
+  const reviewsOf = (task: TaskView) => (task.waiting?.kind === "proposal" ? task.waiting.reviews?.map((it) => [it.by, it.passes]) : null);
+  const withExpert = async (it: ReturnType<typeof setup>) => {
+    const { id } = await it.chat();
+    await it.call("PATCH", `/sessions/${id}`, { expert: "back_end" });
+    return id;
+  };
+
+  it("goes back to it with what the review found, and reaches the person once it passes", async () => {
+    const it_ = setup();
+    const id = await withExpert(it_);
+    engine.scripts.push(code("one"), code("two"));
+    reviewer = (messages) => (messages[1]!.content.includes("+one") ? "FIX\napi/a.ts: one is wrong." : "PASS");
+    await it_.say(id, "Write it.");
+    await it_.runner.settled();
+    await later();
+    expect(engine.given).toHaveLength(2);
+    expect(engine.given[1]).toContain("one is wrong");
+    expect(engine.work[1]).toContain("+one");
+    // The first try stays between the experts.
+    expect(await it_.messages(id)).toEqual(["user: Write it.", "assistant: Wrote two."]);
+    const [task] = await it_.tasks(id);
+    expect([task!.state, reviewsOf(task!)]).toEqual(["needs_you", [["back_end", true], ["checker", true]]]);
+    expect((await it_.call<{ diff: string; earlier: string | null }>("GET", `/tasks/${task!.id}/diff`)).body.earlier).toBeNull();
+  });
+
+  it("goes back twice at most, and then says what's still open", async () => {
+    const it_ = setup();
+    const id = await withExpert(it_);
+    engine.scripts.push(code("one"), code("two"), code("three"), code("four"));
+    reviewer = () => "FIX\napi/a.ts: still wrong.";
+    await it_.say(id, "Write it.");
+    await it_.runner.settled();
+    expect(engine.given).toHaveLength(3);
+    const [task] = await it_.tasks(id);
+    expect(task!.waiting).toMatchObject({ kind: "proposal", reviews: [{ by: "back_end", passes: false, words: "api/a.ts: still wrong." }] });
+    // The person's own words start the count again.
+    engine.scripts.push(code("five"), code("six"));
+    await it_.say(id, "Try once more.");
+    await it_.runner.settled();
+    expect(engine.given).toHaveLength(6);
+  });
+
+  it("stops while it's being reviewed", async () => {
+    const it_ = setup();
+    const id = await withExpert(it_);
+    engine.scripts.push(code("one"));
+    let reading!: () => void;
+    const began = new Promise<void>((done) => (reading = done));
+    reviewer = () => (reading(), new Promise((done) => setTimeout(() => done("PASS"), 400)));
+    const { body } = await it_.say(id, "Write it.");
+    await began;
+    expect((await it_.tasks(id))[0]!.state).toBe("thinking");
+    await it_.call("POST", `/tasks/${body.work}/stop`);
+    await it_.runner.settled();
+    expect((await it_.tasks(id))[0]!.state).toBe("stopped");
+  });
+
+  it("keeps finished changes when a restart cuts the review off", async () => {
+    const it_ = setup();
+    const id = await withExpert(it_);
+    engine.scripts.push(code("one"));
+    let reading!: () => void;
+    const began = new Promise<void>((done) => (reading = done));
+    let go!: (text: string) => void;
+    reviewer = () => (reading(), new Promise((done) => (go = done)));
+    await it_.say(id, "Write it.");
+    await began;
+    await setup().runner.recover();
+    expect((await it_.tasks(id))[0]).toMatchObject({ state: "needs_you", waiting: { kind: "proposal", summary: "Wrote one." } });
+    reviewer = () => "PASS";
+    go("PASS");
+    await it_.runner.settled();
+  });
+
+  it("leaves work nobody in particular has as it was", async () => {
+    const it_ = setup();
+    const { id } = await it_.chat();
+    engine.scripts.push(code("one"));
+    reviewer = () => "FIX\nNo.";
+    await it_.say(id, "Write it.");
+    await it_.runner.settled();
+    expect(engine.given).toHaveLength(1);
+    expect(reviewsOf((await it_.tasks(id))[0]!)).toBeUndefined();
+  });
 });
 
 describe("work asked for in a chat", () => {

@@ -73,6 +73,11 @@ expert's name is beside the thread's title. Press it to put another in charge, f
 
 An expert keeps to its own field. Work it finds for someone else goes back to the project's chat.
 
+When an expert's changes to a repo are ready, other experts read them before you do: one for each field the changed
+files belong to, then the Checker. A small change to styles or words goes straight to the Checker. If they find a
+problem, the work goes back, twice at most. The card then says who passed it and what's still open. You're the only
+one who approves.
+
 ## The panel
 
 What goes with this chat, on the right. **Show panel** at the end of the title bar opens it, and
