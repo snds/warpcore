@@ -6,7 +6,7 @@ import type { Sealer } from "../sources/seal";
 import { mintAppToken } from "./app-token";
 import { directLinear } from "./direct";
 import type { LinearPort } from "./port";
-import { endLinearSignIn, finishLinearSignIn, linearTeams, type LinearTeam, renewLinearSignIn, SignInEnded, type SignedIn, startLinearSignIn } from "./sign-in";
+import { endLinearSignIn, finishLinearSignIn, linearTeams, type LinearTeam, renewLinearSignIn, SignInEnded, SignInFailed, type SignedIn, startLinearSignIn, whyFailed } from "./sign-in";
 
 /**
  * G3 and G4 (Synapse tray design, approved 2026-11-28): one Linear for the mirror, wherever its sign-in lives.
@@ -18,7 +18,7 @@ export type LinearSource = "warpcore" | "synapse";
 export type ConnectLinear = { clientId: string; clientSecret: string; teamKey: string };
 
 /** How a sign-in on Linear's own page stands. `choose`: signed in, and there's more than one team to file tasks in. */
-export type LinearSignIn = { state: "none" | "waiting" | "done" | "failed" } | { state: "choose"; teams: LinearTeam[] };
+export type LinearSignIn = { state: "none" | "waiting" | "done" } | { state: "failed"; why: string } | { state: "choose"; teams: LinearTeam[] };
 
 export type LinearHub = LinearPort & {
   /** G4: where Synapse is, when it's set up or found: this computer's socket, or the remote setting. */
@@ -33,7 +33,7 @@ export type LinearHub = LinearPort & {
   /** Linear's own page. Null when this server isn't one Linear sends people back to, or can't keep a secret. */
   signIn: {
     start(ownerSub: string): string;
-    /** The person's browser is back. False when it isn't Linear's sign-in that came. */
+    /** The person's browser is back. False when it isn't Linear's sign-in that came; throws a `SignInFailed`. */
     finish(back: URLSearchParams, ownerSub: string): Promise<boolean>;
     how(ownerSub: string): LinearSignIn;
     choose(ownerSub: string, teamKey: string): Promise<boolean>;
@@ -116,7 +116,7 @@ export function createLinearHub(options: { db: Db; synapse: LinearPort | null; s
 
   /** Sign-ins under way, by the state that comes back with the browser, and how each person's last one went. */
   const waiting = new Map<string, { ownerSub: string; verifier: string; until: number }>();
-  const ended = new Map<string, { state: "done" | "failed" } | { state: "choose"; teams: LinearTeam[]; signedIn: SignedIn }>();
+  const ended = new Map<string, { state: "done" } | { state: "failed"; why: string } | { state: "choose"; teams: LinearTeam[]; signedIn: SignedIn }>();
   const app = options.signIn;
   const keep = (ownerSub: string, signedIn: SignedIn, teamKey: string) =>
     save({ ownerSub, teamKey, clientId: app!.clientId, secretSealed: null, refreshSealed: sealer!.seal(signedIn.refresh, ROW), tokenSealed: sealer!.seal(signedIn.access, ROW), expiresAt: signedIn.expiresAt, updatedAt: new Date(now()) });
@@ -188,10 +188,13 @@ export function createLinearHub(options: { db: Db; synapse: LinearPort | null; s
               const state = back.get("state") ?? "";
               if (!state.startsWith("linear.")) return false;
               const one = waiting.get(state);
-              if (!one || one.ownerSub !== ownerSub || one.until < now()) throw new Error("That sign-in isn't one this server is waiting for.");
+              if (!one || one.ownerSub !== ownerSub || one.until < now()) {
+                console.warn(`linear: a sign-in came back that this server isn't waiting for: ${!one ? "used already, or from before a restart" : one.ownerSub !== ownerSub ? "someone else's" : "too old"}`);
+                throw new SignInFailed("That sign-in was used already, or is too old. Start again from Settings.");
+              }
               const code = back.get("code");
               try {
-                if (!code) throw new Error("Linear sent no code.");
+                if (!code) throw new SignInFailed(back.get("error") === "access_denied" ? "Linear didn't approve it. A workspace admin has to." : "Linear didn't approve it.");
                 const signedIn = await finishLinearSignIn({ ...app, code, verifier: one.verifier, fetchFn, now: now() });
                 const teams = await linearTeams(signedIn.access, fetchFn);
                 // Signing in again keeps the team.
@@ -199,9 +202,10 @@ export function createLinearHub(options: { db: Db; synapse: LinearPort | null; s
                 if (team) await keep(ownerSub, signedIn, team.key);
                 ended.set(ownerSub, team ? { state: "done" } : { state: "choose", teams, signedIn });
               } catch (error) {
-                ended.set(ownerSub, { state: "failed" });
-                console.warn(`linear: a sign-in didn't finish: ${error instanceof Error ? error.message : "unknown"}`);
-                throw error;
+                const failed = whyFailed(error);
+                ended.set(ownerSub, { state: "failed", why: failed.message });
+                console.warn(`linear: a sign-in didn't finish: ${error instanceof Error ? `${error.name}: ${error.message}` : "unknown"}`);
+                throw failed;
               } finally {
                 waiting.delete(state);
               }
