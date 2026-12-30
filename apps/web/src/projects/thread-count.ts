@@ -5,8 +5,8 @@ import { useAllTasks } from "../tasks/tasks-state";
 
 /**
  * How many threads of a project are open: its tasks that haven't ended, and its conversations with
- * no task in them (Talk only). The project's own chat is never a thread. As the Threads tab's Open
- * chip counts them (./project-threads.tsx).
+ * no task in them (Talk only). The project's own chat is never a thread. Every group of the Threads
+ * tab but Done (./project-threads.tsx).
  */
 export function openThreadCount(projectId: string, tasks: readonly TaskView[], chats: readonly Session[]): number {
   const own = tasks.filter((t) => t.projectId === projectId);

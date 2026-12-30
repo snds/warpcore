@@ -34,7 +34,7 @@ states:
   loading: "Skeleton rows"
   empty: "\"Nothing open. Chats and tasks in this project show here.\""
   error: "\"The project's chat couldn't open. Try again.\" as a toast; a failed project read shows \"This project couldn't be loaded\" with Try again"
-  partial: "Open and Done show apart; Done waits behind its own tab"
+  partial: "Threads group by attention; Done starts folded"
   no_permission: "Not applicable: one person's own project"
 entry:
   - NAV-projects

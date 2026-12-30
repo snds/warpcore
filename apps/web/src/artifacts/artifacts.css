@@ -2,7 +2,7 @@
 :root {
   --c-artifact-min-height: 6rem;
   --c-artifact-max-height: 70dvh;
-  /* A picture of something made: drawn at this size (a phone's width), then scaled to a tile or a row's end. */
+  /* A picture of something made: drawn at this size (a phone's width), then scaled to its card. */
   --c-made-sheet-width: 25rem;
   --c-made-sheet-height: 15.625rem;
 }
@@ -24,46 +24,4 @@
   min-height: 0;
   max-height: none;
   height: var(--c-made-sheet-height);
-}
-
-/* A picture of something made. The scale takes the sheet's 25rem down to the picture's own width. */
-.made-picture {
-  --made-scale: 0.3;
-  position: relative;
-  display: block;
-  flex-shrink: 0;
-  overflow: hidden;
-  width: calc(var(--c-made-sheet-width) * var(--made-scale));
-  height: calc(var(--c-made-sheet-height) * var(--made-scale));
-}
-.made-picture[data-size="row"] {
-  --made-scale: 0.14;
-}
-.made-picture > [data-sheet] {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline-start: 0;
-  width: var(--c-made-sheet-width);
-  height: var(--c-made-sheet-height);
-  overflow: hidden;
-  transform: scale(var(--made-scale));
-  transform-origin: 0 0;
-  pointer-events: none;
-}
-
-/* A picture with its name under it: as wide as the picture, so a long name is cut there. */
-.made-tile {
-  width: calc(var(--c-made-sheet-width) * 0.3);
-}
-
-/*
- * A stand-in for a Unicron gap: on touch, ListRow stacks its trailing control under the status, which
- * fits a small button but not a picture, so the two overlapped. With a picture they stay side by side.
- */
-@media (pointer: coarse) {
-  [data-slot="list-row-trailing"]:has([data-slot="made-picture"]) {
-    flex-direction: row;
-    align-items: center;
-    gap: calc(var(--spacing) * 3);
-  }
 }

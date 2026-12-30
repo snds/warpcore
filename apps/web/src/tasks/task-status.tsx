@@ -39,9 +39,11 @@ export function orbLabel(state: TaskRunState, progress: TaskProgress = null, sto
   return ORB_COPY[state];
 }
 
+/** A stop is asked but the run hasn't ended: it still moves, quieter. */
+export const orbStateOf = (state: TaskRunState, stopping = false): StatusOrbState => (stopping && ORB[state] === "working" ? "thinking" : ORB[state]);
+
 export function TaskOrb({ state, progress = null, stopping = false, size }: { state: TaskRunState; progress?: TaskProgress; stopping?: boolean; size?: StatusOrbSize }) {
-  // A stop is asked but the run hasn't ended: it still moves, quieter.
-  return <StatusOrb state={stopping && ORB[state] === "working" ? "thinking" : ORB[state]} label={orbLabel(state, progress, stopping)} size={size} />;
+  return <StatusOrb state={orbStateOf(state, stopping)} label={orbLabel(state, progress, stopping)} size={size} />;
 }
 
 /** Past this many steps a plan's cells get too small to count, so it's a bar. */

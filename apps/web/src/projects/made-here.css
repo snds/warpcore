@@ -1,0 +1,90 @@
+/* A picture of something made. The scale takes the sheet's 25rem down to the picture's own width. */
+.made-picture {
+  --made-scale: 0.32;
+  position: relative;
+  display: block;
+  flex-shrink: 0;
+  overflow: hidden;
+  width: calc(var(--c-made-sheet-width) * var(--made-scale));
+  height: calc(var(--c-made-sheet-height) * var(--made-scale));
+}
+.made-picture[data-size="thread"] {
+  --made-scale: 0.36;
+}
+.made-picture > [data-sheet] {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  width: var(--c-made-sheet-width);
+  height: var(--c-made-sheet-height);
+  overflow: hidden;
+  transform: scale(var(--made-scale));
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
+/* A card: the page stands on a ground of its own, cut off by the name under it. */
+.made-card {
+  width: calc(var(--c-made-sheet-width) * 0.4);
+}
+.made-stage {
+  display: flex;
+  justify-content: center;
+  overflow: hidden;
+  height: calc(var(--spacing) * 20);
+  padding-block-start: calc(var(--spacing) * 3);
+}
+.made-stage > .made-picture {
+  border-start-start-radius: var(--radius-md);
+  border-start-end-radius: var(--radius-md);
+}
+
+/* The line of cards fades where it runs on. */
+.made-strip {
+  --made-fade: calc(var(--spacing) * 12);
+}
+.made-strip[data-after] {
+  mask-image: linear-gradient(to right, black calc(100% - var(--made-fade)), transparent);
+}
+.made-strip[data-before] {
+  mask-image: linear-gradient(to right, transparent, black var(--made-fade));
+}
+.made-strip[data-before][data-after] {
+  mask-image: linear-gradient(to right, transparent, black var(--made-fade), black calc(100% - var(--made-fade)), transparent);
+}
+
+/* What hangs under a thread, joined to its mark by a line: --thread-mark is the middle of the mark. */
+.thread {
+  --thread-mark: calc(var(--spacing) * 4.5);
+  --thread-text: calc(var(--spacing) * 8.5);
+  --thread-line: var(--stroke-rule) solid var(--line-strong);
+}
+.thread-stem {
+  position: absolute;
+  inset-block: calc(var(--spacing) * 8) 0;
+  inset-inline-start: var(--thread-mark);
+  border-inline-start: var(--thread-line);
+  pointer-events: none;
+}
+.thread-branch {
+  position: relative;
+  padding-inline-start: var(--thread-text);
+  padding-block-end: calc(var(--spacing) * 3);
+}
+.thread-branch::before {
+  content: "";
+  position: absolute;
+  inset-block: 0 calc(50% + var(--spacing) * 1.5);
+  inset-inline-start: var(--thread-mark);
+  width: calc(var(--spacing) * 3);
+  border-inline-start: var(--thread-line);
+  border-block-end: var(--thread-line);
+  border-end-start-radius: var(--radius-md);
+}
+.thread-branch:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: var(--thread-mark);
+  border-inline-start: var(--thread-line);
+}
