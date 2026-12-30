@@ -10,7 +10,7 @@ import { leftOf, lineName } from "../../limits/words";
 import { counted, meta } from "../../shell/format";
 import { navigate } from "../../shell/navigation";
 import { useToast } from "../../shell/toasts";
-import { list, wordsFor } from "./words";
+import { ON_SERVER, wordsFor } from "./words";
 
 /** What a list's order looks like once the shown rows are put in another: rows this job doesn't show keep their place. */
 export function reorder(whole: readonly string[], shown: readonly string[]): string[] {
@@ -77,7 +77,7 @@ export function AgentOrder({ providers, aliases }: { providers: ProviderInfo[]; 
               leading={handle}
               title={name}
               metaStyle="plain"
-              meta={phone ? left.value : meta(!budget.pastPlan && (provider.names?.length ? list(provider.names) : modelName(model)), budget.asksFirst && "Asks first", extra > 0 && counted(extra, "more limit"))}
+              meta={phone ? left.value : meta(!budget.pastPlan && modelName(model), provider.onServer && ON_SERVER, budget.asksFirst && "Asks first", extra > 0 && counted(extra, "more limit"))}
               status={
                 phone ? (
                   left.percent !== undefined && <LeftRing percent={left.percent} level={left.level} label={null} />

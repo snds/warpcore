@@ -7,6 +7,8 @@ import { setProfile } from "../shell/profile";
 import { projectsChanged } from "../shell/projects";
 
 const POLL_MS = 1_500;
+/** It tries again by itself every minute, so what this says would soon be old. */
+const AGAIN_MS = 10_000;
 const TROUBLE: Record<ServerTrouble, string> = {
   address: "Type its web address, like warpcore.example.com.",
   unreachable: "Nothing answered there. Check the address and your connection.",
@@ -56,6 +58,7 @@ export function YourServerCard({ host: ask, folded = false, level = 3, leading, 
   const [busy, setBusy] = useState(false);
   const [lost, setLost] = useState(false);
   const state = server?.state;
+  const behind = state === "on" && (!server?.reached || server.synced === false);
 
   const act = async (asked: Promise<YourServer>) => {
     setBusy(true);
@@ -74,12 +77,12 @@ export function YourServerCard({ host: ask, folded = false, level = 3, leading, 
     // Without an answer the section keeps what it said.
     const look = () => void ask.status().then((now) => !left && setServer(now), () => {});
     look();
-    const timer = state === "waiting" ? setInterval(look, POLL_MS) : undefined;
+    const timer = state === "waiting" || behind ? setInterval(look, behind ? AGAIN_MS : POLL_MS) : undefined;
     return () => {
       left = true;
       clearInterval(timer);
     };
-  }, [ask, state]);
+  }, [ask, state, behind]);
   useEffect(() => {
     if (state) onState?.(state);
   }, [state, onState]);
@@ -145,7 +148,7 @@ export function YourServerCard({ host: ask, folded = false, level = 3, leading, 
             meta={
               state === "waiting"
                 ? `Press Connect if the page shows ${server.code}`
-                : (trouble ?? (state === "expired" ? "Your sign-in ran out" : server.reached ? `Signed in as ${server.email}` : "Can't reach it now. Changes wait here."))
+                : (trouble ?? (state === "expired" ? "Your sign-in ran out" : !server.reached ? "Can't reach it now. Changes wait here." : server.synced === false ? "Projects and chats didn't sync. Trying again soon." : `Signed in as ${server.email}`))
             }
             action={
               state === "waiting" ? (

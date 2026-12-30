@@ -62,7 +62,11 @@ export type Gateway = {
 /** Failures carry a code and never the gateway's own text, which can quote a person's messages. */
 export class GatewayError extends Error {
   override name = "GatewayError";
-  constructor(readonly code: "budget_exceeded" | "gateway_error" | "unreachable" | /** No internet, and nothing on this computer to ask instead. */ "offline") {
+  constructor(
+    readonly code: "budget_exceeded" | "gateway_error" | "unreachable" | /** No internet, and nothing on this computer to ask instead. */ "offline",
+    /** The gateway's own status, when it refused. */
+    readonly status?: number,
+  ) {
     super(code);
   }
 }
@@ -81,7 +85,7 @@ type RawChunk = {
 
 const toError = async (response: Response) => {
   const body = (await response.json().catch(() => null)) as RawChunk | null;
-  return new GatewayError(body?.error?.type === "budget_exceeded" ? "budget_exceeded" : "gateway_error");
+  return new GatewayError(body?.error?.type === "budget_exceeded" ? "budget_exceeded" : "gateway_error", response.status);
 };
 
 /** The gateway's stream, without its framing. Ending without `[DONE]` means it was cut off. */
@@ -157,6 +161,8 @@ export function toWire(message: ChatMessage): Record<string, unknown> {
 export function createGateway(
   config: { url: string; keys: Record<string, string>; aliases?: AliasInfo[] },
   fetchFn: typeof fetch = fetch,
+  /** Hears each answer's model and headers, where some providers say what's left. */
+  heard: (model: string, headers: Headers) => void = () => undefined,
 ): Gateway {
   const authorized = (key: string) => ({ authorization: `Bearer ${key}`, "content-type": "application/json" });
   let lastProbe: { at: number; up: boolean } | null = null;
@@ -190,8 +196,10 @@ export function createGateway(
         throw new GatewayError("unreachable");
       }
       if (!response.ok || !response.body) throw await toError(response);
+      const model = response.headers.get("x-litellm-model-name") ?? alias;
+      heard(model, response.headers);
       return {
-        model: response.headers.get("x-litellm-model-name") ?? alias,
+        model,
         routing: Number(response.headers.get("x-litellm-attempted-fallbacks") ?? 0) > 0 ? "fallback" : "primary",
         chunks: readStream(response.body),
       };

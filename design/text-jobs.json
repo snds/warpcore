@@ -265,6 +265,11 @@
     "without": "People expect to add it again without signing in."
   },
   {
+    "text": "Projects and chats didn't sync. Trying again soon.",
+    "job": "state",
+    "without": "People could think an empty list means their chats are gone, when the server just hasn't sent them yet."
+  },
+  {
     "text": "Your server keeps its copy, and stops updating it.",
     "job": "consequence",
     "without": "People could think disconnecting deletes the files or the integrations on the server."

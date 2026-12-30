@@ -4,13 +4,14 @@
 // os.environ references, so a caller with the master key could send any stored key anywhere. This
 // service can do a few fixed things and nothing else: connect, edit or remove a provider from a
 // generated catalog, add an OpenAI-compatible endpoint at a public address (or, if the owner allows
-// it, a local one), issue or revoke a capped key for one task, and read or set the two spend caps.
+// it, a local one), issue or revoke a capped key for one task, issue one that reaches a single
+// provider, read what OpenRouter says is left, and read or set the two spend caps.
 // No key ever takes an `os.environ/` reference, so none can carry a stored secret anywhere. A
 // compromised API can do those, and can't reach anything else. A task's key sits under the team's
 // overall daily cap, and never routes to a provider that may train on prompts.
 //
 // No dependencies, and no logging of bodies. Runs in the gateway stack: deploy/gateway/compose.yaml.
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -39,6 +40,7 @@ const RATE_LIMITED_WINDOW_MS = 5 * 60_000;
 const RATE_LIMIT_RETRIES = 2;
 const OPENROUTER_AUTH_URL = "https://openrouter.ai/auth";
 const OPENROUTER_KEYS_URL = "https://openrouter.ai/api/v1/auth/keys";
+const OPENROUTER_KEY_URL = "https://openrouter.ai/api/v1/key";
 const SIGN_IN_MS = 10 * 60_000;
 const MAX_PENDING_SIGN_INS = 20;
 
@@ -129,6 +131,8 @@ const modelPrefix = (def) => {
   return first.slice(0, first.indexOf("/") + 1);
 };
 const TEAM = "warpcore";
+/** How the gateway names a deployment. */
+const DEPLOYMENT_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const TASK_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** dec-02: a daily cap of $0 to $50 (default $10), and a task's cap of $0 to $10 (default $2). */
 export const CAP_LIMITS = { dailyUsd: { max: 50, fallback: 10 }, taskUsd: { max: 10, fallback: 2 } };
@@ -422,13 +426,67 @@ export function createAdmin(options) {
       await remove(added).catch(() => {});
       throw err;
     }
+    if (id === "openrouter") await keepKey(apiKey);
     // A replaced key goes only once its replacement is in place.
     await remove(before.map((d) => d.id));
     await applyRouting();
   };
 
   const disconnect = async (id) => {
+    if (id === "openrouter") await forgetKey();
     await remove((await deployments()).filter((d) => d.provider === id).map((d) => d.id));
+  };
+
+  // ── What's left on OpenRouter ────────────────────────────────────────────────────────────────
+  //
+  // Only the key itself can ask, and the gateway never gives a key back. Its own way to ask with one it holds
+  // (use_in_pass_through) would let every key it issues, a sandbox's too, use the whole account. So a second copy is
+  // kept here, sealed with a key only this service can make, where only the master key reads.
+  const LIMITS_CREDENTIAL = "warpcore-openrouter-limits";
+  const sealingKey = Buffer.from(hkdfSync("sha256", masterKey, "", "warpcore openrouter limits", 32));
+
+  const forgetKey = async () => {
+    // Not there is as good as gone.
+    await gateway(`/credentials/${LIMITS_CREDENTIAL}`, undefined, "DELETE").catch(() => {});
+  };
+  /** Without it OpenRouter still answers, so a copy that can't be kept never stops a connect. */
+  const keepKey = async (apiKey) => {
+    const iv = randomBytes(12);
+    const cipher = createCipheriv("aes-256-gcm", sealingKey, iv);
+    const sealed = Buffer.concat([iv, cipher.update(apiKey, "utf8"), cipher.final(), cipher.getAuthTag()]).toString("base64");
+    await forgetKey();
+    await gateway("/credentials", { credential_name: LIMITS_CREDENTIAL, credential_values: { note: "sealed by provider-admin" }, credential_info: { sealed } }).catch(() => {});
+  };
+  /** OpenRouter's own answer, numbers only. Null: there's no copy, from a sign-in before this. */
+  const openRouterLeft = async () => {
+    const { credentials = [] } = await gateway("/credentials");
+    const sealed = credentials.find((c) => c.credential_name === LIMITS_CREDENTIAL)?.credential_info?.sealed;
+    if (typeof sealed !== "string") return null;
+    let key;
+    try {
+      const raw = Buffer.from(sealed, "base64");
+      const open = createDecipheriv("aes-256-gcm", sealingKey, raw.subarray(0, 12));
+      open.setAuthTag(raw.subarray(-16));
+      key = Buffer.concat([open.update(raw.subarray(12, -16)), open.final()]).toString("utf8");
+    } catch {
+      return null;
+    }
+    let response;
+    try {
+      response = await fetchFn(OPENROUTER_KEY_URL, { redirect: "error", headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    } catch {
+      throw new Refusal(502, "provider_unreachable");
+    }
+    if (!response.ok) throw new Refusal(502, "provider_unreachable");
+    const data = (await response.json().catch(() => null))?.data ?? {};
+    const number = (it) => (typeof it === "number" ? it : null);
+    const free = data.free_model_daily_requests;
+    return {
+      limit: number(data.limit),
+      limit_remaining: number(data.limit_remaining),
+      limit_reset: typeof data.limit_reset === "string" ? data.limit_reset : null,
+      free_model_daily_requests: typeof free?.limit === "number" && typeof free?.remaining === "number" ? { limit: free.limit, remaining: free.remaining } : null,
+    };
   };
 
   /**
@@ -678,7 +736,8 @@ export function createAdmin(options) {
       ttlSeconds <= MAX_TASK_KEY_SECONDS;
     if (!valid) throw new Refusal(400, "invalid");
     const team = await warpcoreTeam();
-    if (!team.models?.includes(alias)) throw new Refusal(400, "invalid");
+    // The team also lists single deployments, for issueAgentKey. A task goes by its alias, whose routing leaves out providers that train.
+    if (DEPLOYMENT_ID.test(alias) || !team.models?.includes(alias)) throw new Refusal(400, "invalid");
     // Never more than the task cap in Settings, or than what's left of today's. The team only
     // refuses once it's strictly over, so a day spent to the cent would otherwise let a task start.
     const caps = capsOf(team);
@@ -694,6 +753,26 @@ export function createAdmin(options) {
       router_settings: routing(await hostableAliases(), { trains: false }),
     });
     return { key, capUsd: granted };
+  };
+
+  /**
+   * A key that reaches one provider's own deployments, for a person's desktop app that puts each provider at its own
+   * place in line. It has the daily cap, sits under the team's, and replaces the last one for that provider.
+   */
+  const issueAgentKey = async ({ provider }) => {
+    if (typeof provider !== "string") throw new Refusal(400, "invalid");
+    const all = await deployments();
+    const mine = all.filter((d) => d.provider === provider);
+    if (mine.length === 0) throw new Refusal(404, "not_found");
+    const team = await warpcoreTeam();
+    // The gateway checks the team's models as well as the key's.
+    const live = new Set(all.map((d) => d.id));
+    const wanted = [...new Set([...(team.models ?? []).filter((m) => !DEPLOYMENT_ID.test(m) || live.has(m)), ...live])];
+    await gateway("/team/update", { team_id: team.team_id, models: wanted });
+    const key_alias = `warpcore-agent-${provider}`;
+    await gateway("/key/delete", { key_aliases: [key_alias] }).catch(() => {});
+    const { key } = await gateway("/key/generate", { team_id: team.team_id, key_alias, models: mine.map((d) => d.id), max_budget: capsOf(team).dailyUsd, budget_duration: "1d" });
+    return { key, deployments: Object.fromEntries(mine.map((d) => [d.alias, d.id])) };
   };
 
   const revokeTaskKey = async (taskId, key) => {
@@ -722,6 +801,8 @@ export function createAdmin(options) {
     if (pathname === "/caps" && req.method === "GET") return { status: 200, body: capsOf(await warpcoreTeam()) };
     if (pathname === "/caps" && req.method === "PUT") return { status: 200, body: await setCaps(await readJson(req)) };
     if (pathname === "/task-keys" && req.method === "POST") return { status: 201, body: await issueTaskKey(await readJson(req)) };
+    if (pathname === "/agent-keys" && req.method === "POST") return { status: 201, body: await issueAgentKey(await readJson(req)) };
+    if (pathname === "/left/openrouter" && req.method === "GET") return { status: 200, body: { data: await openRouterLeft() } };
     const revoke = /^\/task-keys\/([0-9a-f-]{36})\/revoke$/.exec(pathname);
     if (revoke?.[1] && req.method === "POST") {
       if (!TASK_ID.test(revoke[1])) throw new Refusal(400, "invalid");

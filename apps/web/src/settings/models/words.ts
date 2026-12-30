@@ -16,6 +16,8 @@ export const PLAN_WORDS: Record<ProviderPlan, string> = {
 export const CAPTION = "Your messages go to the provider that answers.";
 export const READ_ONLY = "Only owners can change providers.";
 export const TRAINS = "May learn from what you send. Never used for work in your repos.";
+/** Connected on the person's own server, and asked through it. */
+export const ON_SERVER = "On your server";
 export const KEY_SAVED = "Saved. Never shown again.";
 export const SIGN_IN_FAILED = "OpenRouter sign-in didn't finish.";
 export const SIGNED_IN = "Connected OpenRouter";

@@ -88,6 +88,16 @@ async function openBrowser(url: string): Promise<void> {
 }
 
 class SignedOut extends Error {}
+/** Nothing answered, or only what stands in front of it did. */
+class Unreached extends Error {}
+/** Its answer, when that isn't what was asked for. The path goes without ids, so a log names no chat. */
+class Refused extends Error {
+  constructor(status: number, path: string) {
+    super(`the server said ${status} to ${path.split("?")[0]!.replace(/[0-9a-f-]{20,}/g, "…")}`);
+  }
+}
+/** What went wrong, for the log: never what a chat or a project says. */
+const reason = (err: unknown) => (err instanceof Refused ? err.message : err instanceof Unreached ? "nothing answered" : err instanceof Error ? err.name : "unknown");
 
 const lateStart = (): [AbortController, NodeJS.Timeout] => {
   const late = new AbortController();
@@ -115,6 +125,9 @@ export function createYourServer({ db, profiles, projects, chats, sealer, port, 
   let token: string | null = null;
   let expired = false;
   let reached = true;
+  /** The last time around, projects and chats got across. */
+  let synced = true;
+  const told = new Map<string, string>();
   let leaving = false;
   let failed: ServerTrouble | null = null;
   /** Who is connected there. Null: nobody, or a server from before it shared them. */
@@ -146,30 +159,40 @@ export function createYourServer({ db, profiles, projects, chats, sealer, port, 
       signal: AbortSignal.timeout(path.startsWith("/sync/") ? PIECE_PATIENCE_MS : PATIENCE_MS),
       headers: { "cf-access-token": as, ...(body === undefined ? {} : { "content-type": "application/json" }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    }).catch(() => {
+      throw new Unreached();
     });
     if ((answer.status >= 300 && answer.status < 400) || answer.status === 401 || answer.status === 403) throw new SignedOut();
     // Gone, a name in use, or one too large to take: an answer about that one thing, not about the server.
     if ([400, 404, 409, 413].includes(answer.status)) return null;
-    if (!answer.ok) throw new Error(`the server said ${answer.status}`);
+    // Restarting, as after an update: what stands in front of it answers for it.
+    if ([502, 503, 504].includes(answer.status) || answer.status >= 520) throw new Unreached();
+    if (!answer.ok) throw new Refused(answer.status, path);
     return answer.status === 204 ? {} : answer.json();
   };
 
-  const attempt = async (work: (was: Kept, as: string) => Promise<void>): Promise<boolean> => {
+  const attempt = async (what: string, work: (was: Kept, as: string) => Promise<void>): Promise<boolean> => {
     if (!kept || !token) return false;
     try {
       await work(kept, token);
       expired = false;
       reached = true;
+      told.delete(what);
       return true;
     } catch (err) {
       if (err instanceof SignedOut) expired = true;
-      else reached = false;
+      else {
+        reached = !(err instanceof Unreached);
+        // Once for each reason, not every minute.
+        if (told.get(what) !== reason(err)) console.error(`syncing ${what} with your server failed: ${reason(err)}`);
+        told.set(what, reason(err));
+      }
       return false;
     }
   };
 
   const syncPerson = () =>
-    attempt(async (was, as) => {
+    attempt("your profile", async (was, as) => {
       const there = MeResponse.parse(await call(was.url, as, "/me"));
       if (there.identity.sub !== was.sub) throw new SignedOut();
       const theirs = there.profile ?? {};
@@ -181,10 +204,10 @@ export function createYourServer({ db, profiles, projects, chats, sealer, port, 
       if (!alike(both, was.base)) await save({ ...was, base: both });
     });
 
-  const syncAgents = () => attempt(async (was, as) => void (agents = ServerAgents.safeParse(await call(was.url, as, "/sync/agents")).data ?? null));
+  const syncAgents = () => attempt("agents", async (was, as) => void (agents = ServerAgents.safeParse(await call(was.url, as, "/sync/agents")).data ?? null));
 
   const syncWork = () =>
-    attempt(async (was, as) => {
+    attempt("projects and chats", async (was, as) => {
       const joined = await joinProjects({ store: projects, sub: LOCAL_IDENTITY.sub, pairs: was.projects, ask: (path, send) => call(was.url, as, path, send?.body, send?.method) });
       if (JSON.stringify(joined) !== JSON.stringify(was.projects)) await save({ ...kept!, projects: joined });
       await joinChats({
@@ -199,7 +222,12 @@ export function createYourServer({ db, profiles, projects, chats, sealer, port, 
         },
       });
     });
-  const sync = () => inTurn(async () => void ((await syncPerson()) && (await syncAgents()) && (await syncWork())));
+  const sync = () =>
+    inTurn(async () => {
+      if (!(await syncPerson())) return;
+      await syncAgents();
+      synced = await syncWork();
+    });
 
   /** Is it a Warpcore? Behind Access all it says before a sign-in is where to sign in. */
   const look = async (url: string): Promise<ServerTrouble | null> => {
@@ -223,6 +251,7 @@ export function createYourServer({ db, profiles, projects, chats, sealer, port, 
       code: waiting ? codeFor(waiting.state, waiting.key.publicKey) : null,
       signInUrl: waiting?.page ?? null,
       reached,
+      synced,
       failed,
     };
   };

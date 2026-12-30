@@ -98,6 +98,8 @@ import { agentsForWork } from "./budgets/for-work";
 import { createBudgets } from "./budgets/service";
 import { countedGateway, createUsageCounts } from "./usage/counts";
 import { createUsage, serverAgents } from "./usage/service";
+import { createServerLeft } from "./usage/server-left";
+import { createAskProvider, type AskProvider } from "./devices/one-provider";
 import { createContinue } from "./projects/continue";
 
 const config = loadConfig();
@@ -161,9 +163,13 @@ const tools = local?.folder ? createTools({ file: join(local.folder, "tools.json
 void localModels?.start().catch((err: unknown) => console.error("looking for models on this computer failed:", err instanceof Error ? err.name : "unknown"));
 const serverProviders = config.providerAdmin ? createProviders(config.providerAdmin) : null;
 // What every agent uses is counted here, and what's left is asked of the ones that say.
-const usage = createUsage({ counts: createUsageCounts(db), agents: localModels ? localModels.agents : serverAgents(serverProviders) });
+const serverGateway: Gateway | null = config.gateway && !localModels ? createGateway(config.gateway, fetch, (model, headers) => left?.heard(model, headers)) : null;
+const left = serverGateway && serverProviders ? createServerLeft({ openRouter: serverProviders.openRouterLeft, spend: serverGateway.spend }) : undefined;
+const usage = createUsage({ counts: createUsageCounts(db), agents: localModels ? localModels.agents : serverAgents(serverProviders, left) });
 const counted = (gateway: Gateway) => tracedGateway(countedGateway(gateway, usage.add));
-const chatGateway = localModels ? counted(localModels.gateway) : config.gateway ? counted(createGateway(config.gateway)) : null;
+const chatGateway = localModels ? counted(localModels.gateway) : serverGateway && counted(serverGateway);
+const askOne = config.gateway && serverGateway && serverProviders ? createAskProvider({ url: config.gateway.url, providers: serverProviders, heard: left?.heard }) : null;
+const askProvider: AskProvider | null = askOne && ((id, ...ask) => counted({ ...serverGateway!, stream: (...it) => askOne(id, ...it) }).stream(...ask));
 const door = localModels ? createModelDoor({ route: (alias) => localModels.keyRoute(OPENROUTER, alias), onUsed: usage.add }) : null;
 // On one computer there's no VM and no key service: the person's own agents work in a copy of the repo.
 const computer =
@@ -401,6 +407,7 @@ const app = createApp(
   workspaceRepo,
   engineForChanges && createChecks({ engine: engineForChanges, helper, claude: createClaude(chatGateway, localModels && { asked: localModels.asked, can: localModels.can, budgets, owner: LOCAL_IDENTITY.sub }), lessons, file: kept ? join(kept, "integration-checks.json") : null }),
   lessons,
+  askProvider,
 );
 // After createApp, which fills in what runs check-ins.
 const stopAutomations = createScheduler({ store: automationStore, runtime: automationRuntime }).start();

@@ -25,7 +25,7 @@ import { modelName } from "../../chat/provenance";
 import { DetailChrome } from "../../shell/detail-chrome";
 import { meta } from "../../shell/format";
 import { applyProviders, useProviders } from "./providers-store";
-import { ACCOUNT_ID, disconnectEffects, KEY_SAVED, list, PLAN_WORDS, READ_ONLY, TRAINS, wordsFor } from "./words";
+import { ACCOUNT_ID, disconnectEffects, KEY_SAVED, PLAN_WORDS, READ_ONLY, TRAINS, wordsFor } from "./words";
 import { KeyLine } from "./key-line";
 import { AgentLimits } from "./agent-limits";
 import { onThisComputer } from "../../shell/projects";
@@ -75,7 +75,7 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
   const formId = useId();
   const nameField = useRef<HTMLInputElement>(null);
   const top = useRef<HTMLDivElement>(null);
-  const [mode, setMode] = useState<"connect" | "edit">(provider.connected || provider.custom || provider.names ? "edit" : "connect");
+  const [mode, setMode] = useState<"connect" | "edit">(provider.connected || provider.custom || provider.onServer ? "edit" : "connect");
   const [pasting, setPasting] = useState(false);
   const [replacing, setReplacing] = useState(false);
   const [key, setKey] = useState("");
@@ -92,8 +92,8 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
 
   // Signed in with its own program, or running on this computer: there's no key to replace.
   const noKey = provider.keysUrl === "";
-  // Its agents are connected and named on the server, so here it's only used or not.
-  const there = provider.names;
+  // Connected and changed on the server, so here it's only used or not.
+  const there = provider.onServer === true;
   const stacked = screen;
   const keyShown = mode === "connect" ? !provider.signIn || pasting : replacing;
   const accountOk = !provider.needsAccountId || ACCOUNT_ID.test(account.trim());
@@ -297,7 +297,7 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
     <>
       <div>
         <FieldRow size={stacked ? "stacked" : "default"} label="Status" action={provider.connected ? <FieldRowAction onClick={() => setAsking("disconnect")}>Disconnect</FieldRowAction> : undefined}>
-          {provider.connected ? "Connected" : "Not connected"}
+          {provider.connected ? (there ? "Connected on your server" : "Connected") : "Not connected"}
         </FieldRow>
         {provider.connected && !provider.custom && !noKey && !replacing && (
           <FieldRow
@@ -327,15 +327,13 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
             </FilterChipGroup>
           </FieldRow>
         )}
-        {there && there.length > 0 && (
-          <FieldRow size={stacked ? "stacked" : "default"} label="Agents">
-            {list(there)}
-          </FieldRow>
-        )}
       </div>
       {replacing && keyFields}
       {there ? (
-        <Models provider={provider} stacked={stacked} />
+        <>
+          {provider.trains && <p className="type-caption text-text-secondary">{TRAINS}</p>}
+          <Models provider={provider} stacked={stacked} />
+        </>
       ) : (
         <>
           <TextField ref={nameField} label="Name" value={label} maxLength={60} onChange={(e) => setLabel(e.target.value)} disabled={busy !== null} required error={asked && !label.trim() ? NAME_NEEDED : undefined} />
@@ -440,7 +438,7 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
   );
 
   const limits = here && canEdit && provider.connected ? <AgentLimits provider={provider} stacked={stacked} /> : null;
-  const overline = meta("Providers", !there && PLAN_WORDS[plan]);
+  const overline = meta("Providers", PLAN_WORDS[plan]);
 
   if (screen)
     return (
