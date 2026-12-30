@@ -119,8 +119,8 @@ describe("Linear's own sign-in page", () => {
     }) as typeof fetch;
     return { fetchFn, asked, revoked, end: () => (good = "none") };
   }
-  const hubWith = async (api: ReturnType<typeof page>, clock = { now: Date.parse("2026-12-28T00:00:00Z") }) => {
-    const d = await db();
+  const hubWith = async (api: ReturnType<typeof page>, clock = { now: Date.parse("2026-12-28T00:00:00Z") }, d?: Db) => {
+    d ??= await db();
     const hub = createLinearHub({ db: d, synapse: null, sealer: createSealer(KEY), owners: [], signIn: { clientId: "warpcore", redirectUrl: "http://127.0.0.1:47310/signed-in/app" }, fetchFn: api.fetchFn, now: () => clock.now });
     const signIn = hub.signIn!;
     const back = (at: string, more: Record<string, string> = { code: "code-1" }) => new URLSearchParams({ state: new URL(at).searchParams.get("state")!, ...more });
@@ -194,8 +194,10 @@ describe("Linear's own sign-in page", () => {
     const answers = (token: () => Response | Promise<Response>, teams: () => Response = () => Response.json({ data: { teams: { nodes: [{ key: "ENG", name: "Engineering" }] } } })) =>
       ({ asked: [], revoked: [], end: () => "none", fetchFn: (async (url: string) => (url.endsWith("/oauth/token") ? token() : teams())) as unknown as typeof fetch });
     const signedIn = (scope = SCOPES) => () => Response.json({ access_token: "a", refresh_token: "r", expires_in: 86_400, scope });
+    // One database for them all: none of them keeps anything, and making one is slow.
+    const d = await db();
     const why = async (api: ReturnType<typeof answers>) => {
-      const { signIn, back } = await hubWith(api);
+      const { signIn, back } = await hubWith(api, undefined, d);
       const said = await signIn.finish(back(signIn.start("ana")), "ana").then(() => "finished", (err: Error) => err.message);
       expect(signIn.how("ana")).toEqual({ state: "failed", why: said });
       return said;
@@ -206,7 +208,8 @@ describe("Linear's own sign-in page", () => {
     expect(await why(answers(signedIn(), () => Response.json({ errors: [{ message: "s3cret" }] })))).toBe("Linear signed in, but wouldn't list its teams (200).");
     expect(await why(answers(() => Promise.reject(new TypeError("fetch failed"))))).toMatch(/couldn't reach Linear/);
     expect(await why(answers(() => Promise.reject(new Error("s3cret"))))).not.toMatch(/s3cret/);
-  }, 30_000);
+    expect(await d.select().from(linearConnection)).toEqual([]);
+  }, 15_000);
 });
 
 it("files in a team without Agent states by the kind of state it has", async () => {
