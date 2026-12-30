@@ -133,7 +133,7 @@ describe("Linear's own sign-in page", () => {
     const at = signIn.start("ana");
     const query = new URL(at).searchParams;
     expect(at).toMatch(/^https:\/\/linear\.app\/oauth\/authorize\?/);
-    expect(Object.fromEntries(query)).toMatchObject({ client_id: "warpcore", actor: "app", scope: SCOPES, code_challenge_method: "S256" });
+    expect(Object.fromEntries(query)).toMatchObject({ client_id: "warpcore", actor: "app", update_scopes_on_existing_token: "true", scope: SCOPES, code_challenge_method: "S256" });
     expect(signIn.how("ana")).toEqual({ state: "waiting" });
     // Someone else's browser can't finish it, and another app's sign-in isn't Linear's.
     await expect(signIn.finish(back(at), "ben")).rejects.toThrow();
@@ -186,9 +186,27 @@ describe("Linear's own sign-in page", () => {
   it("says a refused sign-in didn't finish, and keeps nothing", async () => {
     const { hub, signIn, back } = await hubWith(page([]));
     await expect(signIn.finish(back(signIn.start("ana"), { error: "access_denied" }), "ana")).rejects.toThrow();
-    expect(signIn.how("ana")).toEqual({ state: "failed" });
+    expect(signIn.how("ana")).toEqual({ state: "failed", why: "Linear didn't approve it. A workspace admin has to." });
     expect(await hub.source()).toBeNull();
   }, 15_000);
+
+  it("says why each one failed, and never quotes an error that could hold a secret", async () => {
+    const answers = (token: () => Response | Promise<Response>, teams: () => Response = () => Response.json({ data: { teams: { nodes: [{ key: "ENG", name: "Engineering" }] } } })) =>
+      ({ asked: [], revoked: [], end: () => "none", fetchFn: (async (url: string) => (url.endsWith("/oauth/token") ? token() : teams())) as unknown as typeof fetch });
+    const signedIn = (scope = SCOPES) => () => Response.json({ access_token: "a", refresh_token: "r", expires_in: 86_400, scope });
+    const why = async (api: ReturnType<typeof answers>) => {
+      const { signIn, back } = await hubWith(api);
+      const said = await signIn.finish(back(signIn.start("ana")), "ana").then(() => "finished", (err: Error) => err.message);
+      expect(signIn.how("ana")).toEqual({ state: "failed", why: said });
+      return said;
+    };
+    expect(await why(answers(signedIn("read,write")))).toMatch(/didn't grant app:assignable, app:mentionable/);
+    expect(await why(answers(() => Response.json({ error: "invalid_client" }, { status: 401 })))).toBe("Linear refused the sign-in (401: invalid_client).");
+    expect(await why(answers(signedIn(), () => Response.json({ data: { teams: { nodes: [] } } })))).toMatch(/gave Warpcore no team/);
+    expect(await why(answers(signedIn(), () => Response.json({ errors: [{ message: "s3cret" }] })))).toBe("Linear signed in, but wouldn't list its teams (200).");
+    expect(await why(answers(() => Promise.reject(new TypeError("fetch failed"))))).toMatch(/couldn't reach Linear/);
+    expect(await why(answers(() => Promise.reject(new Error("s3cret"))))).not.toMatch(/s3cret/);
+  }, 30_000);
 });
 
 it("files in a team without Agent states by the kind of state it has", async () => {

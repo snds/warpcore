@@ -59,8 +59,10 @@ export function ConnectLinear({ manual = false, pick, onClose, onDone }: { manua
   const [page, setPage] = useState<string | null>(null);
   const [teams, setTeams] = useState<LinearTeams | null>(pick ?? null);
   const [at, setAt] = useState<"starting" | "waiting" | "failed" | "manual">(manual ? "manual" : pick ? "waiting" : "starting");
+  const [why, setWhy] = useState<string | null>(null);
   const start = async () => {
     setAt("starting");
+    setWhy(null);
     try {
       const { signIn } = await apiRequest(SignInPage, "/connectors/linear/sign-in", {});
       setPage(signIn);
@@ -85,7 +87,7 @@ export function ConnectLinear({ manual = false, pick, onClose, onDone }: { manua
         open
         size="question"
         title="Linear didn't connect"
-        description="A Linear workspace admin has to approve it."
+        description={why ?? "A Linear workspace admin has to approve it."}
         onOpenChange={(open) => !open && onClose()}
         footer={
           <>
@@ -104,6 +106,7 @@ export function ConnectLinear({ manual = false, pick, onClose, onDone }: { manua
         if (at !== "waiting") return false;
         const now = await apiRequest(LinearSignInView, "/connectors/linear/sign-in");
         if (now.state === "choose") setTeams(now.teams);
+        if (now.state === "failed") setWhy(now.why ?? null);
         if (now.state === "failed" || now.state === "none") setAt("failed");
         return now.state === "done";
       }}
