@@ -3,8 +3,8 @@ import type { StoredContext } from "../workspace/context";
 import { sql, type SQL } from "drizzle-orm";
 import { bigint, boolean, customType, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Budgets } from "@warpcore/contracts/budgets";
-import type { AskEachOther, ProjectAskState } from "@warpcore/contracts/project-asks";
-import type { Answered, ExpertReview, ChatIntegration, MessageSource, LineNote, Session, ThreadLink, Schedule, TaskAutonomy, TaskPolicy, ToolCall } from "@warpcore/contracts";
+import type { AskEachOther, GoalPartState, GoalState, ProjectAskState } from "@warpcore/contracts/project-asks";
+import type { Answered, ExpertReview, ChatIntegration, MessageSource, LineNote, Session, TaskRepo, ThreadLink, Schedule, TaskAutonomy, TaskPolicy, ToolCall } from "@warpcore/contracts";
 import type { AbilityRules, AccountKind, AccountUse, AppAbility } from "@warpcore/contracts/connected-apps";
 import type { NotificationAction, NotificationKind, NotificationTone } from "@warpcore/contracts/notifications";
 
@@ -411,6 +411,50 @@ export const projectAsks = pgTable(
     checkedAt: timestamp("checked_at", { withTimezone: true }),
   },
   (t) => [index("project_asks_from").on(t.fromSessionId, t.createdAt), index("project_asks_to").on(t.toSessionId)],
+);
+
+/** A goal several projects share: planned by the chat of the project that leads it, and started by the person's one OK. */
+export const goals = pgTable(
+  "goals",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerSub: text("owner_sub").notNull(),
+    projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+    /** The leading project's chat, which keeps the checklist. */
+    sessionId: uuid("session_id").notNull().references(() => sessions.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    state: text("state").$type<GoalState>().notNull().default("draft"),
+    alias: text("alias").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("goals_session").on(t.sessionId, t.createdAt)],
+);
+
+/** One project's part of a shared goal. How it goes is read from the ask or the thread that does it. */
+export const goalParts = pgTable(
+  "goal_parts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    goalId: uuid("goal_id").notNull().references(() => goals.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    words: text("words").notNull(),
+    /** For a part of the leading project's own: who's in charge of its thread. */
+    expert: text("expert"),
+    /** The same, when its thread changes files. */
+    repo: jsonb("repo").$type<TaskRepo>(),
+    /** The positions of the parts it waits for, which all come before it. */
+    needs: jsonb("needs").$type<number[]>().notNull().default([]),
+    state: text("state").$type<GoalPartState>().notNull().default("waiting"),
+    /** What does it: something asked of another project, or a thread here. */
+    askId: uuid("ask_id").references(() => projectAsks.id, { onDelete: "set null" }),
+    threadId: uuid("thread_id").references(() => sessions.id, { onDelete: "set null" }),
+    /** What it came to, in its own words. */
+    result: text("result"),
+  },
+  (t) => [unique("goal_parts_position").on(t.goalId, t.position)],
 );
 
 /**

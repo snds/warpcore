@@ -5,6 +5,7 @@ import { z } from "zod";
 import type { Db } from "../db/client";
 import { asks, projectAsks, projectLinks, projects, queuedMessages, sessions, tasks } from "../db/schema";
 import { QUOTED_SOURCES, quoteData } from "../prompt/quote";
+import { partToCome } from "./goals";
 import type { ChatTool } from "./replies";
 import type { SessionStore } from "./store";
 import type { Starter } from "./threads";
@@ -199,6 +200,8 @@ export function createProjectAsks(db: Db, store: SessionStore, chatOf: (ownerSub
       const parentId = call.reply.forAsk ?? null;
       // Handed back, the same question goes round until the person is tired of pressing (seen with a real model).
       if (await askedThrough(parentId, to.id)) return refused(`${to.name} is waiting for this answer, so it can't be asked. Answer with what this project knows. If something's missing, say what in the answer.`);
+      const coming = call.reply.telling && (await partToCome(db, chat.id, to.id));
+      if (coming) return refused(coming);
       const mode = await allowedBetween(project.id, to.id);
       if (mode === "never") return refused(`The person doesn't want ${project.name} and ${to.name} to ask each other. Do without, or tell them what's missing.`);
       const waiting = await db.select().from(projectAsks).where(and(eq(projectAsks.ownerSub, call.ownerSub), eq(projectAsks.fromProjectId, project.id), open));
@@ -283,6 +286,11 @@ export function createProjectAsks(db: Db, store: SessionStore, chatOf: (ownerSub
 
   return {
     tools: [askProject, answerProject],
+    others,
+    /** For a goal the person started: their one OK covers it, so it goes at once. */
+    async sendFor(ask: Pick<typeof projectAsks.$inferInsert, "ownerSub" | "fromProjectId" | "fromSessionId" | "toProjectId" | "words" | "alias">, identity: Identity | null): Promise<string> {
+      return (await make({ ...ask, state: "sent", pressedAt: new Date() }, identity)).id;
+    },
     allowedBetween,
     setAllowed,
 
@@ -344,13 +352,13 @@ export function createProjectAsks(db: Db, store: SessionStore, chatOf: (ownerSub
       return viewOf(ownerSub, id);
     },
 
-    /** Taken back: the other project stops where it is, and what it already made stays there. */
-    async takeBack(ownerSub: string, id: string): Promise<ProjectAsk | null | "gone"> {
+    /** Taken back: the other project stops where it is, and what it already made stays there. `quietly`: the chat that asked has nothing to say of it. */
+    async takeBack(ownerSub: string, id: string, quietly = false): Promise<ProjectAsk | null | "gone"> {
       if (!(await find(ownerSub, id))) return null;
-      const ask = await move(ownerSub, id, ["sent", "working", "needs_you"], { state: "taken_back" });
+      const ask = await move(ownerSub, id, ["sent", "working", "needs_you"], { state: "taken_back", ...(quietly && { toldAt: new Date() }) });
       if (!ask) return "gone";
       await this.stop(ownerSub, ask.id, ask.toSessionId);
-      ended(ownerSub, ask.fromSessionId);
+      if (!quietly) ended(ownerSub, ask.fromSessionId);
       return viewOf(ownerSub, id);
     },
 

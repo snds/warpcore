@@ -9,6 +9,9 @@ export const questionCallOf = (message: Message): ToolCall | undefined => messag
 /** The calls that brought others in, `BRING_IN_TOOL` in the contracts. */
 export const crewCallsOf = (message: Message): ToolCall[] => (message.toolCalls ?? []).filter((call) => call.name === "bring_in");
 
+/** The call that planned a goal shared with other projects, `GOAL_TOOL` in the contracts. */
+export const goalCallOf = (message: Message): ToolCall | undefined => message.toolCalls?.find((call) => call.name === "propose_goal");
+
 /** The call that asks whether a term meant an integration, `NEAR_MISS_CALL` in the contracts. */
 export const nearMissCallOf = (message: Message): ToolCall | undefined => message.toolCalls?.find((call) => call.name === "integration_near_miss");
 

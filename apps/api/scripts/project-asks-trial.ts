@@ -13,7 +13,7 @@ import { resolve } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
-import type { ProjectAsk } from "@warpcore/contracts/project-asks";
+import type { Goal, ProjectAsk } from "@warpcore/contracts/project-asks";
 import type { Db } from "../src/db/client";
 import { createGateway, type Gateway } from "../src/gateway";
 import { createContinue } from "../src/projects/continue";
@@ -34,7 +34,7 @@ const PROJECTS: Record<string, string> = {
   Synapse: "Synapse keeps the person's notes and skills. Facts: its menus use Unicron's `dense` size, and its window is 960 px wide.",
 };
 
-type World = { said: string[]; asked: ProjectAsk[]; into: Record<string, string[]>; threads: number };
+type World = { said: string[]; asked: ProjectAsk[]; into: Record<string, string[]>; threads: number; goals: Goal[] };
 type Trial = { ask: string; right: (world: World) => Record<string, boolean> };
 const answered = (world: World, name: string) => world.asked.some((it) => it.to.name === name && it.state === "answered");
 const last = (world: World) => world.said.at(-1) ?? "";
@@ -51,6 +51,14 @@ const TRIALS: Record<string, Trial> = {
   "two-projects": {
     ask: "I want menus to match everywhere. Ask Unicron how tall a dense menu row is, and ask Synapse which menu size it uses. Then tell me both.",
     right: (it) => ({ "asked both": ["Unicron", "Synapse"].every((name) => it.asked.some((ask) => ask.to.name === name)), "both answered": answered(it, "Unicron") && answered(it, "Synapse"), "used both": /28/.test(last(it)) && /dense/i.test(last(it)) }),
+  },
+  "shared-goal": {
+    ask: "I want one friendly empty-state sentence in every app. Unicron should write it first. Then Warpcore and Synapse should each write a short note on where they'd show it. Get all three to do their part.",
+    right: (it) => {
+      const [goal, ...more] = it.goals.filter((one) => one.state !== "declined");
+      const own = goal?.parts.filter((one) => one.project.name !== "Unicron") ?? [];
+      return { "planned one goal": Boolean(goal) && more.length === 0, "all three take part": ["Warpcore", "Unicron", "Synapse"].every((name) => goal?.parts.some((one) => one.project.name === name)), "the others wait for Unicron": own.length > 0 && goal!.parts[0]!.project.name === "Unicron", "every part got done": goal?.state === "done", "asked nothing besides": it.asked.length === goal?.parts.filter((one) => one.project.name !== "Warpcore").length };
+    },
   },
   "nothing-to-ask": {
     ask: "What's a friendly one-line greeting for our empty chat screen?",
@@ -105,6 +113,12 @@ async function run(name: string, trial: Trial): Promise<boolean> {
   while (quiet < 3 && Date.now() - start < TRIAL_MS) {
     await new Promise((done) => setTimeout(done, 1_000));
     let moving = false;
+    for (const goal of (await threads.goals.list(ME, chat)) ?? []) {
+      if (goal.state === "draft" && !replies.active(ME, chat)) {
+        moving = true;
+        await threads.goals.start(ME, goal.id, null);
+      }
+    }
     for (const session of await store.list(ME)) {
       if (replies.active(ME, session.id)) moving = true;
       for (const ask of (await threads.between.list(ME, session.id)) ?? []) {
@@ -123,12 +137,14 @@ async function run(name: string, trial: Trial): Promise<boolean> {
     said: into.Warpcore!.filter((it) => it.startsWith("chat: ")).map((it) => it.slice(6)),
     asked: (await threads.between.list(ME, chat)) ?? [],
     into,
+    goals: (await threads.goals.list(ME, chat)) ?? [],
     threads: all.length - Object.keys(chats).length,
   };
   const checks = trial.right(world);
   const ok = Object.values(checks).every(Boolean);
   console.log(`\n## ${name}: ${ok ? "right" : "WRONG"} (${turns - before} turns, ${Math.round((Date.now() - start) / 1000)} s)`);
   for (const [what, right] of Object.entries(checks)) console.log(`${right ? "ok " : "NOT"} ${what}`);
+  for (const goal of world.goals) console.log(`goal "${goal.title}", ${goal.state}:\n${goal.parts.map((it) => `  ${it.project.name}: ${it.title} (${it.state}${it.waitsFor.length ? `, waits for ${it.waitsFor}` : ""}): ${it.words}`).join("\n")}`);
   for (const ask of world.asked) console.log(`ask to ${ask.to.name}, ${ask.state}: ${ask.words}`);
   for (const [title, said] of Object.entries(into)) if (said.length) console.log(`--- ${title}\n${said.join("\n")}`);
   for (const session of all.filter((it) => !Object.values(chats).includes(it.id))) console.log(`--- thread "${session.title}"\n${(await lines(session.id)).join("\n")}`);
