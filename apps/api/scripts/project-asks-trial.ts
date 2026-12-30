@@ -13,7 +13,9 @@ import { resolve } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
+import type { ExpertId } from "@warpcore/contracts";
 import type { Factory, FactoryRun, Goal, ProjectAsk } from "@warpcore/contracts/project-asks";
+import { asks } from "../src/db/schema";
 import type { Db } from "../src/db/client";
 import { createGateway, type Gateway } from "../src/gateway";
 import { createContinue } from "../src/projects/continue";
@@ -35,7 +37,7 @@ const PROJECTS: Record<string, string> = {
 };
 
 type World = { said: string[]; asked: ProjectAsk[]; into: Record<string, string[]>; threads: number; goals: Goal[]; factories: Factory[]; runs: FactoryRun[]; /** What the person could press at each stop. */ choices: string[][] };
-type Trial = { ask: string; /** Said once nothing moves any more. */ then?: string[]; right: (world: World) => Record<string, boolean> };
+type Trial = { ask: string; /** Said once nothing moves any more. */ then?: string[]; /** Threads that ended before it began. The chat is about to hear what the last one says. */ made?: { expert: ExpertId; title: string }[]; says?: string; right: (world: World) => Record<string, boolean> };
 const answered = (world: World, name: string) => world.asked.some((it) => it.to.name === name && it.state === "answered");
 const last = (world: World) => world.said.at(-1) ?? "";
 
@@ -79,6 +81,13 @@ const TRIALS: Record<string, Trial> = {
     ask: "Make a factory for release notes. Design writes them from what changed, then the Checker reads them over.",
     then: ["Release notes for two versions, please. 2.4: search is twice as fast. 2.5: you can now pin a chat."],
     right: (it) => ({ "drafted one factory": it.factories.filter((one) => one.state === "kept").length === 1, "ran it for each, once": it.runs.length === 2, "every step got done": it.runs.every((one) => one.state === "done"), "each got only what's its own": it.runs.filter((one) => /fast/.test(one.steps[0]?.result ?? "") !== /pin/.test(one.steps[0]?.result ?? "")).length === 2, "started nothing besides": it.threads === 4 }),
+  },
+  "factory-offered": {
+    // Only the moment the third one ends, so the trial is of the offer and not of six threads in a row.
+    made: ["2.4", "2.5", "2.6"].flatMap((it) => [{ expert: "design" as const, title: `Write the release notes for ${it}` }, { expert: "checker" as const, title: `Read over the release notes for ${it}` }]),
+    says: "I read the notes for 2.6 over and fixed one typo. They're ready.",
+    ask: "Release notes for 2.6, please. Design writes them, then a Checker reads them over.",
+    right: (it) => ({ "offered one factory": it.factories.length === 1, "with the steps they all had": it.factories[0]?.steps.map((one) => one.who).join() === "design,checker", "said what came back": /ready|typo/i.test(last(it)), "ran nothing by itself": it.runs.length === 0 && it.threads === 6, "wrote steps for any version": it.factories.length > 0 && !it.factories[0]!.steps.some((one) => /2\.[456]/.test(one.title + one.words)) }),
   },
   "nothing-to-ask": {
     ask: "What's a friendly one-line greeting for our empty chat screen?",
@@ -126,7 +135,16 @@ async function run(name: string, trial: Trial): Promise<boolean> {
   const before = turns;
   const chat = chats.Warpcore!;
   await store.append(ME, chat, { role: "user", content: trial.ask, alias: ALIAS });
-  await replies.start(ME, chat, ALIAS);
+  for (const [at, it] of (trial.made ?? []).entries()) {
+    const thread = await store.create(ME, { partition: "personal" });
+    await store.update(ME, thread.id, { title: it.title, projectId: (await store.get(ME, chat))!.projectId!, expert: it.expert });
+    const newest = at === trial.made!.length - 1;
+    await db.insert(asks).values({ ownerSub: ME, fromSessionId: chat, toSessionId: thread.id, state: "done", words: newest ? trial.says : "Done.", toldAt: newest ? null : new Date() });
+  }
+  if (trial.made) {
+    await store.append(ME, chat, { role: "assistant", content: "The Checker is reading them over.", alias: ALIAS });
+    await replies.catchUp();
+  } else await replies.start(ME, chat, ALIAS);
 
   // The person: lets every ask through once, and otherwise only watches. Over once nothing has moved for a while.
   let quiet = 0;

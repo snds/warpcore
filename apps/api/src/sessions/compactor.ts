@@ -79,11 +79,15 @@ export function fullness(messages: readonly Message[], summary: Summary | null, 
   return (chars(after) + (summary?.content.length ?? 0)) / budget;
 }
 
+/** A call a reply made, with what it answered. */
+export type MadeCall = { name: string; arguments: string; answered: string };
+
 /**
  * The prompt's messages: the summary, if any, quoted, then the newest turns after it that fit inside CUT_AT of the
  * budget. The person's own messages are kept longest: past the budget, only what they typed is still taken.
+ * The calls a reply made go before its words, when they're known.
  */
-export function promptFor(messages: readonly Message[], summary: Summary | null, budget = BUDGET_CHARS): ChatMessage[] {
+export function promptFor(messages: readonly Message[], summary: Summary | null, budget = BUDGET_CHARS, calls: ReadonlyMap<string, MadeCall[]> = new Map()): ChatMessage[] {
   const room = budget * CUT_AT - (summary?.content.length ?? 0);
   const kept: ChatMessage[] = [];
   let used = 0;
@@ -91,9 +95,12 @@ export function promptFor(messages: readonly Message[], summary: Summary | null,
   for (const message of [...messages].reverse()) {
     if (!answerable(message) || (summary && message.seq <= summary.throughSeq)) continue;
     const said = spoken(message);
-    const size = said.length;
+    const made = (message.role === "assistant" && calls.get(message.id)) || [];
+    const size = made.reduce((n, it) => n + it.arguments.length + it.answered.length, said.length);
     if (!full && (used + size <= room || kept.length === 0)) {
       kept.unshift({ role: message.role as "system" | "user" | "assistant", content: said });
+      const ids = made.map((_, at) => `made_${message.seq}_${at}`);
+      if (made.length) kept.unshift({ role: "assistant", content: "", toolCalls: made.map((it, at) => ({ id: ids[at]!, name: it.name, arguments: it.arguments })) }, ...made.map((it, at) => ({ role: "tool" as const, toolCallId: ids[at]!, content: it.answered })));
       used += size;
       continue;
     }

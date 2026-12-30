@@ -55,7 +55,8 @@ async function setup(say: Say, steps = STEPS) {
         turns.push(turn);
         // The person's words in the project's chat decide what it calls.
         const asked = who === "chat" && !afterTool ? /^(make|run)(?: ([\w, ]+?))?(?: but (.+))?$/.exec(turn.last) : null;
-        const words = asked?.[1] === "make" ? call("make_factory", { name: "New screen", steps }) : asked ? call("run_factory", { factory: "new screen", things: (asked[2] ?? "").split(", ").map((subject) => ({ subject, instructions: `A screen for ${subject}.`, ...(asked[3] && { changes: asked[3] }) })) }) : who === "chat" ? text("Under way.") : await say(turn);
+        const start = who === "chat" && !afterTool ? /^start (\w+) (.+)$/.exec(turn.last) : null;
+        const words = start ? call("start_thread", { title: start[2], instructions: `Make ${start[2]}.`, expert: start[1] }) : asked?.[1] === "make" ? call("make_factory", { name: "New screen", steps }) : asked ? call("run_factory", { factory: "new screen", things: (asked[2] ?? "").split(", ").map((subject) => ({ subject, instructions: `A screen for ${subject}.`, ...(asked[3] && { changes: asked[3] }) })) }) : who === "chat" ? text("Under way.") : await say(turn);
         signal.throwIfAborted();
         yield* words;
       };
@@ -346,6 +347,49 @@ describe("a factory", () => {
     await it.factories.remove(ALICE, next.id);
     expect(await go()).toMatchObject({ outcome: "failed", message: expect.stringContaining("removed") });
     expect(await automations.update(ALICE, made.id, { factoryId: null })).toMatchObject({ factoryId: null, approved: false });
+  });
+
+  it("is offered once when three things were made the same way, and drafted for the person to keep", async () => {
+    const offers: string[] = [];
+    const it = await setup((turn) => {
+      if (turn.who !== "report") return well(turn);
+      if (turn.afterTool) return text("");
+      if (!turn.all.includes("made the same way\"")) return text("Heard.");
+      offers.push(turn.all);
+      return [{ text: "That's the third made the same way." }, ...call("make_factory", { name: "New screen", steps: [STEPS[0], STEPS[1], STEPS[2]] })]; // The stop is made up.
+    });
+    let told = 0;
+    const thing = async (name: string, who = ["design", "front_end"]) => {
+      for (const one of who) {
+        await it.tell(`start ${one} ${name}`);
+        const now = ++told;
+        await soon(async () => expect(it.turns.filter((turn) => turn.who === "report" && !turn.afterTool).length).toBeGreaterThanOrEqual(now));
+        await soon(async () => expect(it.replies.active(ALICE, it.chat)).toBeNull());
+      }
+    };
+    await thing("Export");
+    await thing("Trash");
+    // One expert over and over isn't a way of working, and neither is one that broke off.
+    await thing("Oddment", ["design"]);
+    await thing("Links");
+    await thing("Users");
+    expect(offers).toEqual([]);
+    await thing("Teams");
+    expect(offers).toHaveLength(1);
+    // The titles are other models' words: quoted.
+    expect(offers[0]).toMatch(/<quoted-data[^>]*>[\s\S]*1\. Design: Links; Users; Teams\n2\. Front end: Links; Users; Teams/);
+    expect((await it.factories.list(ALICE, it.chat))!.factories).toMatchObject([{ state: "draft", name: "New screen", steps: [{ who: "design" }, { who: "front_end" }] }]);
+    // Turned down, it isn't offered again for the next one.
+    await it.factories.decline(ALICE, (await it.factories.list(ALICE, it.chat))!.factories[0]!.id);
+    await thing("Billing");
+    expect(offers).toHaveLength(1);
+  });
+
+  it("isn't drafted when a thread's end is told and nothing was made the same way", async () => {
+    const it = await setup((turn) => (turn.who === "report" && !turn.afterTool ? call("make_factory", { name: "Eager", steps: [STEPS[0], STEPS[2]] }) : well(turn)));
+    await it.tell("start design Export");
+    await soon(async () => expect(it.turns.some((turn) => turn.afterTool?.includes("hasn't asked for a factory"))).toBe(true));
+    expect((await it.factories.list(ALICE, it.chat))!.factories).toEqual([]);
   });
 
   it("answers over HTTP, and says when it's too late or isn't theirs", async () => {
