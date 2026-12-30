@@ -59,7 +59,7 @@ export type ChatTool = ToolDefinition & {
   /** A call that was kept is the reply's last word: the person speaks next. */
   ends?: true;
   /** `reply`: the one that called it: what it uses, and how a thread is tied to the message it writes. */
-  run(args: string, call: { ownerSub: string; sessionId: string; identity: Identity | null; signal?: AbortSignal; reply?: { alias: string; link: (thread: ThreadLink) => void; /** What another project asked that this turn is about. */ forAsk?: string | null } }): Promise<string>;
+  run(args: string, call: { ownerSub: string; sessionId: string; identity: Identity | null; signal?: AbortSignal; reply?: { alias: string; link: (thread: ThreadLink) => void; /** Has the same model answer something on the side, within the reply's limits and counted with it. */ think?: (messages: ChatMessage[], signal: AbortSignal) => Promise<string>; /** Changes what's kept of this call, and shows it at once. */ keep?: (args: string) => void; /** What another project asked that this turn is about. */ forAsk?: string | null } }): Promise<string>;
 };
 
 /** Rounds of tool calls in one reply. Enough to start a task and say so; a model that keeps calling is stopped. */
@@ -433,6 +433,15 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       const sum = (a: number | null | undefined, b: number | null) => (a === null || a === undefined ? b : b === null ? a : a + b);
       usage = { inputTokens: sum(usage?.inputTokens, more.inputTokens), outputTokens: sum(usage?.outputTokens, more.outputTokens), costUsd: sum(usage?.costUsd, more.costUsd) };
     };
+    const think = async (messages: ChatMessage[], signal: AbortSignal) => {
+      const stream = await within(reply).stream(reply.alias, messages, signal, { localOnly: reply.localOnly });
+      let text = "";
+      for await (const chunk of stream.chunks) {
+        if ("text" in chunk) text += chunk.text;
+        else if ("usage" in chunk) add(chunk.usage);
+      }
+      return text;
+    };
     let tools = reply.tools;
     let rounds = reply.rounds;
 
@@ -492,11 +501,17 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
           emit(reply, { type: "tool_call", call: { id, name: call.name, arguments: call.arguments } });
           const tool = offered.find((t) => t.name === call.name);
           if (tool?.keepCall?.(call.arguments)) kept.push({ id, name: call.name, arguments: tool.keepAs?.(call.arguments) ?? call.arguments });
+          const keep = (args: string) => {
+            const its = kept.find((it) => it.id === id);
+            if (!its) return;
+            its.arguments = args;
+            emit(reply, { type: "tool_call", call: { ...its } });
+          };
           const ask = tool?.ask ?? (await tool?.askFor?.(call.arguments));
           const answer = ask ? await allowed(reply, id, ask) : "allowed";
           const refused = answer === "refused" ? "The person said no. Don't try it again unless they ask." : answer === "no_answer" ? "The person didn't answer, so it wasn't done." : null;
           const result = await tracer().run(`tool ${call.name}`, { "gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": call.name, "gen_ai.tool.call.id": id, "warpcore.tool_known": Boolean(tool) }, () =>
-            refused ? Promise.resolve(JSON.stringify({ done: false, reason: refused })) : tool ? tool.run(call.arguments, { ownerSub: reply.ownerSub, sessionId: reply.sessionId, identity: reply.identity, signal: reply.abort.signal, reply: { alias: reply.alias, link, forAsk: reply.forAsks[0] ?? null } }) : Promise.resolve(JSON.stringify({ error: `There's no tool called ${call.name}.` })),
+            refused ? Promise.resolve(JSON.stringify({ done: false, reason: refused })) : tool ? tool.run(call.arguments, { ownerSub: reply.ownerSub, sessionId: reply.sessionId, identity: reply.identity, signal: reply.abort.signal, reply: { alias: reply.alias, link, think, keep, forAsk: reply.forAsks[0] ?? null } }) : Promise.resolve(JSON.stringify({ error: `There's no tool called ${call.name}.` })),
           );
           emit(reply, { type: "tool_result", toolCallId: id, content: result });
           history.push({ role: "tool", toolCallId: id, content: result });

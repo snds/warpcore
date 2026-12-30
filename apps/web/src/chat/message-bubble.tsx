@@ -9,7 +9,7 @@ import { useContextControls } from "./panel-state";
 import { quoteLine, quotedParts } from "./reply-quote";
 import { modelName, usd } from "./provenance";
 import { ReplyBlocks } from "../artifacts/html-block";
-import { askFormsOf, nearMissCallOf, questionCallOf } from "./ask-forms-of";
+import { askFormsOf, crewCallsOf, nearMissCallOf, questionCallOf } from "./ask-forms-of";
 import { SourceChips } from "./source-chips";
 import { ThreadLinks } from "./thread-links";
 import { StreamingText } from "./streaming-text";
@@ -21,6 +21,7 @@ const AnswerLine = lazy(() => questionParts().then((m) => ({ default: m.AnswerLi
 const ProjectAsks = lazy(() => import("./project-ask").then((m) => ({ default: m.ProjectAsks })));
 const IncomingAsk = lazy(() => import("./project-ask").then((m) => ({ default: m.IncomingAsk })));
 const NearMissCard = lazy(() => import("./near-miss-card").then((m) => ({ default: m.NearMissCard })));
+const Crew = lazy(() => import("./crew").then((m) => ({ default: m.Crew })));
 const AskFormCall = lazy(() => import("./ask-form").then((m) => ({ default: m.AskFormCall })));
 
 /** How a reply ended, after its text (Warpcore U-07). */
@@ -329,6 +330,11 @@ function Bubble({ message, onEdit, onReply, error, retry, onAnswer, askFollowedB
       <ReplyBlocks.Provider value={{ seq: message.seq, writing: false }}>
         <StreamingText text={message.content} />
       </ReplyBlocks.Provider>
+      {crewCallsOf(message).map((call) => (
+        <Suspense key={call.id} fallback={null}>
+          <Crew call={call} ended />
+        </Suspense>
+      ))}
       {askFormsOf(message).map((call) => (
         <Suspense key={call.id} fallback={null}>
           <AskFormCall call={call} open={Boolean(onAnswer)} onAnswer={onAnswer} followedBy={askFollowedBy} />

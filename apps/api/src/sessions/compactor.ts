@@ -1,4 +1,4 @@
-import type { Message } from "@warpcore/contracts";
+import { BRING_IN_TOOL, crewIn, type Message } from "@warpcore/contracts";
 import { questionIn } from "@warpcore/contracts/question";
 import type { ChatMessage, Gateway } from "../gateway";
 import { QUOTED_SOURCES, quoteData } from "../prompt/quote";
@@ -40,6 +40,15 @@ type Spoken = Pick<Message, "content" | "replyTo" | "about"> & { toolCalls?: Mes
  * stored as a link (Reply, pi-desktop's lesson), so it's put back together only here.
  */
 export function spoken(message: Spoken): string {
+  // What those it brought in made, so "the second one Visuals drew" still means something later.
+  const made = (message.toolCalls ?? []).flatMap((call) => (call.name === BRING_IN_TOOL ? (crewIn(call.arguments) ?? []) : [])).filter((it) => it.state === "done");
+  return [wordsOf(message), ...made.map((it) => quoteData(`${QUOTED_SOURCES.broughtIn} ${it.name}`, it.made.slice(0, MADE_CHARS)))].filter(Boolean).join("\n\n");
+}
+
+/** Of what each one brought in made. The whole of it stays with the message. */
+const MADE_CHARS = 4_000;
+
+function wordsOf(message: Spoken): string {
   // What was asked is part of what was said: an answer like "Settings" means nothing without it.
   const asked = questionIn(message.toolCalls);
   if (asked) return [message.content.trim(), `You asked: ${asked.question} (${asked.choices.map((it) => it.label).join(", ")})`].filter(Boolean).join("\n\n");

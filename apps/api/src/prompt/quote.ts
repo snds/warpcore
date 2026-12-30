@@ -118,6 +118,7 @@ export function quote(source: string, content: string): Quoted {
  * - `integration`: a skill or file of a repo added in Settings › Integrations. Its skills alone are followed, for how to
  *   do the work (`integrations/in-chat.ts`).
  * - `thread`: what a thread said as it stopped, for its project's own chat.
+ * - `broughtIn`: what someone a thread brought in made, for that thread.
  * - `brainNote`: a note, rule or memory from the brain provider (T2): lite, Synapse or the person's own.
  */
 export const QUOTED_SOURCES = {
@@ -126,6 +127,7 @@ export const QUOTED_SOURCES = {
   linkedRequest: "linked project request",
   brainNote: "brain note",
   thread: "thread",
+  broughtIn: "brought in",
   resumeBrief: "resume brief",
   connectedApp: "connected app",
   integration: "integration",

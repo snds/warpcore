@@ -6,6 +6,9 @@ const ASK_FORM = "ask_form";
 /** The call that asks the person one question, `ASK_PERSON_TOOL`, `SIGN_IN_TOOL` or `CONNECT_TOOL` in the contracts, picked out the same way. */
 export const questionCallOf = (message: Message): ToolCall | undefined => message.toolCalls?.find((call) => call.name === "ask_person" || call.name === "sign_in_to_integration" || call.name === "ask_to_connect");
 
+/** The calls that brought others in, `BRING_IN_TOOL` in the contracts. */
+export const crewCallsOf = (message: Message): ToolCall[] => (message.toolCalls ?? []).filter((call) => call.name === "bring_in");
+
 /** The call that asks whether a term meant an integration, `NEAR_MISS_CALL` in the contracts. */
 export const nearMissCallOf = (message: Message): ToolCall | undefined => message.toolCalls?.find((call) => call.name === "integration_near_miss");
 

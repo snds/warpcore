@@ -26,6 +26,7 @@ import { SpendCapsError, type SpendCapsClient } from "./spend-caps";
 import { checklistTool } from "./sessions/checklist-tool";
 import { askFormTool } from "./sessions/ask-form-tool";
 import { askPersonTool } from "./sessions/ask-person-tool";
+import { bringInTool } from "./sessions/bring-in-tool";
 import { sessionRoutes } from "./sessions/routes";
 import { projectAskRoutes } from "./sessions/project-ask-routes";
 import type { Threads } from "./sessions/threads";
@@ -197,6 +198,7 @@ export function createApp(
     // pi-desktop's agent checklist: the model keeps its plan above the composer.
     checklistTool(store),
     askPersonTool(),
+    bringInTool(store),
     ...(threads?.tools ?? []),
     // The ask form (docs/a2ui-catalog.md): a few details at once, drawn from Unicron parts. Off until tried.
     ...(trying.askForms ? [askFormTool()] : []),
