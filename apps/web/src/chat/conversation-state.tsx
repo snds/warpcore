@@ -23,6 +23,8 @@ const TITLE_LENGTH = 60;
 const PAINT_MS = 50;
 /** How often an open window looks for what other devices have done. */
 const CHECK_MS = 15_000;
+/** While the server is still finding out who can answer. */
+const LOOKING_MS = 1_000;
 /** With a thread of its own at work, a project's chat is about to be told something. */
 const CHECK_THREADS_MS = 4_000;
 /** Returning fires several events at once: visible, focus, pageshow. One look is enough. */
@@ -119,6 +121,8 @@ export type ConversationState = {
   unreadable: boolean;
   /** Every model the server offers, whichever kind of chat is open: none means nothing can answer yet. */
   modelCount: number;
+  /** None yet, but the app has just opened and is still finding out who's signed in. */
+  findingModels: boolean;
   /** A conversation that moved on elsewhere, offered rather than opened because something's in the way here. */
   elsewhere: Session | null;
   /** The address names a chat the server doesn't have (deleted, or a bad link): its id, shown as "This chat isn't here." */
@@ -244,6 +248,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [aliases, setAliases] = useState<AliasInfo[]>([]);
+  /** The server is still finding out who can answer. */
+  const [looking, setLooking] = useState(false);
   const [newPartition, setNewPartition] = useState<Partition>("personal");
   // The project a new chat is filed in once its first message creates it.
   const [newProjectId, setNewProjectId] = useState<string | null>(null);
@@ -648,9 +654,14 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
         let list: Session[];
         let available: AliasInfo[];
         let fromServer = true;
+        let stillLooking = false;
         try {
-          [list, available] = await Promise.all([api.sessions(), api.aliases()]);
-          void offline.keepAliases(available);
+          const [sessionsNow, models] = await Promise.all([api.sessions(), api.aliases()]);
+          list = sessionsNow;
+          available = models.aliases;
+          stillLooking = models.looking ?? false;
+          setLooking(stillLooking);
+          if (!stillLooking) void offline.keepAliases(available);
         } catch (err) {
           // Opened with no connection: the list as it was last seen, to read until it's back.
           const kept = err instanceof Offline ? await offline.sessions() : undefined;
@@ -663,7 +674,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
         remember(list, fromServer);
         setAliases(available);
         // A choice that's no longer offered goes back to Auto.
-        setAliasChoice((choice) => (choice === AUTO || available.some((a) => a.alias === choice) ? choice : AUTO));
+        if (!stillLooking) setAliasChoice((choice) => (choice === AUTO || available.some((a) => a.alias === choice) ? choice : AUTO));
         void api.spend().then(setSpend, () => {});
         loaded.current = true;
         await showRoute();
@@ -751,6 +762,20 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     void api.spend().then(setSpend, () => {});
   }, []);
 
+  const refreshAliases = useCallback(async () => {
+    const now = await api.aliases().catch(() => null);
+    if (!now) return;
+    setAliases(now.aliases);
+    setLooking(now.looking ?? false);
+    if (!now.looking) void offline.keepAliases(now.aliases);
+  }, []);
+  // Asked again until it has finished looking: the app often opens before each agent has said it's signed in.
+  useEffect(() => {
+    if (!looking) return;
+    const timer = setInterval(() => void refreshAliases(), LOOKING_MS);
+    return () => clearInterval(timer);
+  }, [looking, refreshAliases]);
+
   // Threads, or other projects, will bring this chat something.
   const threadsAtWork = sessions.some((it) => (it.id === session?.id ? Boolean(it.waitingFor?.length) : session?.kind === "project_chat" && it.projectId === session.projectId && it.ask === "working"));
   useEffect(() => {
@@ -761,6 +786,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       if (now - last < RETURN_THROTTLE_MS) return;
       last = now;
       refreshSpend();
+      // Someone may have signed in, or out, since.
+      void refreshAliases();
       void catchUp(true).catch((err: unknown) => {
         // Offline is normal here, and the next look will do. An expired sign-in needs saying.
         if (err instanceof ApiFailure && err.status === 401) fail(err);
@@ -789,7 +816,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       offConnection();
       clearInterval(timer);
     };
-  }, [catchUp, fail, refreshSpend, threadsAtWork]);
+  }, [catchUp, fail, refreshAliases, refreshSpend, threadsAtWork]);
 
   const startReply = useCallback(
     async (sessionId: string, chosen: string, resume = false, budgetId?: string) => {
@@ -1232,10 +1259,6 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
 
   const refreshSessions = useCallback(async () => remember(await api.sessions()), [remember]);
 
-  const refreshAliases = useCallback(async () => {
-    setAliases(await api.aliases().catch(() => aliases));
-  }, [aliases]);
-
   const dismissElsewhere = useCallback(() => setElsewhere(null), []);
 
   const checklist = liveChecklist && liveChecklist.chat === session?.id ? liveChecklist.items : (session?.checklist ?? null);
@@ -1249,8 +1272,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const signInNeeded = failure?.signIn ?? false;
   const signInExpired = signInNeeded || expired;
   const value = useMemo<ConversationState>(
-    () => ({ status, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, projectId, setProjectId, repo, setRepo, budgetId, setBudgetId, newExpert, setNewExpert, offerRepo: setOfferedRepo, draftNew, handedOver, refreshMessages, unread, newAfter, aliasChoice: shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, modelCount: aliases.length, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, answering, setAnswering, answerQuestion, given, takingBack, putBack, canRetry, canContinue, checklist, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, start, answer, askNew, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases }),
-    [status, sessions, session, messages, offered, aliases.length, partition, projectId, setProjectId, repo, setRepo, budgetId, setBudgetId, newExpert, draftNew, handedOver, refreshMessages, unread, newAfter, shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, answering, setAnswering, answerQuestion, given, takingBack, putBack, canRetry, canContinue, checklist, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, start, answer, askNew, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases],
+    () => ({ status, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, projectId, setProjectId, repo, setRepo, budgetId, setBudgetId, newExpert, setNewExpert, offerRepo: setOfferedRepo, draftNew, handedOver, refreshMessages, unread, newAfter, aliasChoice: shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, modelCount: aliases.length, findingModels: looking && aliases.length === 0, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, answering, setAnswering, answerQuestion, given, takingBack, putBack, canRetry, canContinue, checklist, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, start, answer, askNew, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases }),
+    [status, sessions, session, messages, offered, aliases.length, looking, partition, projectId, setProjectId, repo, setRepo, budgetId, setBudgetId, newExpert, draftNew, handedOver, refreshMessages, unread, newAfter, shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, answering, setAnswering, answerQuestion, given, takingBack, putBack, canRetry, canContinue, checklist, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, start, answer, askNew, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases],
   );
 
   return <ConversationContext.Provider value={value}>{children}</ConversationContext.Provider>;
@@ -1261,17 +1284,17 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
  * today has cost, whether the sign-in ran out, whether the server answers, whether this copy could
  * read the server's answers, the models there are, and a chat that moved on on another device.
  */
-export type AppStatus = Pick<ConversationState, "status" | "spend" | "refreshSpend" | "signInNeeded" | "signInExpired" | "unreadable" | "elsewhere" | "dismissElsewhere"> & {
+export type AppStatus = Pick<ConversationState, "status" | "spend" | "refreshSpend" | "signInNeeded" | "signInExpired" | "unreadable" | "elsewhere" | "dismissElsewhere" | "findingModels"> & {
   online: boolean;
   /** How many models are connected, once the start has said. */
   models: number;
 };
 
 export function useAppStatus(): AppStatus {
-  const { status, spend, refreshSpend, signInNeeded, signInExpired, unreadable, elsewhere, dismissElsewhere, modelCount: models } = useConversation();
+  const { status, spend, refreshSpend, signInNeeded, signInExpired, unreadable, elsewhere, dismissElsewhere, findingModels, modelCount: models } = useConversation();
   const online = useOnline();
   return useMemo(
-    () => ({ status, spend, refreshSpend, signInNeeded, signInExpired, unreadable, online, elsewhere, dismissElsewhere, models }),
-    [status, spend, refreshSpend, signInNeeded, signInExpired, unreadable, online, elsewhere, dismissElsewhere, models],
+    () => ({ status, spend, refreshSpend, signInNeeded, signInExpired, unreadable, online, elsewhere, dismissElsewhere, findingModels, models }),
+    [status, spend, refreshSpend, signInNeeded, signInExpired, unreadable, online, elsewhere, dismissElsewhere, findingModels, models],
   );
 }

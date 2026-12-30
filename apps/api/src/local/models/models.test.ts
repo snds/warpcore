@@ -80,7 +80,7 @@ const read = async (stream: GatewayStream) => {
   }
   return { text, usage };
 };
-const models = async (over: { claude?: Awaited<ReturnType<typeof claude>>; chatGpt?: ReturnType<typeof createChatGpt>; helper?: Helper; apps?: ModelApp[]; fetchFn?: typeof fetch; keys?: boolean; online?: () => Promise<boolean>; server?: AgentsThere } = {}) => {
+const models = async (over: { claude?: Awaited<ReturnType<typeof claude>>; chatGpt?: ReturnType<typeof createChatGpt>; helper?: Helper; apps?: ModelApp[]; fetchFn?: typeof fetch; keys?: boolean; online?: () => Promise<boolean>; server?: AgentsThere; look?: () => Promise<ModelApp[]>; starting?: boolean } = {}) => {
   const it = createLocalModels({
     file: join(dir, "models.json"),
     sealer: over.keys === false ? null : createSealer(secret),
@@ -91,11 +91,12 @@ const models = async (over: { claude?: Awaited<ReturnType<typeof claude>>; chatG
     helper: over.helper ?? noHelper(),
     signedInUrl: "http://127.0.0.1:47310/signed-in/openrouter",
     fetchFn: over.fetchFn ?? (async () => words("hello")),
-    look: async () => over.apps ?? [],
+    look: over.look ?? (async () => over.apps ?? []),
     online: over.online ?? (async () => true),
     server: () => over.server ?? null,
   });
-  await it.start();
+  const started = it.start();
+  if (!over.starting) await started;
   return it;
 };
 
@@ -298,6 +299,19 @@ describe("Claude Code on this computer", () => {
 });
 
 describe("models on this computer", () => {
+  it("says it's still looking as the app opens, with whoever is ready first already there", async () => {
+    await signIn();
+    let found = (_: ModelApp[]) => undefined as void;
+    const it = await models({ claude: await claude(), look: () => new Promise((resolve) => (found = resolve)), starting: true });
+    expect([it.gateway.looking!(), it.gateway.aliases()]).toEqual([true, []]);
+    // The slowest hasn't said yet.
+    await vi.waitFor(() => expect(it.gateway.aliases()[0]).toMatchObject({ model: "claude-code/sonnet" }), 3_000);
+    expect(it.gateway.looking!()).toBe(true);
+    found([ollama(["qwen3:8b"])]);
+    await vi.waitFor(() => expect(it.gateway.looking!()).toBe(false));
+    expect(it.gateway.aliases()[0]).toMatchObject({ fallback: "ollama/qwen3:8b" });
+  });
+
   it("adds what it finds, biggest chat model first, and one made for code for code", async () => {
     const fetchFn = async (url: unknown) => {
       if (!String(url).includes("11434")) throw new Error("refused");

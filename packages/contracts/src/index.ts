@@ -530,7 +530,11 @@ export const ScanResponse = z.object({ found: z.array(FoundComputer).max(200) })
 export type ScanResponse = z.infer<typeof ScanResponse>;
 
 /** GET /api/aliases. Empty until a gateway is connected. */
-export const AliasesResponse = z.object({ aliases: z.array(AliasInfo) });
+export const AliasesResponse = z.object({
+  aliases: z.array(AliasInfo),
+  /** The app on a computer has just opened and is still finding out who's signed in there, so more may come. */
+  looking: z.boolean().optional(),
+});
 export type AliasesResponse = z.infer<typeof AliasesResponse>;
 
 /** A reply being generated. It runs on the server, whether or not a device is listening. */

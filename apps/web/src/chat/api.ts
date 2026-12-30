@@ -128,7 +128,7 @@ export const OPEN_PAGE = 200;
 export const EARLIER_PAGE = 100;
 
 export const api = {
-  aliases: (): Promise<AliasInfo[]> => request(AliasesResponse, "/aliases").then((r) => r.aliases),
+  aliases: () => request(AliasesResponse, "/aliases"),
   sessions: () => request(z.object({ sessions: z.array(Session) }), "/sessions").then((r) => r.sessions),
   archivedSessions: () => request(z.object({ sessions: z.array(Session) }), "/sessions?archived=true").then((r) => r.sessions),
   search: (text: string) => request(z.object({ results: z.array(SearchResult) }), `/sessions/search?q=${encodeURIComponent(text)}`).then((r) => r.results),
