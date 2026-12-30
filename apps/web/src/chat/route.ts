@@ -15,7 +15,7 @@ export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 const HAS_ITEMS: ReadonlySet<SettingsSection> = new Set(["models", "integrations", "connectors"]);
 
 /** A project's settings sections, in order. */
-export const PROJECT_SETTINGS_SECTIONS = ["general", "instructions", "repos", "context", "links", "connectors", "notifications", "automations", "danger"] as const;
+export const PROJECT_SETTINGS_SECTIONS = ["general", "instructions", "repos", "context", "links", "connectors", "notifications", "factories", "automations", "danger"] as const;
 export type ProjectSettingsSection = (typeof PROJECT_SETTINGS_SECTIONS)[number];
 export const PROJECT_SETTINGS_LABEL: Record<ProjectSettingsSection, string> = {
   general: "General",
@@ -25,6 +25,7 @@ export const PROJECT_SETTINGS_LABEL: Record<ProjectSettingsSection, string> = {
   links: "Linked projects",
   connectors: "Connectors",
   notifications: "Notifications",
+  factories: "Factories",
   automations: "Automations",
   danger: "Danger zone",
 };

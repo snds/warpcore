@@ -50,6 +50,12 @@ async function serve(page: Page, at: "draft" | "choose" | "not_passed") {
     if (path === "/spend") return json({ spend: { todayUsd: 1, capUsd: 10, warning: false, state: "ok", aliases: [] } });
     if (path === "/monitor/attention") return json({ paused: [], flagged: [] });
     if (path === "/tasks") return json({ tasks: [], available: true });
+    if (path === `/projects/${PROJECT.id}/factories`) return json({ factories: factory.state === "kept" ? [factory] : [] });
+    if (path === `/factories/${FACTORY}` && r.request().method() === "PUT") {
+      Object.assign(factory, r.request().postDataJSON());
+      presses.push([path, factory.steps.map((it) => it.who)]);
+      return json({ factory: { ...factory, steps: factory.steps.map((it, at) => ({ ...it, id: it.id ?? uuid(80 + at) })) } });
+    }
     if (path.startsWith("/factories/")) {
       presses.push([path, null]);
       factory.state = path.endsWith("/keep") ? "kept" : "declined";
@@ -134,6 +140,25 @@ for (const [size, viewport] of [["laptop", { width: 1440, height: 900 }], ["phon
         await expect(row.getByText("Export didn’t pass the check")).toBeVisible();
         await expectNoBlockingViolations(page);
         await shot("4-home");
+      });
+
+      test("has its steps changed in the project's settings", async ({ page }, info) => {
+        const served = await serve(page, "choose");
+        const shot = shooter(page, info);
+        await page.goto(`/projects/${PROJECT.id}/settings/factories`);
+        await expect(page.getByRole("button", { name: "Run it: New screen" })).toBeVisible();
+        await expectNoBlockingViolations(page);
+        await shot("5-settings");
+        await page.getByRole("button", { name: "More New screen" }).click();
+        await page.getByRole("menuitem", { name: "Change the steps" }).click();
+        const form = page.getByRole("form", { name: "Change New screen" });
+        await expect(form.getByRole("textbox", { name: "What you decide" })).toHaveValue("Choose the design");
+        await expectNoBlockingViolations(page);
+        await shot("6-change");
+        await form.getByRole("button", { name: "Remove step 2" }).click();
+        await form.getByRole("button", { name: "Save" }).click();
+        await expect(form).toHaveCount(0);
+        expect(served.presses).toEqual([[`/factories/${FACTORY}`, ["design", "front_end", "checker"]]]);
       });
     });
   }

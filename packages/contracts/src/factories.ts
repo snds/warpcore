@@ -10,7 +10,7 @@ export const PERSON_STEP = "you";
 /** The choice a step of the person's has when nothing else was written for it. */
 export const GO_ON = "Go on";
 
-export const FactoryState = z.enum(["draft", "kept", "declined", "replaced"]);
+export const FactoryState = z.enum(["draft", "kept", "declined", "replaced", "removed"]);
 export type FactoryState = z.infer<typeof FactoryState>;
 
 /** One step as it's shown. What its thread is told in full comes with it. */
@@ -20,6 +20,16 @@ export type FactoryStepShown = z.infer<typeof FactoryStepShown>;
 /** A project's steps that repeat (agent roles canvas, "Factories: steps that repeat"). */
 export const Factory = z.object({ id: z.string().uuid(), projectId: z.string().uuid(), name: z.string(), state: FactoryState, steps: z.array(FactoryStepShown) });
 export type Factory = z.infer<typeof Factory>;
+/** GET /api/projects/:id/factories: the ones it keeps. */
+export const FactoriesResponse = z.object({ factories: z.array(Factory) });
+/** PUT /api/factories/:id: its name and steps as the person wants them. A step without an `id` is new. Saving one that was removed brings it back. */
+export const SaveFactoryRequest = z
+  .object({
+    name: z.string().trim().min(1).max(80),
+    steps: z.array(z.object({ id: z.string().max(100).optional(), who: z.string().max(100), title: z.string().trim().min(1).max(80), words: z.string().trim().max(8_000) }).strict()).min(2).max(MAX_FACTORY_STEPS),
+  })
+  .strict();
+export type SaveFactoryRequest = z.infer<typeof SaveFactoryRequest>;
 export const FactoryResponse = z.object({ factory: Factory });
 
 export const FactoryRunState = z.enum(["working", "done", "stopped"]);

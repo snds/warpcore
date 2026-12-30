@@ -108,6 +108,8 @@ Then ask for one, such as "release notes for 2.4". Each step starts by itself on
 - **A stop for you** shows its choices at the end of the chat and on **Home**. **Something else** sends your words back
   to whoever made it, and you're asked again.
 - **The Checker** can send work back twice. After that you decide: try again, or take it as it is.
+- **To run, change, or remove one**, open the project's settings, then **Factories**. Work under way keeps the steps it
+  began with.
 - **Ask for the same thing again** and what's finished is kept. Say what should be different, and only what that
   changes is made again.
 - **Stop** ends what's under way. **Go on** picks it up where it was.
