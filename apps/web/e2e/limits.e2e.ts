@@ -57,30 +57,34 @@ test("a limit for one kind of work is added inside its agent", async ({ page }) 
   await expect(page.getByText("Stops at 30% left")).toBeVisible();
 });
 
-test("the agents on the person's own server are one row, used or not used from here", async ({ page }) => {
+test("each agent on the person's own server is a row with its own limits, used or not used from here", async ({ page }) => {
   const { api } = await start(page);
-  const server = { ...providers()[0]!, id: "your-server", label: "Your server", names: ["Claude", "Groq"] };
+  const [claudeCode, , , , groq] = providers();
   let connected = true;
-  const list = () => ({ json: { providers: [...providers(), { ...server, connected }], hidden: [], canEdit: true } });
-  api.budgets.budgets.push({ ...api.budgets.budgets[1]!, id: id(9), name: "your-server", agentId: "your-server" });
+  const list = () => ({ json: { providers: [claudeCode, { ...groq!, keysUrl: "", plans: [], aliases: [{ alias: "general", model: "groq/gpt-oss-120b" }], onServer: true, connected }], hidden: [], canEdit: true } });
+  api.budgets.budgets.push({ ...api.budgets.budgets[1]!, id: id(9), name: "groq", agentId: "groq" });
   api.budgets.order.general.push(id(9));
-  api.usage.agents.push({ ...api.usage.agents[2]!, id: "your-server", name: "Your server" });
+  api.usage.agents.push({ ...api.usage.agents[1]!, id: "groq", name: "Groq", kind: "key", left: "known", limits: [{ id: "requests", period: "day", hours: null, model: "gpt-oss-120b", leftPercent: 72, dollars: null, resetsAt: null, level: "ok" }] } as never);
   await page.route("**/api/providers", (r) => r.fulfill(list()));
-  await page.route("**/api/providers/your-server/key", (r) => ((connected = false), r.fulfill(list())));
+  await page.route("**/api/providers/groq/key", (r) => ((connected = false), r.fulfill(list())));
   await page.route("**/api/providers/restore", (r) => ((connected = true), r.fulfill(list())));
   await page.goto("/settings/models");
-  await expect(rows(page).last()).toContainText("Your server");
-  await expect(rows(page).last()).toContainText("Claude and Groq");
-  await expect(rows(page).last()).toContainText("Unavailable");
-  await rows(page).last().getByText("Your server").click();
-  const detail = page.getByRole("dialog", { name: "Your server" });
-  await expect(detail.getByText("Claude and Groq")).toBeVisible();
+  const row = page.locator("[data-agent-order] [data-agent]", { hasText: "Groq" });
+  await expect(row).toContainText("On your server");
+  await expect(row).toContainText("72% left");
+  await expect(page.locator('[data-not-connected] [data-provider="groq"]')).toHaveCount(0);
+  await row.getByText("Groq").click();
+  const detail = page.getByRole("dialog", { name: "Groq" });
+  await expect(detail.getByText("Connected on your server")).toBeVisible();
+  await expect(detail.getByText("72% left")).toBeVisible();
   await expect(detail.getByRole("button", { name: "Save" })).toHaveCount(0);
   await expectNoBlockingViolations(page);
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/detail.png` });
   await detail.getByRole("button", { name: "Disconnect" }).click();
-  await page.getByRole("dialog", { name: "Disconnect Your server?" }).getByRole("button", { name: "Disconnect" }).click();
-  await page.getByRole("button", { name: "Connect Your server" }).click();
-  await expect(rows(page).last()).toContainText("Your server");
+  await page.getByRole("dialog", { name: "Disconnect Groq?" }).getByRole("button", { name: "Disconnect" }).click();
+  await page.getByRole("button", { name: "Connect Groq" }).click();
+  await expect(row).toContainText("On your server");
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/list.png` });
 });
 
 test("a paid limit says work spends up to it without asking; a share of a plan costs nothing more, so it doesn't", async ({ page }) => {

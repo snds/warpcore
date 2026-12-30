@@ -441,8 +441,8 @@ export const ProviderInfo = z.object({
   needsAccountId: z.boolean().default(false),
   custom: z.boolean().default(false),
   baseUrl: z.string().optional(),
-  /** The person's own server, seen from their desktop app: the agents connected there, by name. */
-  names: z.array(z.string()).optional(),
+  /** Connected on the person's own server, and asked through it from their desktop app. Its key stays there. */
+  onServer: z.boolean().optional(),
 });
 export type ProviderInfo = z.infer<typeof ProviderInfo>;
 

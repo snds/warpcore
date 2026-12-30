@@ -101,29 +101,49 @@ const models = async (over: { claude?: Awaited<ReturnType<typeof claude>>; chatG
 
 describe("the agents on the person's own server", () => {
   const line = (...pieces: object[]) => new Response(pieces.map((it) => `data: ${JSON.stringify(it)}\n\n`).join(""));
+  const agent = (id: string, label: string, over = {}) => ({ id, label, plan: "free" as const, trains: false, aliases: [{ alias: "general", model: `${id}/m` }, { alias: "unknown-job", model: "x" }], usageUrl: null, left: "unavailable" as const, limits: [], extra: null, credits: null, ...over });
+  const limits = [{ id: "server-cap", period: "day" as const, hours: null, model: null, leftPercent: 40, dollars: { left: 4, total: 10 }, resetsAt: null, level: "ok" as const }];
   const there = (over: Partial<AgentsThere> = {}) => {
     const asked: string[] = [];
     const it: AgentsThere = {
-      agents: () => ({ names: ["Claude", "Groq"], trains: false, aliases: [{ alias: "general", model: "anthropic/haiku" }, { alias: "unknown-job", model: "x" }] }),
-      askAgent: async (body) => (asked.push(body.alias), line({ model: "anthropic/haiku", routing: "primary" }, { text: "from there" }, { done: true })),
+      agents: () => ({ agents: [agent("anthropic", "Claude", { plan: "paid", left: "known", limits }), agent("groq", "Groq"), agent("c-1a2b", "My box")], names: ["Claude", "Groq", "My box"], trains: false, aliases: [] }),
+      askAgent: async (body) => (asked.push(body.agent!), line({ model: `${body.agent}/m`, routing: "primary" }, { text: "from there" }, { done: true })),
       ...over,
     };
     return { ...it, asked };
   };
+  const listed = async (it: Awaited<ReturnType<typeof models>>, id: string) => (await it.providers.list()).providers.filter((p) => p.id === id);
 
-  it("answer here with nothing connected on the computer, and are listed by name", async () => {
+  it("are each listed once, in place of the one not connected here, and answer by name", async () => {
     const it = await models({ server: there() });
-    expect((await it.providers.list()).providers.find((p) => p.id === "your-server")).toMatchObject({ connected: true, label: "Your server", names: ["Claude", "Groq"], aliases: [{ alias: "general", model: "anthropic/haiku" }] });
-    const stream = await it.gateway.stream("general", hi, never);
-    expect(stream).toMatchObject({ provider: "your-server", model: "anthropic/haiku", routing: "primary" });
+    expect(await listed(it, "groq")).toEqual([expect.objectContaining({ connected: true, onServer: true, label: "Groq", aliases: [{ alias: "general", model: "groq/m" }] })]);
+    expect((await listed(it, "gemini"))[0]).toMatchObject({ connected: false });
+    expect(it.order("general")).toEqual(expect.arrayContaining(["anthropic", "groq", "c-1a2b"]));
+    const stream = await it.gateway.stream("general", hi, never, { agents: ["groq"] });
+    expect(stream).toMatchObject({ provider: "groq", model: "groq/m", routing: "primary" });
     expect((await read(stream)).text).toBe("from there");
   });
 
-  it("come after what's on this computer, and step in when that can't answer", async () => {
+  it("say what the server says is left on each", async () => {
+    const it = await models({ server: there() });
+    const by = Object.fromEntries((await it.agents()).map((a) => [a.id, a]));
+    expect(await by.anthropic!.read!()).toMatchObject({ left: "known", limits });
+    expect(await by.groq!.read!()).toEqual({ left: "unavailable" });
+  });
+
+  it("give way to a key of the same provider's on this computer", async () => {
     const server = there();
-    const it = await models({ apps: [ollama(["llama"])], fetchFn: async () => new Response(null, { status: 500 }), server });
-    expect(it.order("general")).toEqual(["ollama", "your-server"]);
-    expect(await it.gateway.stream("general", hi, never)).toMatchObject({ provider: "your-server", routing: "fallback" });
+    const it = await models({ server });
+    await it.providers.connect("groq", { apiKey: "gsk_a-key-of-my-own" });
+    expect((await listed(it, "groq"))[0]!.onServer).toBeUndefined();
+    await read(await it.gateway.stream("general", hi, never, { agents: ["groq"] }));
+    expect(server.asked).toEqual([]);
+  });
+
+  it("come after what's on this computer, and step in when that can't answer", async () => {
+    const it = await models({ apps: [ollama(["llama"])], fetchFn: async () => new Response(null, { status: 500 }), server: there() });
+    expect(it.order("general")[0]).toBe("ollama");
+    expect(await it.gateway.stream("general", hi, never)).toMatchObject({ provider: "groq", routing: "fallback" });
   });
 
   it("never see a chat that stays on this computer, nor work in a repo", async () => {
@@ -131,19 +151,26 @@ describe("the agents on the person's own server", () => {
     const it = await models({ server });
     await expect(it.gateway.stream("general", hi, never, { localOnly: true })).rejects.toThrow();
     expect(server.asked).toEqual([]);
-    expect(it.keyRoute("your-server", "general")).toBeNull();
+    expect(it.keyRoute("groq", "general")).toBeNull();
   });
 
-  it("can be turned off and on again, and go when the sign-in ends", async () => {
+  it("can each be turned off and on again, and go when the sign-in ends", async () => {
     let signedIn = true;
     const base = there();
     const it = await models({ server: { ...base, agents: () => (signedIn ? base.agents() : null) } });
-    await it.providers.disconnect("your-server");
-    expect(it.can("your-server", "general")).toBe(false);
-    await it.providers.restore("your-server");
-    expect(it.can("your-server", "general")).toBe(true);
+    await it.providers.disconnect("groq");
+    expect([it.can("groq", "general"), it.can("anthropic", "general")]).toEqual([false, true]);
+    await expect(it.providers.edit("anthropic", { label: "Mine" })).rejects.toThrow();
+    await it.providers.restore("groq");
+    expect(it.can("groq", "general")).toBe(true);
     signedIn = false;
-    expect((await it.providers.list()).providers.some((p) => p.id === "your-server")).toBe(false);
+    expect((await listed(it, "groq"))[0]).toMatchObject({ connected: false });
+    expect(await listed(it, "c-1a2b")).toEqual([]);
+  });
+
+  it("aren't listed from a server that can only be asked by job", async () => {
+    const it = await models({ server: there({ agents: () => ({ names: ["Claude"], trains: false, aliases: [{ alias: "general", model: "m" }] }) }) });
+    expect((await listed(it, "anthropic"))[0]).toMatchObject({ connected: false });
   });
 });
 
