@@ -25,12 +25,20 @@ Setup offers the same sign-in on its Tools step. When it runs out, the notificat
 | 3 | Messages are only ever added, so two sides join without a choice. A chat answered on both sides while apart becomes two chats: the server's, and "… (from this computer's name)" | Mixing two conversations would change what was said |
 | 4 | A project deleted on one device becomes inactive on the other, and never comes back by itself | Deleting takes its chats for good, and the other side may hold chats this one never showed |
 | 5 | A project's folder and repo paths on a computer stay on that computer | They mean nothing elsewhere |
-| 6 | Keys, provider sign-ins and the GitHub sign-in never travel | Each device keeps its own (TS32, TS33) |
+| 6 | Keys, provider sign-ins and the GitHub sign-in never travel | Each device keeps its own (TS32, TS33). The desktop can still use the server's agents: it asks the server, which asks them (Sean, 2026-12-29) |
 | 7 | Work projects follow the same rule as on the server: they sync only to a server the person signed in to | The person's own server already holds both sides |
 
 | 8 | A chat deleted on one device is deleted on the other, unless more was said in it there since | Deleting one chat is meant for that chat, everywhere |
 | 9 | A server with none of the chats both sides had is taken as set up again, and filled from the desktop | Losing every chat on the computer because the server was reset can't be undone. Someone who deletes their only chat on the phone sees it come back |
 | 10 | A chat waits while a reply is being written in it | Half a reply isn't what was said |
+
+## The server's agents, from the desktop
+
+Settings → Providers shows **Your server** as one agent, with the names of those connected there. A chat's prompt goes to
+`/api/sync/agents/ask` as the person, and the answer comes back a line at a time. The server picks who answers, in its own
+order and within its spend caps, because its gateway takes a job, not a name. It keeps nothing of what was said. A server
+from before this has no such address, and the row isn't there. These agents answer chats. Work in a repo stays with the
+agents on the computer.
 
 ## Not shared yet
 

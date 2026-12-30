@@ -27,13 +27,15 @@ let db: Db;
 /** A Warpcore server with Cloudflare Access in front: the token comes in one header and reaches the API in another. */
 function server() {
   const profiles = memoryProfiles();
-  const at = { profiles, tokens: new Set([TOKEN]), up: true, chats: async (_path: string, _init?: RequestInit): Promise<Response> => Response.json({ chats: [] }) };
+  const at = { profiles, tokens: new Set([TOKEN]), up: true, agents: null as object | null, chats: async (_path: string, _init?: RequestInit): Promise<Response> => Response.json({ chats: [] }) };
   const ask = (async (input: string | URL | Request, init?: RequestInit) => {
     if (!at.up) throw new TypeError("fetch failed");
     const url = new URL(String(input));
     const token = new Headers(init?.headers).get("cf-access-token");
     if (url.pathname === "/build.json" || !token || !at.tokens.has(token)) return new Response(null, { status: 302, headers: { location: "https://team.cloudflareaccess.com/login" } });
     const sub = token === "other.token" ? "bo" : "ana";
+    if (url.pathname === "/api/sync/agents") return at.agents ? Response.json(at.agents) : new Response(null, { status: 404 });
+    if (url.pathname === "/api/sync/agents/ask") return new Response(String(init?.body));
     if (url.pathname.startsWith("/api/sync/")) return at.chats(url.pathname.slice("/api/sync".length) + url.search, init);
     if (url.pathname === "/api/projects") return Response.json({ projects: [] });
     if (url.pathname === "/api/me/profile") return Response.json({ profile: await profiles.put(sub, JSON.parse(String(init?.body)) as Profile) });
@@ -66,6 +68,28 @@ async function connect(it: ReturnType<typeof link>, token = TOKEN) {
 }
 
 describe("the person's own server, from the desktop app", () => {
+  it("knows who is connected there while the sign-in lasts, and asks them as the person", async () => {
+    const there = server();
+    there.at.agents = { names: ["Claude"], trains: false, aliases: [{ alias: "general", model: "m" }] };
+    const it = link(there, memoryProfiles());
+    expect(it.agents()).toBeNull();
+    await connect(it);
+    expect(it.agents()).toEqual(there.at.agents);
+    const body = { alias: "general", messages: [{ role: "user" as const, content: "hi" }] };
+    expect(await (await it.askAgent(body, AbortSignal.timeout(5_000))).json()).toEqual(body);
+    there.tokens.clear();
+    await expect(it.askAgent(body, AbortSignal.timeout(5_000))).rejects.toThrow();
+    expect(it.status().state).toBe("expired");
+    expect(it.agents()).toBeNull();
+  });
+
+  it("does without them on a server from before it shared them", async () => {
+    const it = link(server(), memoryProfiles());
+    await connect(it);
+    expect(it.status().state).toBe("on");
+    expect(it.agents()).toBeNull();
+  });
+
   it("signs in through the browser, and both show the same person", async () => {
     const there = server();
     await there.profiles.put("ana", { name: "Ana Ruiz", image: "data:image/png;base64,cGhvbmU=" });

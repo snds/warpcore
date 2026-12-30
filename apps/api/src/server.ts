@@ -25,6 +25,7 @@ import { createClaude } from "./integrations/claude";
 import { createLessons } from "./learning/lessons";
 import { createHelper, noHelper } from "./local/models/helper";
 import { createLocalModels, OPENROUTER } from "./local/models/models";
+import type { AgentsThere } from "./local/models/server-agents";
 import { createTools } from "./local/tools/tools";
 import { createPastWork } from "./local/past-work/past-work";
 import { nameThePerson, picturePerson } from "./local/person";
@@ -141,6 +142,8 @@ const gaming = gamingSignal && config.gateway ? { signal: gamingSignal, lanes: l
 useTracer(tracerFromEnv(process.env, VERSION));
 // On one computer, its own programs and the person's keys answer. A server has its gateway.
 const helper = local?.folder ? createHelper({ folder: join(local.folder, "helper") }) : noHelper();
+/** Filled in below: the link to the person's server needs the chats, and those need the models. */
+let serverLink: AgentsThere | null = null;
 const localModels = local?.folder
   ? createLocalModels({
       file: join(local.folder, "models.json"),
@@ -151,6 +154,7 @@ const localModels = local?.folder
       grok: createGrok({ folder: join(local.folder, "grok") }),
       helper,
       signedInUrl: `http://127.0.0.1:${config.port}${SIGNED_IN}`,
+      server: () => serverLink,
     })
   : null;
 const tools = local?.folder ? createTools({ file: join(local.folder, "tools.json"), synapseOff: process.env.SY_SERVICE_SOCKET === "off" }) : null;
@@ -311,6 +315,7 @@ if (local) {
 const chatCopies: ChatCopying = { copies: createChatCopies(db), busy: () => false };
 // The person's own server, when they sign in to one from the desktop app.
 const yourServer = local ? createYourServer({ db, profiles, projects: projectStore, chats: { copies: chatCopies.copies, store: sessionStore, busy: (id) => chatCopies.busy(LOCAL_IDENTITY.sub, id) }, sealer: config.sourcesKey ? createSealer(config.sourcesKey) : null, port: config.port }) : null;
+serverLink = yourServer;
 await yourServer?.start().catch(() => undefined);
 const glance = config.syServiceSocket ? glanceLocal(config.syServiceSocket) : config.syRemote ? glanceRemote(config.syRemote) : null;
 const tray = createTray({

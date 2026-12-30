@@ -79,6 +79,7 @@ import type { UsageService } from "./usage/service";
 import { updateRoutes } from "./updates/routes";
 import type { Updates } from "./updates/service";
 import type { Identity } from "@warpcore/contracts";
+import { agentRoutes } from "./devices/agent-routes";
 import { connectRoutes } from "./devices/connect";
 import type { ProfileStore } from "./profiles";
 
@@ -229,6 +230,7 @@ export function createApp(
   if (chatCopies) {
     chatCopies.busy = (sub, id) => replies.active(sub, id) !== null;
     // The desktop app's own server asks, and is never asked.
+    app.route("/sync/agents", agentRoutes(gateway, providers, { off: thisComputer !== null }));
     app.route("/sync", chatCopyRoutes(chatCopies, { off: thisComputer !== null }));
   }
   if (automationRuntime && gateway) {

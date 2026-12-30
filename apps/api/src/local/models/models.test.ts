@@ -14,6 +14,7 @@ import { createCopilot } from "./copilot";
 import { createGrok } from "./grok";
 import { noHelper, type Helper } from "./helper";
 import { createLocalModels } from "./models";
+import type { AgentsThere } from "./server-agents";
 import { createOnline } from "./online";
 import { ask, command, environment } from "./programs";
 
@@ -79,7 +80,7 @@ const read = async (stream: GatewayStream) => {
   }
   return { text, usage };
 };
-const models = async (over: { claude?: Awaited<ReturnType<typeof claude>>; chatGpt?: ReturnType<typeof createChatGpt>; helper?: Helper; apps?: ModelApp[]; fetchFn?: typeof fetch; keys?: boolean; online?: () => Promise<boolean> } = {}) => {
+const models = async (over: { claude?: Awaited<ReturnType<typeof claude>>; chatGpt?: ReturnType<typeof createChatGpt>; helper?: Helper; apps?: ModelApp[]; fetchFn?: typeof fetch; keys?: boolean; online?: () => Promise<boolean>; server?: AgentsThere } = {}) => {
   const it = createLocalModels({
     file: join(dir, "models.json"),
     sealer: over.keys === false ? null : createSealer(secret),
@@ -92,10 +93,59 @@ const models = async (over: { claude?: Awaited<ReturnType<typeof claude>>; chatG
     fetchFn: over.fetchFn ?? (async () => words("hello")),
     look: async () => over.apps ?? [],
     online: over.online ?? (async () => true),
+    server: () => over.server ?? null,
   });
   await it.start();
   return it;
 };
+
+describe("the agents on the person's own server", () => {
+  const line = (...pieces: object[]) => new Response(pieces.map((it) => `data: ${JSON.stringify(it)}\n\n`).join(""));
+  const there = (over: Partial<AgentsThere> = {}) => {
+    const asked: string[] = [];
+    const it: AgentsThere = {
+      agents: () => ({ names: ["Claude", "Groq"], trains: false, aliases: [{ alias: "general", model: "anthropic/haiku" }, { alias: "unknown-job", model: "x" }] }),
+      askAgent: async (body) => (asked.push(body.alias), line({ model: "anthropic/haiku", routing: "primary" }, { text: "from there" }, { done: true })),
+      ...over,
+    };
+    return { ...it, asked };
+  };
+
+  it("answer here with nothing connected on the computer, and are listed by name", async () => {
+    const it = await models({ server: there() });
+    expect((await it.providers.list()).providers.find((p) => p.id === "your-server")).toMatchObject({ connected: true, label: "Your server", names: ["Claude", "Groq"], aliases: [{ alias: "general", model: "anthropic/haiku" }] });
+    const stream = await it.gateway.stream("general", hi, never);
+    expect(stream).toMatchObject({ provider: "your-server", model: "anthropic/haiku", routing: "primary" });
+    expect((await read(stream)).text).toBe("from there");
+  });
+
+  it("come after what's on this computer, and step in when that can't answer", async () => {
+    const server = there();
+    const it = await models({ apps: [ollama(["llama"])], fetchFn: async () => new Response(null, { status: 500 }), server });
+    expect(it.order("general")).toEqual(["ollama", "your-server"]);
+    expect(await it.gateway.stream("general", hi, never)).toMatchObject({ provider: "your-server", routing: "fallback" });
+  });
+
+  it("never see a chat that stays on this computer, nor work in a repo", async () => {
+    const server = there();
+    const it = await models({ server });
+    await expect(it.gateway.stream("general", hi, never, { localOnly: true })).rejects.toThrow();
+    expect(server.asked).toEqual([]);
+    expect(it.keyRoute("your-server", "general")).toBeNull();
+  });
+
+  it("can be turned off and on again, and go when the sign-in ends", async () => {
+    let signedIn = true;
+    const base = there();
+    const it = await models({ server: { ...base, agents: () => (signedIn ? base.agents() : null) } });
+    await it.providers.disconnect("your-server");
+    expect(it.can("your-server", "general")).toBe(false);
+    await it.providers.restore("your-server");
+    expect(it.can("your-server", "general")).toBe(true);
+    signedIn = false;
+    expect((await it.providers.list()).providers.some((p) => p.id === "your-server")).toBe(false);
+  });
+});
 
 describe("with no internet", () => {
   const down = async () => false;
