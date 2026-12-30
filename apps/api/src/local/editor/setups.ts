@@ -17,10 +17,10 @@ const NAMES: Record<SetupApp, { user: string[]; extensions: string[] }> = {
  * Left where it is. How code mode looks and what keeps an agent's copy safe are Warpcore's to say, and the rest is
  * for things code mode doesn't have: the editors' own AI, reports to their makers, updates, and other computers.
  */
-const STAYS = /^(workbench\.(colorTheme|iconTheme|productIconTheme|colorCustomizations|preferred\w+|startupEditor|experimental\..*|layoutControl\..*)|window\..*|security\..*|telemetry\..*|update\..*|extensions\.autoUpdate|settingsSync\..*|chat\..*|inlineChat\..*|github\.copilot.*|cursor\..*|cursorpyright\..*|grok\..*|remote\..*|http\.proxy.*|task\.allowAutomaticTasks)$/;
+export const STAYS = /^(workbench\.(colorTheme|iconTheme|productIconTheme|colorCustomizations|preferred\w+|startupEditor|experimental\..*|layoutControl\..*)|window\..*|security\..*|telemetry\..*|update\..*|extensions\.autoUpdate|settingsSync\..*|chat\..*|inlineChat\..*|github\.copilot.*|cursor\..*|cursorpyright\..*|grok\..*|remote\..*|http\.proxy.*|task\.allowAutomaticTasks)$/;
 /** An extension's name, and nothing that could read as a flag. */
-const EXTENSION = /^[a-z0-9][\w-]*\.[a-z0-9][\w.-]*$/i;
-const INSTALL_MS = 3 * 60_000;
+export const EXTENSION = /^[a-z0-9][\w-]*\.[a-z0-9][\w.-]*$/i;
+export const INSTALL_MS = 3 * 60_000;
 
 /** JSON as VS Code keeps it: with comments, and commas after the last thing. Null: it can't be read. */
 export function readLoose(text: string): unknown {
@@ -50,9 +50,9 @@ export function readLoose(text: string): unknown {
   }
 }
 
-const Settings = z.record(z.string(), z.unknown());
-const Shortcuts = z.array(z.looseObject({ key: z.string(), command: z.string() }));
-const Extensions = z.array(z.object({ identifier: z.object({ id: z.string() }) }));
+export const Settings = z.record(z.string(), z.unknown());
+export const Shortcuts = z.array(z.looseObject({ key: z.string(), command: z.string() }));
+export const Extensions = z.array(z.object({ identifier: z.object({ id: z.string() }) }));
 
 type Found = { app: SetupApp; user: string; usedAt: string | null; settings: Record<string, unknown>; shortcuts: z.infer<typeof Shortcuts>; snippets: string[]; extensions: string[] };
 
@@ -154,6 +154,8 @@ export function createSetups({ folder, program, home = homedir(), platform = pro
       return true;
     },
 
+    /** Whether it's still adding extensions. */
+    busy: () => work !== null,
     /** For tests: once every extension was tried. */
     settled: () => work ?? Promise.resolve(),
   };

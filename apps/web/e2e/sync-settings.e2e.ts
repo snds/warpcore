@@ -85,6 +85,23 @@ test("a choice made elsewhere shows here, and one made here is sent, unless it's
   expect(world.sent).toHaveLength(sent);
 });
 
+test("on a computer, code mode's setup has a switch of its own", async ({ page }) => {
+  await open(page, { here: true });
+  const saved: unknown[] = [];
+  await page.route("**/api/this-computer/server", (r) => r.fulfill({ json: { state: "on", url: "https://warpcore.example.com", email: "ana@example.com", code: null, signInUrl: null, reached: true, synced: true, failed: null } }));
+  await page.route("**/api/this-computer/editor/follows", (r) => {
+    if (r.request().method() === "PUT") saved.push(r.request().postDataJSON());
+    return r.fulfill({ json: { on: r.request().method() !== "PUT" } });
+  });
+  await page.goto("/settings/sync");
+  const code = page.getByRole("switch", { name: "Code mode" });
+  await expect(code).toBeChecked();
+  await code.click();
+  await expect(code).not.toBeChecked();
+  await expect.poll(() => saved).toEqual([{ on: false }]);
+  await expectNoBlockingViolations(page);
+});
+
 test("with no server, it offers to connect one", async ({ page }) => {
   await open(page, { here: true });
   await page.route("**/api/this-computer/server", (r) => r.fulfill({ json: { state: "off", url: null, email: null, code: null, signInUrl: null, reached: true, synced: true, failed: null } }));

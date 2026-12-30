@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { AdaptiveDialog, Button, Icon, ListRow, Skeleton, ToggleRow, type IconName } from "@unicron/ui";
-import { type EditorSetups, YourServer } from "@warpcore/contracts/this-computer";
+import { EditorFollows, type EditorSetups, YourServer } from "@warpcore/contracts/this-computer";
 import type { ChoiceChange, ChoiceDevice, ChoicesKept } from "@warpcore/contracts/sync";
 import { z } from "zod";
 import { apiRequest, wordsFor } from "../chat/api";
@@ -8,11 +8,13 @@ import { settingsPath } from "../chat/route";
 import { BringSetupRow, readSetups } from "../code/bring-setup";
 import { FINISH } from "../code/finish-with";
 import { followNow, follows, hear, setFollows, thisDevice } from "../follow/follow";
+import { counted } from "../shell/format";
 import { modKey } from "../shell/keys";
 import { navigate } from "../shell/navigation";
 import { onThisComputer } from "../shell/projects";
 import { RowGroup } from "../shell/row-group";
 import { useViewer } from "../shell/status";
+import { useToast } from "../shell/toasts";
 import { When } from "../shell/when";
 
 /** As contracts' sync has them, which the web app doesn't download. */
@@ -22,6 +24,7 @@ const Kept: z.ZodType<ChoicesKept> = z.object({
   changes: z.array(z.object({ id: z.string(), at: z.string(), device: z.string(), changes: z.record(z.string(), z.tuple([z.string().nullable(), z.string().nullable()])) })),
 });
 const PATH = "/sync/choices";
+const CODE_PATH = "/this-computer/editor/follows";
 const ICON: Record<ChoiceDevice["kind"], IconName> = { computer: "screen", phone: "mobile", tablet: "mobile" };
 
 const send = (): Record<string, string> => ({ enter: "Return", "mod-enter": modKey() === "Cmd" ? "⌘ Return" : "Ctrl Enter", none: "Button" });
@@ -33,17 +36,38 @@ const LABEL: Record<string, { label: string; says: () => Record<string, string> 
   "app/finish-with": { label: "Finish with", says: () => FINISH },
 };
 
+/** What changed in code mode's setup: one thing by its name, more of a kind as how many. */
+function codeWords(changes: ChoiceChange["changes"], names: string[], only: boolean): string[] {
+  const of = (kind: string) => names.filter((name) => name.startsWith(`code/${kind}`)).map((name) => ({ name: name.slice(`code/${kind}/`.length), was: changes[name]![0], now: changes[name]![1] }));
+  const [settings, shortcuts, snippets, extensions] = [of("setting"), of("shortcuts"), of("snippet"), of("extension")];
+  const short = (value: string | null) => (value === null ? "default" : value.length > 24 ? null : value.replace(/^"(.*)"$/, "$1"));
+  const words: string[] = [];
+  const [first] = settings;
+  if (first && settings.length > 1) words.push(counted(settings.length, "setting"));
+  else if (first) {
+    const [was, now] = [short(first.was), short(first.now)];
+    words.push(only && was !== null && now !== null ? `${first.name}, ${was} to ${now}` : first.name);
+  }
+  if (shortcuts.length > 0) words.push("Shortcuts");
+  if (snippets.length > 0) words.push(counted(snippets.length, "snippet"));
+  for (const [said, some] of [["Added", extensions.filter((it) => it.now !== null)], ["Removed", extensions.filter((it) => it.now === null)]] as const) if (some.length > 0) words.push(`${said} ${some.length === 1 ? some[0]!.name : counted(some.length, "extension")}`);
+  return words;
+}
+
 /** What one change did, as short as it can be: `Theme, Light to Dark`. */
 export function changeWords(changes: ChoiceChange["changes"]): string {
-  const names = Object.keys(changes);
+  const names = Object.keys(changes).filter((name) => !name.startsWith("code/"));
+  const code = Object.keys(changes).filter((name) => name.startsWith("code/"));
+  const only = names.length === 0 && code.length === 1;
   const words = names.map((name) => {
     const it = LABEL[name];
     const [was, now] = changes[name]!;
     if (!it) return name;
     const say = (value: string | null) => (value === null ? null : (it.says()[value] ?? value));
-    if (names.length > 1) return it.label;
+    if (names.length + code.length > 1) return it.label;
     return [it.label, [say(was), say(now)].filter(Boolean).join(" to ")].join(", ");
   });
+  words.push(...codeWords(changes, code, only));
   return words.length > 3 ? `${words.slice(0, 2).join(", ")}, and ${words.length - 2} more` : words.join(", ");
 }
 
@@ -107,6 +131,9 @@ export function SyncSettings() {
   const [server, setServer] = useState<boolean | null>(here ? null : true);
   /** The other editors on this computer that have a setup to bring. */
   const [editors, setEditors] = useState<EditorSetups["setups"]>([]);
+  /** Null: this computer has no code mode. */
+  const [code, setCode] = useState<boolean | null>(null);
+  const toast = useToast();
   const [open, setOpen] = useState(false);
 
   const read = useCallback(
@@ -128,6 +155,7 @@ export function SyncSettings() {
       (it) => setServer(it.state === "on" || it.state === "expired"),
       () => setServer(false),
     );
+    apiRequest(EditorFollows, CODE_PATH).then((it) => setCode(it.on), () => undefined);
     readSetups().then((it) => setEditors(it.setups), () => undefined);
   }, [here, read]);
 
@@ -137,15 +165,31 @@ export function SyncSettings() {
     <div className="flex flex-col gap-8">
       {server ? (
         <>
-          <ToggleRow
-            label="Warpcore"
-            description="Theme, text size, and choices like Finish with"
-            checked={on}
-            onCheckedChange={(next: boolean) => {
-              setOn(next);
-              setFollows(next);
-            }}
-          />
+          <div>
+            <ToggleRow
+              label="Warpcore"
+              description="Theme, text size, and choices like Finish with"
+              checked={on}
+              onCheckedChange={(next: boolean) => {
+                setOn(next);
+                setFollows(next);
+              }}
+            />
+            {code !== null && (
+              <ToggleRow
+                label="Code mode"
+                description="Settings, shortcuts, snippets, and extensions"
+                checked={code}
+                onCheckedChange={(next: boolean) => {
+                  setCode(next);
+                  apiRequest(EditorFollows, CODE_PATH, { on: next }, "PUT").catch(() => {
+                    setCode(!next);
+                    toast("That didn't save. Try again.");
+                  });
+                }}
+              />
+            )}
+          </div>
           {kept && kept.devices.length > 0 && (
             <RowGroup label="Devices" title="Devices">
               {kept.devices.map((it) => (

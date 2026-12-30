@@ -10,6 +10,18 @@ Warpcore is open there.
 - **Changed on two devices while one was offline**: the one that reached your server first stays. The other is in
   Earlier setups.
 
+## Code mode
+
+On a computer with code mode, its settings, shortcuts, snippets, and extensions are the same on your other computers too.
+Turn off **Code mode** to leave one out. If code mode is open while something changes elsewhere, it has it the next time
+you open it.
+
+- **Extensions** travel as a list, and each computer downloads its own from Open VSX. One that can't be had is tried
+  again the next day.
+- **Shortcuts** on a Mac stay with your Macs, since the keys differ.
+- **Settings that are one computer's own** stay there: folders, programs, terminals, and anything named like a key or a
+  password.
+
 Sign-ins, keys, folder locations, and window sizes stay on each device.
 
 ## Earlier setups

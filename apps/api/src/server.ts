@@ -24,6 +24,7 @@ import { createClaudeCode } from "./local/models/claude-code";
 import { createChecks } from "./integrations/checks";
 import { createClaude } from "./integrations/claude";
 import { createLessons } from "./learning/lessons";
+import { createCarry } from "./local/editor/carry";
 import { createCopies } from "./local/editor/copies";
 import { createEditor } from "./local/editor/editor";
 import { createFinish } from "./local/editor/finish";
@@ -391,6 +392,10 @@ const skillsRepo = async () => {
 const engineForChanges = sourcesEngine && (workspaceRepo?.around(sourcesEngine) ?? sourcesEngine);
 /** VS Code, for code mode. */
 const editor = local?.folder && "localKey" in config.access ? createEditor({ folder: join(local.folder, "editor"), key: config.access.localKey, appOrigin: `http://127.0.0.1:${config.port}`, look: createLook(local.web), copies: copiesIn }) : null;
+const setups = editor && createSetups({ folder: join(local!.folder!, "editor"), program: editor.program });
+const carry = editor && createCarry({ folder: join(local!.folder!, "editor"), program: editor.program, store: choices, sub: LOCAL_IDENTITY.sub, computer: yourServer!.computer, busy: setups!.busy, onChange: yourServer!.changed });
+// No VS Code for this system: nothing to keep the same.
+if (carry && (await editor.status()).state !== "missing") carry.start();
 const copies = editor && createCopies({ runner, editor });
 const app = createApp(
   auth,
@@ -417,7 +422,7 @@ const app = createApp(
   profiles,
   glance,
   engineForChanges,
-  localModels && tools && yourServer ? { models: localModels.thisComputer, tools, projects: createWorkspaceProjects({ store: projectStore, contexts: contextFolders, workspaceDir: config.workspaceDir, repos: tools.repos }), server: yourServer, pastWork, shell: createShell({ input: process.stdin, output: process.stdout }), upkeep: createUpkeep(), editor, copies, finish: createFinish({ tools }), setups: editor && createSetups({ folder: join(local!.folder!, "editor"), program: editor.program }), workspaceRepo: workspaceForServer ?? undefined } : null,
+  localModels && tools && yourServer ? { models: localModels.thisComputer, tools, projects: createWorkspaceProjects({ store: projectStore, contexts: contextFolders, workspaceDir: config.workspaceDir, repos: tools.repos }), server: yourServer, pastWork, shell: createShell({ input: process.stdin, output: process.stdout }), upkeep: createUpkeep(), editor, copies, finish: createFinish({ tools }), setups, carry, workspaceRepo: workspaceForServer ?? undefined } : null,
   push,
   tray,
   chatCopies,
@@ -468,6 +473,7 @@ const stop = () => {
   door?.stop();
   localModels?.stop();
   copies?.stop();
+  carry?.stop();
   editor?.stop();
   yourServer?.stop();
   workspaceRepo?.stop();

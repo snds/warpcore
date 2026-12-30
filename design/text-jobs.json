@@ -478,5 +478,10 @@
     "text": "Your devices couldn't be loaded.",
     "job": "state",
     "without": "Missing devices look like none are connected."
+  },
+  {
+    "text": "Settings, shortcuts, snippets, and extensions",
+    "job": "consequence",
+    "without": "People turn it off without knowing their extensions stop coming along."
   }
 ]

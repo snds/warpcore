@@ -62,5 +62,9 @@ describe("choices that follow the person", () => {
     expect(changeWords({ "app/theme": ["light", "dark"] })).toBe("Theme, Light to Dark");
     expect(changeWords({ "app/text-size": [null, "large"] })).toBe("Text size, Large");
     expect(changeWords({ "app/theme": ["light", "dark"], "app/text-size": [null, "large"] })).toBe("Theme, Text size");
+    expect(changeWords({ "code/setting/editor.fontSize": ["13", "14"] })).toBe("editor.fontSize, 13 to 14");
+    expect(changeWords({ "code/setting/files.exclude": [null, '{"**/dist":true,"**/out":true}'] })).toBe("files.exclude");
+    expect(changeWords({ "code/extension/a.b": [null, "yes"], "code/extension/a.c": [null, "yes"], "code/extension/a.d": ["yes", null] })).toBe("Added 2 extensions, Removed a.d");
+    expect(changeWords({ "code/setting/a": [null, "1"], "code/setting/b": [null, "1"], "code/shortcuts/mac": [null, "[]"], "app/theme": ["light", "dark"] })).toBe("Theme, 2 settings, Shortcuts");
   });
 });
