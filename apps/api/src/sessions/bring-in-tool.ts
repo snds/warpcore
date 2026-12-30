@@ -1,5 +1,7 @@
-import { BRING_IN_TOOL, type CrewMember, crewIn, expertOf, MAX_CREW, type Session } from "@warpcore/contracts";
+import { BRING_IN_TOOL, type CrewMember, crewIn, MAX_CREW, type Session } from "@warpcore/contracts";
 import { DATA_RULE, QUOTED_SOURCES, quoteData } from "../prompt/quote";
+import { expertName } from "./experts";
+import type { OwnExperts } from "./own-experts";
 import type { ChatTool } from "./replies";
 import type { SessionStore } from "./store";
 
@@ -14,7 +16,7 @@ const EACH_MS = 10 * 60_000;
 const WANTED_CHARS = 20_000;
 
 /** Whether this chat's expert has a field to bring others in from. */
-export const mayBringIn = (session: Pick<Session, "kind" | "expert">) => session.kind !== "project_chat" && Boolean(expertOf(session.expert)) && session.expert !== "general";
+export const mayBringIn = (session: Pick<Session, "kind" | "expert">) => session.kind !== "project_chat" && Boolean(session.expert) && session.expert !== "general";
 
 const ruleFor = (name: string, expert: string) =>
   [
@@ -27,7 +29,7 @@ const ruleFor = (name: string, expert: string) =>
 
 const refused = (reason: string) => JSON.stringify({ done: false, reason });
 
-export function bringInTool(store: Pick<SessionStore, "get" | "messages" | "projectInstructions">): ChatTool {
+export function bringInTool(store: Pick<SessionStore, "get" | "messages" | "projectInstructions">, experts: Pick<OwnExperts, "list"> | null = null): ChatTool {
   return {
     name: BRING_IN_TOOL,
     description: [
@@ -61,8 +63,8 @@ export function bringInTool(store: Pick<SessionStore, "get" | "messages" | "proj
     keepAs: (args) => keptAs((crewIn(args) ?? []).map(asked)),
     async run(args, { ownerSub, sessionId, signal, reply }) {
       const session = await store.get(ownerSub, sessionId);
-      const expert = session && expertOf(session.expert);
-      if (!session || !expert || !mayBringIn(session) || !reply?.think || !reply.keep) return refused("Nobody can be brought in here.");
+      const field = session && expertName(session.expert, (await experts?.list(ownerSub)) ?? []);
+      if (!session || !field || !mayBringIn(session) || !reply?.think || !reply.keep) return refused("Nobody can be brought in here.");
       const crew = crewIn(args)?.map(asked);
       if (!crew) return refused("Each one needs a name and a job.");
       const { think, keep } = reply;
@@ -74,7 +76,7 @@ export function bringInTool(store: Pick<SessionStore, "get" | "messages" | "proj
           try {
             const made = await think(
               [
-                { role: "system", content: ruleFor(it.name, expert.name) },
+                { role: "system", content: ruleFor(it.name, field) },
                 ...(theirs ? [{ role: "system" as const, content: `The person's instructions for this project. Follow them:\n\n${theirs}` }] : []),
                 { role: "user", content: `${wanted ? `${quoteData("what the thread was asked", wanted)}\n\n` : ""}Your piece of it:\n${it.job}` },
               ],

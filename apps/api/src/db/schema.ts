@@ -498,6 +498,23 @@ export const factories = pgTable(
   (t) => [index("factories_project").on(t.projectId, t.createdAt), index("factories_session").on(t.sessionId, t.createdAt)],
 );
 
+/** An expert the person added. Theirs in every project. */
+export const experts = pgTable(
+  "experts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerSub: text("owner_sub").notNull(),
+    name: text("name").notNull(),
+    covers: text("covers").notNull(),
+    words: text("words").notNull().default(""),
+    /** Removed: kept for the chats it was in charge of. */
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("experts_owner").on(t.ownerSub, t.createdAt)],
+);
+
 /** One thing going through a factory. The same thing asked for again goes on with the same run. */
 export const factoryRuns = pgTable(
   "factory_runs",

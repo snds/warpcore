@@ -28,6 +28,7 @@ import { askFormTool } from "./sessions/ask-form-tool";
 import { askPersonTool } from "./sessions/ask-person-tool";
 import { bringInTool } from "./sessions/bring-in-tool";
 import { sessionRoutes } from "./sessions/routes";
+import { expertRoutes } from "./sessions/expert-routes";
 import { factoryRoutes } from "./sessions/factory-routes";
 import { goalRoutes } from "./sessions/goal-routes";
 import { projectAskRoutes } from "./sessions/project-ask-routes";
@@ -209,7 +210,7 @@ export function createApp(
     // pi-desktop's agent checklist: the model keeps its plan above the composer.
     checklistTool(store),
     askPersonTool(),
-    bringInTool(store),
+    bringInTool(store, threads?.experts),
     ...(threads?.tools ?? []),
     // The ask form (docs/a2ui-catalog.md): a few details at once, drawn from Unicron parts. Off until tried.
     ...(trying.askForms ? [askFormTool()] : []),
@@ -235,7 +236,7 @@ export function createApp(
     }, 60_000).unref();
   }
   app.route("/sessions", sessionRoutes(store, replies, integrations && nearMissAnswers(integrations, isOwner, store), comments));
-  if (threads) app.route("/", projectAskRoutes(threads.between)).route("/", goalRoutes(threads.goals)).route("/", factoryRoutes(threads.factories));
+  if (threads) app.route("/", projectAskRoutes(threads.between)).route("/", goalRoutes(threads.goals)).route("/", factoryRoutes(threads.factories)).route("/", expertRoutes(threads.experts));
   if (chatCopies) {
     chatCopies.busy = (sub, id) => replies.active(sub, id) !== null;
     // The desktop app's own server asks, and is never asked.

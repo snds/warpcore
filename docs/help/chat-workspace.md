@@ -73,6 +73,10 @@ To start a chat with an expert yourself, press **+** in the message box and pick
 | Checker | The last pass. Fixes small polish only |
 | General | Small jobs that need no expert |
 
+To add an expert of your own, open **Settings › Experts** and press **Add an expert**. Say what it's good at, and how you
+want it to work under **Instructions**. Every project can use it. One you remove stays in charge of the chats it already
+has until you pick another.
+
 An expert keeps to its own field. Work it finds for someone else goes back to the project's chat.
 
 For a job with several parts, an expert can bring in up to three others from its field, such as **Flows**, **Visuals**,

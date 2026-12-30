@@ -55,3 +55,22 @@ export const ProjectLinksResponse = z.object({ links: z.array(ProjectLink) });
 /** PUT /api/projects/:id/links/:other. */
 export const ChangeLinkRequest = z.object({ asks: AskEachOther.optional(), reads: z.boolean().optional() }).strict();
 export type ChangeLinkRequest = z.infer<typeof ChangeLinkRequest>;
+
+/** An expert the person added, beside the ones Warpcore comes with (experts.ts). Its id goes where theirs do. */
+export const OwnExpert = z.object({
+  id: z.string().uuid(),
+  name: z.string(),
+  /** What's its own, in a line: how a project's chat knows when to pick it. */
+  covers: z.string(),
+  /** How it works, in the person's words. Empty: only what it covers. */
+  words: z.string(),
+  /** Can't be picked any more. Kept, so chats it was in charge of still say its name. */
+  removed: z.boolean(),
+});
+export type OwnExpert = z.infer<typeof OwnExpert>;
+export const OwnExpertsResponse = z.object({ experts: z.array(OwnExpert) });
+export const OwnExpertResponse = z.object({ expert: OwnExpert });
+export const MAX_OWN_EXPERTS = 20;
+/** POST /api/experts, and PUT /api/experts/:id, which also brings back a removed one. */
+export const SaveExpertRequest = z.object({ name: z.string().trim().min(1).max(40), covers: z.string().trim().min(1).max(200), words: z.string().trim().max(8_000) }).strict();
+export type SaveExpertRequest = z.infer<typeof SaveExpertRequest>;

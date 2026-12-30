@@ -18,8 +18,8 @@ export const UpdateSessionRequest = z
     archived: z.boolean().optional(),
     /** The budget this chat uses. Null: the first that covers it. */
     budgetId: z.string().uuid().nullable().optional(),
-    /** Who's in charge from here on. Null: nobody in particular. */
-    expert: z.enum(EXPERTS.map((it) => it.id)).nullable().optional(),
+    /** Who's in charge from here on. One of Warpcore's own, or one the person added. Null: nobody in particular. */
+    expert: z.union([z.enum(EXPERTS.map((it) => it.id)), z.string().uuid()]).nullable().optional(),
     /** Leaves an integration out of this chat, or takes it back in. */
     integration: z.object({ id: z.string().min(1).max(64), out: z.boolean() }).strict().optional(),
   })

@@ -1,9 +1,9 @@
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger, FilterChip, Icon } from "@unicron/ui";
-import { EXPERTS, type ExpertId, type Session } from "@warpcore/contracts";
+import type { Session } from "@warpcore/contracts";
 import { useToast } from "../shell/toasts";
 import { wordsFor } from "./api";
 import { useConversation } from "./conversation-state";
-import { expertIn, iconOf } from "./expert-icons";
+import { useExpert, useExperts } from "./expert-icons";
 
 /** How long the menu takes to close. */
 const FOCUS_MS = 200;
@@ -12,11 +12,12 @@ const FOCUS_MS = 200;
 export function ExpertChip({ session }: { session: Session }) {
   const { changeSession, draft, setDraft } = useConversation();
   const toast = useToast();
-  const now = expertIn(session.expert);
+  const now = useExpert(session.expert);
+  const all = useExperts();
   if (!now) return null;
   const pick = (expert: string) => {
     if (expert === now.id) return;
-    void changeSession(session.id, { expert: expert as ExpertId }, { stay: true }).catch((err: unknown) => toast("Couldn't change the expert", { description: wordsFor(err) }));
+    void changeSession(session.id, { expert }, { stay: true }).catch((err: unknown) => toast("Couldn't change the expert", { description: wordsFor(err) }));
   };
   // The person says what for, and the expert finds who. An agent in a repo works by itself, and General has no field.
   const mayBringIn = now.id !== "general" && !session.repo;
@@ -40,9 +41,9 @@ export function ExpertChip({ session }: { session: Session }) {
       />
       <DropdownMenuContent align="start" width="auto">
         <DropdownMenuRadioGroup value={now.id} onValueChange={pick}>
-          {EXPERTS.map((it) => (
+          {all.map((it) => (
             <DropdownMenuRadioItem key={it.id} value={it.id} closeOnClick>
-              <Icon name={iconOf(it.id)} />
+              <Icon name={it.icon} />
               {it.name}
             </DropdownMenuRadioItem>
           ))}
