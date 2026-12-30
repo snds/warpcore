@@ -124,7 +124,7 @@ describe.skipIf(process.platform === "win32")("the editor for code mode", () => 
     expect(existsSync(join(folder, "program", VERSION, "lib", "vscode", "extensions", "warpcore", "package.json"))).toBe(true);
     const get = (path: string) => fetch(origin + path, { headers: { cookie: `${LOCAL_COOKIE}=${KEY}` } });
     const page = await (await get("/?page&look=dark")).text();
-    expect(page).toContain('<link rel="stylesheet" href="/_warpcore/workbench.css"></head>');
+    expect(page).toContain('<link rel="stylesheet" href="/_warpcore/workbench.css"><script src="/_warpcore/code.js" data-app="http://127.0.0.1:4000"></script></head>');
     const settings = /data-settings="([^"]*)"/.exec(page)![1]!.replaceAll("&quot;", '"').replaceAll("&amp;", "&");
     expect(JSON.parse(settings)).toEqual({ folder: "/a & b", configurationDefaults: { "chat.disableAIFeatures": true, "workbench.colorTheme": "Unicron Dark" } });
     expect(await (await get("/_warpcore/workbench.css")).text()).toBe("a{}");

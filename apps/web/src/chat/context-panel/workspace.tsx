@@ -22,6 +22,8 @@ import { useChanges, useChatDocs, useChatTasks } from "./data";
 import { PanelSlotsProvider, usePanelParts, type PanelSlots } from "./slots";
 import { changesOf, filesInDiff, shownTabFor, tabsFor, type ContextTab } from "./state";
 import { useRoute } from "../../shell/navigation";
+import { onThisComputer, useProjects } from "../../shell/projects";
+import { useViewer } from "../../shell/status";
 import { repoPath } from "../../tasks/task-words";
 
 // The tabs' bodies load when the panel first shows one, not with the chat: the panel starts as the rail.
@@ -31,6 +33,8 @@ const ArtifactsTab = lazy(() => import("./artifacts-tab").then((m) => ({ default
 const AboutTab = lazy(() => import("./about-tab").then((m) => ({ default: m.AboutTab })));
 const ProjectThreads = lazy(() => import("../../projects/project-threads").then((m) => ({ default: m.ProjectThreads })));
 const AboutProject = lazy(() => import("../../projects/about-project").then((m) => ({ default: m.AboutProject })));
+// Only on this computer, and only in a project's own chat.
+const CodeButton = lazy(() => import("../../code/code-button").then((m) => ({ default: m.CodeButton })));
 // Only where there's no room for the panel beside the chat, so a laptop's first load leaves it out.
 const ContextSheet = lazy(() => import("../context-sheet").then((m) => ({ default: m.ContextSheet })));
 const ContextBody = lazy(() => import("../context-sheet").then((m) => ({ default: m.ContextBody })));
@@ -107,13 +111,15 @@ function besideSizes() {
 /** What every form of the panel shows: this chat's tabs, and the chosen one's body. */
 function useContextContent(sessionId: string | null, showing: boolean, besideShown: string | null) {
   const panel = { ...useConversationPanel(), ...useContextControls() };
-  const { session, repo } = useConversation();
+  const { session, sessions, repo } = useConversation();
   const { tasks } = useChatTasks();
   // Read again when the pane beside the chat closes: what it showed may have changed or been made there.
   const docs = useChatDocs(sessionId, `${panel.tab}:${panel.state}:${showing}:${besideShown}`);
   const projectId = session?.projectId ?? null;
   const route = useRoute();
   const place = chatPlace(session);
+  const here = onThisComputer(useViewer());
+  const project = useProjects(sessions).find((it) => it.id === projectId);
 
   // The work whose changes show. It stays while the agent has another go at it.
   const kept = useRef<string | null>(null);
@@ -147,9 +153,11 @@ function useContextContent(sessionId: string | null, showing: boolean, besideSho
         )}
       </Suspense>
     );
+  // A thread's changes are in a copy of its own, which code mode can't open yet: only the project's chat goes to the person's folder.
+  const code = here && place === "project" && work === null ? (repo?.remote ?? project?.defaultRepo ?? null) : null;
   const detail = value === "changes" && files > 0 ? counted(files, "file") : value === "files" && repo ? repoPath(repo.remote) : undefined;
   const artifacts = useMemo(() => (docs === null ? null : docs.map((doc: Doc) => ({ title: doc.title, at: doc.updatedAt }))), [docs]);
-  return { tabs, value, body, detail, artifacts };
+  return { tabs, value, body, detail, artifacts, code };
 }
 
 /**
@@ -182,7 +190,7 @@ export function ChatWorkspace({ children }: { children: ReactNode }) {
   }, [oldChanges, showChanges]);
   const shownBeside = oldChanges ? null : besideRoute;
   const shownKey = shownBeside ? besideKey(shownBeside) : null;
-  const { tabs, value, body, detail, artifacts } = useContextContent(sessionId, showing, shownKey);
+  const { tabs, value, body, detail, artifacts, code } = useContextContent(sessionId, showing, shownKey);
   // This chat's tasks, read again as the pane closes: a task made or decided there shows in the panel at once.
   const { reload: reloadTasks } = useChatTasks();
   const hadBeside = useRef(shownKey);
@@ -262,7 +270,16 @@ export function ChatWorkspace({ children }: { children: ReactNode }) {
         onValueChange={(next) => panel.setTab(next as ContextTab)}
         // The title row's toggle shows and hides it (TH.5): one way, so no collapse button of its own.
         collapsible={false}
-        actions={<IconButton icon={fullScreen ? "minimize" : "maximize"} size="icon-sm" label={fullScreen ? "Exit full screen" : "Full screen"} onClick={() => setFull(!fullScreen)} />}
+        actions={
+          <>
+            {code ? (
+              <Suspense fallback={null}>
+                <CodeButton key={code} remote={code} />
+              </Suspense>
+            ) : null}
+            <IconButton icon={fullScreen ? "minimize" : "maximize"} size="icon-sm" label={fullScreen ? "Exit full screen" : "Full screen"} onClick={() => setFull(!fullScreen)} />
+          </>
+        }
         toolbar={toolbar}
         foot={panelFoot}
         flush={wide}
