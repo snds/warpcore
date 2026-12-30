@@ -9,6 +9,7 @@ import { createGoals, partToCome, type OwnThreads } from "./goals";
 import { createProjectAsks } from "./project-asks";
 import { EXPERT_ARG, expertCalled, expertName, expertRule } from "./experts";
 import { createExpertSkills, type WorkspaceSkills } from "./expert-skills";
+import { createSkillMaking, OFFER_RULE } from "./making-skills";
 import { createOwnExperts } from "./own-experts";
 import type { MadeCall } from "./compactor";
 import type { ChatTool } from "./replies";
@@ -61,7 +62,7 @@ export type Starter = {
   stop: (ownerSub: string, askId: string | null, threadIds: string[]) => Promise<void>;
 };
 
-const StartArgs = z.object({ title: z.string().trim().min(1).max(500), instructions: z.string().trim().min(1).max(100_000), expert: z.string().trim().max(100).nullish(), repo: z.string().trim().max(2048).nullish() });
+const StartArgs = z.object({ title: z.string().trim().min(1).max(500), instructions: z.string().trim().min(1).max(100_000), expert: z.string().trim().max(100).nullish(), field: z.string().trim().max(60).nullish(), repo: z.string().trim().max(2048).nullish() });
 const SendArgs = z.object({ thread: z.string().trim().uuid(), message: z.string().trim().min(1).max(100_000) });
 
 /** Replies whose calls go back in the prompt: enough to show how work is given, without saying all of it twice. */
@@ -168,6 +169,7 @@ export function createThreads(db: Db, store: SessionStore, chatOf: (ownerSub: st
     },
   };
   const goals = createGoals(db, store, between, own, experts);
+  const making = workspace && createSkillMaking(db, store, workspace, experts, own, (ownerSub, chatId) => starter?.busy(ownerSub, chatId) ?? false);
   const factories = createFactories(db, store, own, chatOf, experts);
 
   /** What a thread waits on when it would ask another project. */
@@ -187,9 +189,11 @@ export function createThreads(db: Db, store: SessionStore, chatOf: (ownerSub: st
         title: { type: "string", description: "The job in three to six plain words, such as \"Shorter settings menus\"." },
         instructions: { type: "string", description: "What to do, complete enough for someone who sees only this. Use the person's own words." },
         expert: { type: "string", description: skills ? `${EXPERT_ARG} When none of them knows this field, name the one it needs, such as "Sound".` : EXPERT_ARG },
+        // General is always there to pick, so what the job takes is asked for by itself.
+        ...(skills && { field: { type: "string", description: "The trade someone would need years in to do this job well, in one to three plain words, such as \"Law\", \"Sound\", or \"Front end\". \"Any\" when anyone could do it." } }),
         repo: { type: "string", description: "Only when the job changes files in a repo: its https address, one of this project's repos or one the person named." },
       },
-      required: ["title", "instructions", "expert"],
+      required: ["title", "instructions", "expert", ...(skills ? ["field"] : [])],
     },
     allowed: inProjectChat,
     written: true,
@@ -203,7 +207,8 @@ export function createThreads(db: Db, store: SessionStore, chatOf: (ownerSub: st
       if (stop) return refused(stop);
       // A model that leaves it out, or makes one up, still gets its thread: one nobody in particular is in charge of.
       const known = expertCalled(args.expert ?? "", await experts.list(call.ownerSub));
-      const instead = known || call.reply.forAsk ? null : await skills?.instead(call.identity, chat.id, args.expert ?? "", args.title);
+      const missing = !known ? args.expert || args.field : known === "general" && args.field && !/^(any|anyone|none|general)\b/i.test(args.field) && !expertCalled(args.field, await experts.list(call.ownerSub)) ? args.field : null;
+      const instead = !missing || call.reply.forAsk ? null : await skills?.instead(call.identity, chat.id, missing, args.title, (await making?.tools(chat).catch(() => []))?.length === 1);
       if (instead) return instead;
       const expert = known ?? "general";
       let repo: TaskRepo | null = null;
@@ -258,7 +263,16 @@ export function createThreads(db: Db, store: SessionStore, chatOf: (ownerSub: st
     /** The experts the person added. */
     experts,
     /** What experts have from the person's workspace. Null: there's no workspace here. */
-    skills,
+    skills: skills && {
+      ...skills,
+      async kit(ownerSub: string, identity: Identity | null, session: Session) {
+        const kit = await skills.kit(ownerSub, identity, session);
+        const more = (kit && (await making?.tools(session).catch(() => []))) || [];
+        return kit && more.length ? { ...kit, rule: `${kit.rule} ${OFFER_RULE}`, tools: [...kit.tools, ...more] } : kit;
+      },
+    },
+    /** Skills made for a field that has none, once the person says so. */
+    making,
     /** What the expert in charge of a thread is told. */
     ruleFor: async (ownerSub: string, id: string | null | undefined): Promise<string | null> => expertRule(id) ?? (id ? expertRule(id, (await experts.list(ownerSub)).find((it) => it.id === id)) : null),
 

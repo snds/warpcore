@@ -10,7 +10,7 @@ import type { WorkspaceRepoPort } from "./routes";
  * Connecting the server's copy of the workspace repo from the desktop app, in one press: this computer knows which repo
  * it is and is signed in to GitHub, so it adds the server's key there. This computer's sign-in never goes to the server.
  */
-export type WorkspaceForServer = WorkspaceRepoPort;
+export type WorkspaceForServer = WorkspaceRepoPort & { /** The workspace's own repo on GitHub, as owner/name. */ offer(): Promise<string | null> };
 const PATIENCE_MS = 15_000;
 
 export function createWorkspaceForServer({ dir, tools, server, fetchFn = fetch }: {
@@ -59,6 +59,7 @@ export function createWorkspaceForServer({ dir, tools, server, fetchFn = fetch }
   const refuse = async (trouble: WorkspaceRepoTrouble) => said(await view(), { trouble });
 
   return {
+    offer,
     view,
     sync: () => ask("/sync", {}, "POST"),
     connect: async (repo) => {

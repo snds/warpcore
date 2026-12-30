@@ -30,6 +30,7 @@ import { createLook } from "./local/editor/look";
 import { createHelper, noHelper } from "./local/models/helper";
 import { createLocalModels, OPENROUTER } from "./local/models/models";
 import type { AgentsThere } from "./local/models/server-agents";
+import { TaskRepo } from "@warpcore/contracts";
 import { createTools } from "./local/tools/tools";
 import { createPastWork } from "./local/past-work/past-work";
 import { nameThePerson, picturePerson } from "./local/person";
@@ -377,6 +378,13 @@ const sourcesEngine = findEngine({ syServiceSocket: config.syServiceSocket, sySo
 // A server's own workspace can be a copy of the person's repo. A computer has the repo itself, which its own tools keep.
 const workspaceRepo = !local && ownWorkspace && config.sourcesKey && sourcesEngine?.kind === "standalone" ? createWorkspaceRepo({ dir: ownWorkspace, memory: dbRepoMemory(db), sealer: createSealer(config.sourcesKey) }) : null;
 await workspaceRepo?.start().catch((error: unknown) => console.error(`workspace repo: ${error instanceof Error ? error.message : "unknown"}`));
+const workspaceForServer = tools && yourServer ? createWorkspaceForServer({ dir: config.workspaceDir, tools, server: yourServer }) : null;
+/** Where new skills are made: the repo the person's workspace is kept in. */
+const skillsRepo = async () => {
+  if (computer && !worksInRepos()) return null;
+  const name = workspaceForServer ? await workspaceForServer.offer() : workspaceRepo?.view().repo;
+  return name ? TaskRepo.parse({ remote: `https://github.com/${name}` }) : null;
+};
 const engineForChanges = sourcesEngine && (workspaceRepo?.around(sourcesEngine) ?? sourcesEngine);
 /** VS Code, for code mode. */
 const editor = local?.folder && "localKey" in config.access ? createEditor({ folder: join(local.folder, "editor"), key: config.access.localKey, appOrigin: `http://127.0.0.1:${config.port}`, look: createLook(local.web), copies: copiesIn }) : null;
@@ -406,7 +414,7 @@ const app = createApp(
   profiles,
   glance,
   engineForChanges,
-  localModels && tools && yourServer ? { models: localModels.thisComputer, tools, projects: createWorkspaceProjects({ store: projectStore, contexts: contextFolders, workspaceDir: config.workspaceDir, repos: tools.repos }), server: yourServer, pastWork, shell: createShell({ input: process.stdin, output: process.stdout }), upkeep: createUpkeep(), editor, copies, finish: createFinish({ tools }), workspaceRepo: createWorkspaceForServer({ dir: config.workspaceDir, tools, server: yourServer }) } : null,
+  localModels && tools && yourServer ? { models: localModels.thisComputer, tools, projects: createWorkspaceProjects({ store: projectStore, contexts: contextFolders, workspaceDir: config.workspaceDir, repos: tools.repos }), server: yourServer, pastWork, shell: createShell({ input: process.stdin, output: process.stdout }), upkeep: createUpkeep(), editor, copies, finish: createFinish({ tools }), workspaceRepo: workspaceForServer ?? undefined } : null,
   push,
   tray,
   chatCopies,
@@ -417,7 +425,7 @@ const app = createApp(
   createThreads(db, sessionStore, async (ownerSub, projectId) => {
     const project = await projectStore.get(ownerSub, projectId);
     return project && createContinue(db).projectChat(ownerSub, project);
-  }, workspaceSkills && { skills: workspaceSkills, mayUse: ownersFrom(config.updates.owners) }),
+  }, workspaceSkills && { skills: workspaceSkills, mayUse: ownersFrom(config.updates.owners), repo: skillsRepo }),
   workspaceRepo,
   engineForChanges && createChecks({ engine: engineForChanges, helper, claude: createClaude(chatGateway, localModels && { asked: localModels.asked, can: localModels.can, budgets, owner: LOCAL_IDENTITY.sub }), lessons, file: kept ? join(kept, "integration-checks.json") : null }),
   lessons,
