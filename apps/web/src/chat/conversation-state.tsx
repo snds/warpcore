@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { staysHere, type AliasInfo, type ChecklistItem, type LineNote, type Message, type QueuedMessage, type Partition, type Reply, type ReplyEvent, type Session, type Spend, type TaskRepo, type UpdateSessionRequest, DEFAULT_TASK_ALIAS } from "@warpcore/contracts";
+import { staysHere, type AliasInfo, type ChecklistItem, type ExpertId, type LineNote, type Message, type QueuedMessage, type Partition, type Reply, type ReplyEvent, type Session, type Spend, type TaskRepo, type UpdateSessionRequest, DEFAULT_TASK_ALIAS } from "@warpcore/contracts";
 import type { AnswerQuestionRequest } from "@warpcore/contracts/question";
 import { starterMessage, starterOf, type Starter } from "@warpcore/contracts/starters";
 import { api, ApiFailure, EARLIER_PAGE, Offline, onApiTrouble, OPEN_PAGE } from "./api";
@@ -80,6 +80,9 @@ export type ConversationState = {
   /** The limit picked for this chat, or for the new one about to start: whose agent answers. Null: the first in order. */
   budgetId: string | null;
   setBudgetId: (budgetId: string | null) => Promise<void>;
+  /** The expert picked for the new chat about to start. Null: nobody in particular. A chat that's begun has its own. */
+  newExpert: ExpertId | null;
+  setNewExpert: (expert: ExpertId | null) => void;
   /** Opens a new chat with these words in its box and this repo picked. Nothing is sent. */
   draftNew: (words: string, repo: TaskRepo | null) => void;
   /** The repo a new chat starts with until the person picks: its project's own. */
@@ -245,6 +248,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   // The repo a new chat works in: what the person picked, which may be none, or what its project offers.
   const [pickedRepo, setPickedRepo] = useState<TaskRepo | null | undefined>(undefined);
   const [pickedBudget, setPickedBudget] = useState<string | null>(null);
+  const [newExpert, setNewExpert] = useState<ExpertId | null>(null);
   const [offeredRepo, setOfferedRepo] = useState<TaskRepo | null>(null);
   const [handedTo, setHandedTo] = useState<string | null>(null);
   const [positions, setPositions] = useState<ReadPositions | null>(readPositions);
@@ -544,6 +548,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     setQueue([]);
     setPickedRepo(undefined);
     setPickedBudget(null);
+    setNewExpert(null);
     setDraftState(readDraft(NEW_DRAFT));
   }, [setNotice, stopFollowing]);
 
@@ -863,10 +868,11 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
           current = await api.updateSession(current.id, { projectId: newProjectId }).catch(() => current!);
           setNewProjectId(null);
         }
-        if (pickedBudget) {
-          // Before anything is sent: another agent mustn't answer in its place.
-          current = await api.updateSession(current.id, { budgetId: pickedBudget });
+        if (pickedBudget || newExpert) {
+          // Before anything is sent: another agent, or nobody in particular, mustn't answer in its place.
+          current = await api.updateSession(current.id, { ...(pickedBudget && { budgetId: pickedBudget }), ...(newExpert && { expert: newExpert }) });
           setPickedBudget(null);
+          setNewExpert(null);
         }
         openedId.current = current.id;
         goTo(sessionPath(current.id), "replace");
@@ -893,7 +899,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       else fail(err);
     }
     return sent;
-  }, [alias, fail, live, newProjectId, partition, pickedBudget, remember, replyTo, repo, session, setNotice, startReply]);
+  }, [alias, fail, live, newExpert, newProjectId, partition, pickedBudget, remember, replyTo, repo, session, setNotice, startReply]);
   // One question, answered from wherever it shows (coordination canvas): this chat's own, or a thread's.
   const [given, setGiven] = useState<ConversationState["given"]>({});
   const [picked, setPicked] = useState<(Answering & { chat: string | null }) | null>(null);
@@ -1238,8 +1244,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const signInNeeded = failure?.signIn ?? false;
   const signInExpired = signInNeeded || expired;
   const value = useMemo<ConversationState>(
-    () => ({ status, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, projectId, setProjectId, repo, setRepo, budgetId, setBudgetId, offerRepo: setOfferedRepo, draftNew, handedOver, refreshMessages, unread, newAfter, aliasChoice: shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, modelCount: aliases.length, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, answering, setAnswering, answerQuestion, given, takingBack, putBack, canRetry, canContinue, checklist, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, start, answer, askNew, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases }),
-    [status, sessions, session, messages, offered, aliases.length, partition, projectId, setProjectId, repo, setRepo, budgetId, setBudgetId, draftNew, handedOver, refreshMessages, unread, newAfter, shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, answering, setAnswering, answerQuestion, given, takingBack, putBack, canRetry, canContinue, checklist, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, start, answer, askNew, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases],
+    () => ({ status, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, projectId, setProjectId, repo, setRepo, budgetId, setBudgetId, newExpert, setNewExpert, offerRepo: setOfferedRepo, draftNew, handedOver, refreshMessages, unread, newAfter, aliasChoice: shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, modelCount: aliases.length, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, answering, setAnswering, answerQuestion, given, takingBack, putBack, canRetry, canContinue, checklist, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, start, answer, askNew, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases }),
+    [status, sessions, session, messages, offered, aliases.length, partition, projectId, setProjectId, repo, setRepo, budgetId, setBudgetId, newExpert, draftNew, handedOver, refreshMessages, unread, newAfter, shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, answering, setAnswering, answerQuestion, given, takingBack, putBack, canRetry, canContinue, checklist, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, start, answer, askNew, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases],
   );
 
   return <ConversationContext.Provider value={value}>{children}</ConversationContext.Provider>;

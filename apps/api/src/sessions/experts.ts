@@ -38,7 +38,7 @@ export function expertRule(id: string | null | undefined): string | null {
   if (!expert) return null;
   return [
     ...BRIEFS[expert.id],
-    `Keep to this. If you find work that belongs to someone else (${names(expert.id)}), leave it, and end by saying what it is and whose it is: it's given to them.`,
+    `Keep to this. If you find work that belongs to someone else (${names(expert.id)}), leave it, and end by saying what it is and whose it is, so it can be given to them.`,
     "Say that something works only if you checked it.",
   ].join("\n");
 }
