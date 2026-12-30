@@ -337,3 +337,46 @@ test("work in your own folder is finished your way, asked once, and kept in Sett
   await page.reload();
   await expect(kept).toHaveValue("commit");
 });
+
+test("the first time, it offers the setup from another editor, and Settings has it after", async ({ page }) => {
+  const { world, button, mode } = await project(page, { state: "ready" });
+  const now = {
+    setups: [
+      { app: "grok", usedAt: NOW, has: { settings: 57, shortcuts: 14, snippets: 0, extensions: 2 } },
+      { app: "vscode", usedAt: null, has: { settings: 42, shortcuts: 8, snippets: 3, extensions: 0 } },
+    ],
+    adding: null as { done: number; of: number } | null,
+    missing: [] as string[],
+  };
+  const asked: unknown[] = [];
+  await page.route(/\/api\/this-computer\/editor\/setups$/, (r) => {
+    if (r.request().method() === "POST") {
+      asked.push(r.request().postDataJSON());
+      now.adding = { done: 1, of: 2 };
+    }
+    return r.fulfill({ json: now });
+  });
+  await button.click();
+  const offer = page.getByRole("dialog", { name: "Bring your setup from" });
+  await expect(offer.getByRole("checkbox")).toHaveCount(3);
+  await offer.getByText("VS Code").click();
+  await expect(offer.getByRole("checkbox", { name: /Snippets/ })).toBeChecked();
+  await offer.getByText("Grok Build").click();
+  await offer.getByRole("checkbox", { name: /Shortcuts/ }).click();
+  await expectNoBlockingViolations(page);
+  await offer.getByRole("button", { name: "Bring over" }).click();
+  await expect(page.getByRole("progressbar", { name: "Adding extensions" })).toHaveAttribute("aria-valuenow", "50");
+  Object.assign(now, { adding: null, missing: ["ms-vscode-remote.remote-ssh"] });
+  const left = page.getByRole("dialog", { name: "Not available here" });
+  await expect(left).toContainText("ms-vscode-remote.remote-ssh");
+  await left.getByRole("button", { name: "Done" }).click();
+  // VS Code starts again with it, and isn't offered it twice.
+  await expect.poll(() => world.asked.length).toBe(2);
+  await expect(mode).toHaveAttribute("data-code-mode", "ready");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(asked).toEqual([{ app: "grok", parts: ["settings", "extensions"] }]);
+
+  await page.goto("/settings/general");
+  await page.getByRole("button", { name: "Bring over" }).click();
+  await expect(offer).toBeVisible();
+});

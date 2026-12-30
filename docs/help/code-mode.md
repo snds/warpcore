@@ -10,6 +10,17 @@ the right. The first time, it asks before it downloads VS Code. You only do that
 The button is there when the project has a repo and you have a folder for it on this computer, or when a chat
 has changes waiting. There's no code mode on Windows yet.
 
+## Bring your setup
+
+If you use VS Code or Grok Build (formerly Cursor) on this computer, code mode offers to bring your setup over the
+first time it opens: settings, shortcuts, snippets, and extensions. With both, it picks the one you used last, and you
+can switch. It only reads their files, so both stay as they are. To do it later, go to **Settings > General > From
+another editor**.
+
+- Colors, window settings, and settings for other apps' own AI stay behind.
+- Extensions come from Open VSX. A few, such as Microsoft's Remote SSH, only work in Microsoft's VS Code. It lists the
+  ones that didn't come.
+
 ## The chat beside it
 
 The chat you came from is at the right of the code. It's the same chat, so a message you had started is still
