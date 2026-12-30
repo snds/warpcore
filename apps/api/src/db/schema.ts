@@ -4,6 +4,7 @@ import { sql, type SQL } from "drizzle-orm";
 import { bigint, boolean, customType, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Budgets } from "@warpcore/contracts/budgets";
 import type { AskEachOther, FactoryRunState, FactoryState, FactoryStepState, GoalPartState, GoalState, ProjectAskState } from "@warpcore/contracts/project-asks";
+import type { CommentPlace } from "@warpcore/contracts/session-requests";
 import type { Answered, ExpertReview, ChatIntegration, MessageSource, LineNote, Session, TaskRepo, ThreadLink, Schedule, TaskAutonomy, TaskPolicy, ToolCall } from "@warpcore/contracts";
 import type { AbilityRules, AccountKind, AccountUse, AppAbility } from "@warpcore/contracts/connected-apps";
 import type { NotificationAction, NotificationKind, NotificationTone } from "@warpcore/contracts/notifications";
@@ -355,6 +356,25 @@ export const messages = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique("messages_session_seq").on(t.sessionId, t.seq), index("messages_search").using("gin", searchVector(t.content))],
+);
+
+/** What a person said on a place in what a chat makes. A message about a line is one too, with a row only once it's resolved. */
+export const comments = pgTable(
+  "comments",
+  {
+    /** For a message that was never a note, the message's own. */
+    id: uuid("id").primaryKey().defaultRandom(),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    place: jsonb("place").$type<CommentPlace>().notNull(),
+    body: text("body").notNull(),
+    /** The message that sent it. No reference: copying a chat between devices takes its messages out and puts them back. */
+    messageId: uuid("message_id"),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("comments_session").on(t.sessionId, t.createdAt)],
 );
 
 /** How an ask stands. `needs_you` isn't its end: it goes on once the person has answered. */

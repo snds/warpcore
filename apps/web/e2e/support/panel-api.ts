@@ -76,7 +76,7 @@ export const proposal = (files: { path: string; change: string }[]) => ({ kind: 
 export const DOC = "44444444-4444-4444-8444-444444444444";
 export const plan = { id: DOC, sessionId: FIRST, title: "The plan", kind: "canvas", createdAt: NOW, updatedAt: NOW };
 
-type Has = { tasks?: Record<string, unknown>[]; docs?: object[]; available?: boolean; diffs?: Record<string, string>; sources?: object[]; /** The repo this chat works in, its files by path, and what one of them says. */ repo?: { remote: string; baseRef: string }; files?: Record<string, string>; latest?: string; messages?: object[]; me?: string };
+type Has = { tasks?: Record<string, unknown>[]; docs?: object[]; available?: boolean; diffs?: Record<string, string>; sources?: object[]; /** The repo this chat works in, its files by path, and what one of them says. */ repo?: { remote: string; baseRef: string }; files?: Record<string, string>; latest?: string; messages?: object[]; comments?: Record<string, unknown>[]; me?: string };
 
 let sync: Server | null = null;
 /** Starts the test's own sync server, so a canvas really opens. Give it back with `stopSync`. */
@@ -153,6 +153,16 @@ export async function open(page: Page, { path = `/c/${FIRST}`, theme, kept, has 
     const id = r.request().url().split("/tasks/")[1]!.slice(0, 36);
     const diff = has.diffs?.[id];
     return diff === undefined ? r.fulfill({ status: 404, json: { error: { code: "not_found", message: "No diff." } } }) : r.fulfill({ json: { diff, earlier: has.latest ? "yes" : null } });
+  });
+  const comments = [...(has.comments ?? [])];
+  await page.route(/\/api\/sessions\/[0-9a-f-]{36}\/comments(\/[0-9a-f-]{36})?$/, (r) => {
+    const at = comments.findIndex((it) => r.request().url().endsWith(String(it.id)));
+    const verb = r.request().method();
+    if (verb === "GET") return r.fulfill({ json: { comments } });
+    if (verb === "DELETE") return (comments.splice(at, 1), r.fulfill({ status: 204 }));
+    if (verb === "PATCH") comments[at] = { ...comments[at], ...(r.request().postDataJSON() as object) };
+    else comments.push({ id: `55555555-5555-4555-8555-${String(comments.length).padStart(12, "0")}`, messageId: null, resolved: false, createdAt: NOW, ...(r.request().postDataJSON() as object) });
+    return r.fulfill({ json: { comment: comments.at(at) } });
   });
   await page.route(/\/api\/sessions\/[0-9a-f-]{36}\/tasks$/, (r) => {
     const body = r.request().postDataJSON() as { instructions: string; repo: object };

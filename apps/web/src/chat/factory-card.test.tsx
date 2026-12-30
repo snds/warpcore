@@ -20,7 +20,12 @@ const posted: [string, unknown][] = [];
 beforeEach(() => {
   posted.length = 0;
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
-    if (init?.method === "POST") posted.push([url, JSON.parse(String(init.body))]);
+    if (init?.method === "POST") {
+      posted.push([url, JSON.parse(String(init.body))]);
+      // What a press changed is what the next look finds.
+      const { factory, run } = after as { factory?: Factory; run?: FactoryRun };
+      served = { factories: served.factories.map((it) => (it.id === factory?.id ? factory : it)), runs: served.runs.map((it) => (it.id === run?.id ? run : it)) };
+    }
     return new Response(JSON.stringify(init?.method === "POST" ? after : served), { headers: { "content-type": "application/json" } });
   }));
 });
@@ -45,6 +50,9 @@ describe("a factory in a chat", () => {
     expect(setDraft).toHaveBeenCalledWith("Change the steps: ");
     fireEvent.click(screen.getByRole("button", { name: "Make it" }));
     expect(await screen.findByText("Ready")).toBeInTheDocument();
+    // It looks again as it's kept, and stays so.
+    await new Promise((done) => setTimeout(done, 50));
+    expect(screen.getByText("Ready")).toBeInTheDocument();
     expect(posted).toEqual([[`/api/factories/${id(1)}/keep`, {}]]);
     expect(screen.queryByRole("button", { name: "Make it" })).toBeNull();
   });

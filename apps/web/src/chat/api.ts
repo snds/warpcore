@@ -77,7 +77,7 @@ export const AUTOMATIONS_CHANGED = "warpcore:automations-changed";
 /** For calls that live beside the page that makes them, so they load with it (T2.7's notes). */
 export const apiRequest = <T,>(schema: { parse: (value: unknown) => T }, path: string, body?: unknown, verb?: "PUT" | "PATCH" | "DELETE") => request(schema, path, body, verb);
 
-async function request<T>(schema: { parse: (value: unknown) => T }, path: string, body?: unknown, verb?: "PUT" | "PATCH" | "DELETE"): Promise<T> {
+export async function request<T>(schema: { parse: (value: unknown) => T }, path: string, body?: unknown, verb?: "PUT" | "PATCH" | "DELETE"): Promise<T> {
   // Reading changes nothing on the server, so only the rest counts.
   if (body === undefined && verb === undefined) return exchange(schema, path, body, verb);
   sending += 1;
@@ -146,8 +146,8 @@ export const api = {
   /** One message by its seq (a page beside the chat whose reply isn't loaded), or null when there's none. */
   messageAt: (sessionId: string, seq: number) =>
     request(z.object({ messages: z.array(Message) }), `/sessions/${sessionId}/messages?after=${Math.max(0, seq - 1)}&limit=1`).then((r) => r.messages.find((m) => m.seq === seq) ?? null),
-  send: (sessionId: string, content: string, alias: string, replyTo?: { id: string; excerpt: string }, about?: LineNote) =>
-    request(z.object({ message: Message }), `/sessions/${sessionId}/messages`, { content, alias, ...(replyTo && { replyTo }), ...(about && { about }) }).then((r) => r.message),
+  send: (sessionId: string, content: string, alias: string, replyTo?: { id: string; excerpt: string }, about?: LineNote, comments?: string[]) =>
+    request(z.object({ message: Message }), `/sessions/${sessionId}/messages`, { content, alias, ...(replyTo && { replyTo }), ...(about && { about }), ...(comments && { comments }) }).then((r) => r.message),
   /** pi-desktop's context meter. */
   chatContext: (sessionId: string) => request(z.object({ context: ChatContext }), `/sessions/${sessionId}/context`).then((r) => r.context),
   /** pi-desktop's suggested next steps for a reply: waits a few seconds for ones still being written. */
