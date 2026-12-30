@@ -8,6 +8,7 @@ import { RowGroup } from "../../shell/row-group";
 import { useViewer } from "../../shell/status";
 import { WaitForSignIn } from "../connected-apps";
 import { Choice } from "../integrations/shared";
+import { openSignIn } from "../../shell/open-sign-in";
 import { wordsFor } from "../models/words";
 import { changeAccount, choose, pickedIn, readApps, removeAccounts, usedIn, type App } from "./store";
 
@@ -47,7 +48,7 @@ export function useAccountSignIn(onAdded: (account: ConnectedAppView) => void, {
       if ("signIn" in answer) {
         if (here || answer.code) setWait({ app, at: answer.signIn, code: answer.code, again: again !== undefined, before: new Map(app.accounts.map((it) => [it.id, it.changedAt])) });
         // With a code to type, the page opens from the dialog, beside the code.
-        if (!answer.opened && !answer.code) window.location.assign(answer.signIn);
+        if (!answer.opened && !answer.code) void openSignIn(answer.signIn);
       } else {
         await readApps();
         if (!again) onAdded(answer.app);
@@ -74,7 +75,7 @@ export function useAccountSignIn(onAdded: (account: ConnectedAppView) => void, {
         setWait(null);
         if (came.current && !wait.again) onAdded(came.current);
       }}
-      onAgain={() => window.location.assign(wait.at)}
+      onAgain={() => void openSignIn(wait.at)}
     />
   );
   return { start, busy, problem, waiting };

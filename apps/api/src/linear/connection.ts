@@ -124,7 +124,7 @@ export function createLinearHub(options: { db: Db; synapse: LinearPort | null; s
   /** The port each call goes through. */
   async function port(): Promise<Omit<LinearPort, "signin"> & Partial<Pick<LinearPort, "signin">>> {
     const r = await load();
-    if (r) return directLinear({ token, teamKey: r.teamKey, fetchFn });
+    if (r) return directLinear({ token, teamKey: r.teamKey, fetchFn, asPerson: r.secretSealed === null });
     if (synapse) return synapse;
     throw new Error("Linear isn't connected. Connect it in Settings › Connectors.");
   }
@@ -194,7 +194,7 @@ export function createLinearHub(options: { db: Db; synapse: LinearPort | null; s
               }
               const code = back.get("code");
               try {
-                if (!code) throw new SignInFailed(back.get("error") === "access_denied" ? "Linear didn't approve it. A workspace admin has to." : "Linear didn't approve it.");
+                if (!code) throw new SignInFailed("Linear didn't approve it.");
                 const signedIn = await finishLinearSignIn({ ...app, code, verifier: one.verifier, fetchFn, now: now() });
                 const teams = await linearTeams(signedIn.access, fetchFn);
                 // Signing in again keeps the team.
