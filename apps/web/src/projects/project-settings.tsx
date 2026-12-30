@@ -52,6 +52,9 @@ const ProjectMarkDialog = lazy(() =>
 const ProjectLinks = lazy(() =>
   import("./project-links").then((m) => ({ default: m.ProjectLinks })),
 );
+const ProjectFactories = lazy(() =>
+  import("./project-factories").then((m) => ({ default: m.ProjectFactories })),
+);
 const RenameProjectDialog = lazy(() =>
   import("./project-mark").then((m) => ({ default: m.RenameProjectDialog })),
 );
@@ -91,6 +94,10 @@ const ABOUT: Record<
   notifications: {
     icon: "notification",
     description: "What it tells you about.",
+  },
+  factories: {
+    icon: "flow",
+    description: "Steps this project repeats.",
   },
   automations: {
     icon: "timer",
@@ -417,6 +424,11 @@ export function ProjectSettingsPage({
           )}
           {open === "notifications" && (
             <ProjectNotifications project={project} />
+          )}
+          {open === "factories" && (
+            <Suspense fallback={<Skeleton variant="row" />}>
+              <ProjectFactories project={project} />
+            </Suspense>
           )}
           {open === "automations" && (
             <ProjectAutomations

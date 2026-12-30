@@ -98,7 +98,7 @@ export function FactoryDraft({ call, sessionId }: { call: ToolCall; sessionId: s
   return (
     <Card
       title={kept.name}
-      aside={factory && { draft: null, kept: "Ready", declined: "Not made", replaced: "Replaced" }[factory.state]}
+      aside={factory && { draft: null, kept: "Ready", declined: "Not made", replaced: "Replaced", removed: "Removed" }[factory.state]}
       problem={problem}
       foot={
         factory?.state === "draft" && (

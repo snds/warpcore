@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { EXPERTS, expertOf, type Identity, type Session, type TaskRepo } from "@warpcore/contracts";
-import { FACTORY_RUN_TOOL, FACTORY_TOOL, GO_ON, MAX_FACTORY_STEPS, PERSON_STEP, type AnswerStepRequest, type Factory, type FactoryRun, type FactoryRunStep, type FactoryStepState } from "@warpcore/contracts/project-asks";
+import { FACTORY_RUN_TOOL, FACTORY_TOOL, GO_ON, MAX_FACTORY_STEPS, PERSON_STEP, type AnswerStepRequest, type Factory, type FactoryRun, type FactoryRunStep, type FactoryStepState, type SaveFactoryRequest } from "@warpcore/contracts/project-asks";
 import { z } from "zod";
 import type { Db } from "../db/client";
 import { asks, factories, factoryRuns, factoryRunSteps, projects, type FactoryStep } from "../db/schema";
@@ -74,6 +74,8 @@ export async function stepToCome(db: Db, chatId: string, told: string[]): Promis
 type FactoryRow = typeof factories.$inferSelect;
 type Run = typeof factoryRuns.$inferSelect;
 type Step = typeof factoryRunSteps.$inferSelect;
+/** Why these steps can't be a factory, or null. */
+const wrongOrder = (steps: { who: string }[]) => (steps[0]!.who === PERSON_STEP || steps[0]!.who === "checker" ? "The first step has to make something, so give it to another expert." : null);
 const isMaker = (it: Step) => it.step.who !== PERSON_STEP && it.step.who !== "checker";
 const nameOf = (who: string) => (who === PERSON_STEP ? "The person" : (expertOf(who)?.name ?? "General"));
 
@@ -280,7 +282,8 @@ export function createFactories(db: Db, store: SessionStore, threads: OwnThreads
         if (typeof repo === "string") return refused(repo);
         steps.push({ id: randomUUID(), who, title: it.title.slice(0, NAME_CHARS), words: (it.instructions ?? "").slice(0, WORDS_CHARS), repo });
       }
-      if (steps[0]!.who === PERSON_STEP || steps[0]!.who === "checker") return refused("The first step has to make something, so give it to another expert.");
+      const wrong = wrongOrder(steps);
+      if (wrong) return refused(wrong);
       const name = args.name.slice(0, NAME_CHARS);
       const made = await db.transaction(async (tx) => {
         // One draft waits for the person at a time: a new one takes the last one's place.
@@ -415,6 +418,42 @@ export function createFactories(db: Db, store: SessionStore, threads: OwnThreads
         });
       });
     },
+    /** The ones a project keeps, oldest first. Null: it isn't theirs. */
+    async ofProject(ownerSub: string, projectId: string): Promise<Factory[] | null> {
+      const [project] = await db.select({ id: projects.id }).from(projects).where(and(eq(projects.id, projectId), eq(projects.ownerSub, ownerSub)));
+      return project ? (await keptIn(projectId)).map(viewFactory) : null;
+    },
+
+    /** The person's own changes. A run under way goes on with the steps it began with. */
+    async save(ownerSub: string, id: string, to: SaveFactoryRequest): Promise<Factory | null | "gone" | { wrong: string }> {
+      const [found] = await db.select().from(factories).where(and(eq(factories.id, id), eq(factories.ownerSub, ownerSub)));
+      if (!found) return null;
+      return inTurn(found.projectId, async () => {
+        if ((await keptIn(found.projectId)).some((it) => it.id !== id && same(it.name, to.name))) return { wrong: "Another factory here has that name." };
+        const [now] = await db.select().from(factories).where(eq(factories.id, id));
+        if (!now || (now.state !== "kept" && now.state !== "removed")) return "gone";
+        if (to.steps.some((it) => it.who !== PERSON_STEP && !expertOf(it.who))) return { wrong: "One of the steps has nobody to do it." };
+        const wrong = wrongOrder(to.steps);
+        if (wrong) return { wrong };
+        const left = [...now.steps];
+        const steps = to.steps.map((it): FactoryStep => {
+          const at = left.findIndex((one) => one.id === it.id);
+          const had = at < 0 ? null : left.splice(at, 1)[0]!;
+          return { id: had?.id ?? randomUUID(), who: it.who, title: it.title, words: it.words, repo: it.who === PERSON_STEP ? null : (had?.repo ?? null) };
+        });
+        const [saved] = await db.update(factories).set({ state: "kept", name: to.name, steps, updatedAt: sql`now()` }).where(eq(factories.id, id)).returning();
+        return viewFactory(saved!);
+      });
+    },
+
+    /** It can't be run any more. What it made stays, and so does a run under way. */
+    async remove(ownerSub: string, id: string): Promise<Factory | null | "gone"> {
+      const mine = and(eq(factories.id, id), eq(factories.ownerSub, ownerSub));
+      if (!(await db.select({ id: factories.id }).from(factories).where(mine))[0]) return null;
+      const [it] = await db.update(factories).set({ state: "removed", updatedAt: sql`now()` }).where(and(mine, eq(factories.state, "kept"))).returning();
+      return it ? viewFactory(it) : "gone";
+    },
+
     async decline(ownerSub: string, id: string): Promise<Factory | null | "gone"> {
       const mine = and(eq(factories.id, id), eq(factories.ownerSub, ownerSub));
       if (!(await db.select({ id: factories.id }).from(factories).where(mine))[0]) return null;
