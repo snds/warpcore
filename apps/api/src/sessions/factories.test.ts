@@ -51,8 +51,8 @@ async function setup(say: Say, steps = STEPS) {
         const turn: Turn = { who, last: messages.filter((it) => it.role === "user").at(-1)!.content, all: messages.map((it) => it.content).join("\n"), afterTool };
         turns.push(turn);
         // The person's words in the project's chat decide what it calls.
-        const asked = who === "chat" && !afterTool ? /^(make|run)(?: (\w+))?(?: but (.+))?$/.exec(turn.last) : null;
-        const words = asked?.[1] === "make" ? call("make_factory", { name: "New screen", steps }) : asked ? call("run_factory", { factory: "new screen", subject: asked[2], instructions: `A screen for ${asked[2]}.`, ...(asked[3] && { changes: asked[3] }) }) : who === "chat" ? text("Under way.") : await say(turn);
+        const asked = who === "chat" && !afterTool ? /^(make|run)(?: ([\w, ]+?))?(?: but (.+))?$/.exec(turn.last) : null;
+        const words = asked?.[1] === "make" ? call("make_factory", { name: "New screen", steps }) : asked ? call("run_factory", { factory: "new screen", things: (asked[2] ?? "").split(", ").map((subject) => ({ subject, instructions: `A screen for ${subject}.`, ...(asked[3] && { changes: asked[3] }) })) }) : who === "chat" ? text("Under way.") : await say(turn);
         signal.throwIfAborted();
         yield* words;
       };
@@ -203,15 +203,13 @@ describe("a factory", () => {
     expect((await it.factories.list(ALICE, it.chat))!.runs).toHaveLength(1);
   });
 
-  it("makes one thing at a time, and stops when told to, keeping what's made", async () => {
+  it("stops when told to, keeping what's made", async () => {
     let finish = () => {};
     const building = new Promise<void>((done) => (finish = done));
-    const it = await setup(async (turn) => (turn.who === "front_end" && !turn.all.includes("Trash") ? (await building, text("Built.")) : well(turn)), [STEPS[0]!, STEPS[2]!]);
+    const it = await setup(async (turn) => (turn.who === "front_end" ? (await building, text("Built.")) : well(turn)), [STEPS[0]!, STEPS[2]!]);
     await it.keep();
     await it.tell("run Export");
     await soon(async () => expect(it.made("front_end")).toBe(1));
-    await it.tell("run Trash");
-    expect(it.turns.at(-1)!.afterTool).toContain("one thing at a time");
     await it.tell("run Export");
     expect(it.turns.at(-1)!.afterTool).toContain("already under way");
     const { id } = await it.runOf();
@@ -221,6 +219,48 @@ describe("a factory", () => {
     await it.factories.again(ALICE, id, null);
     await soon(async () => expect(await it.runOf()).toMatchObject({ state: "done" }));
     expect(it.made("design")).toBe(1);
+  });
+
+  it("makes several, a few at a time in the order asked, and the next takes the place of one that ends or waits for the person", async () => {
+    const finish = new Map<string, () => void>();
+    const it = await setup(async (turn) => {
+      if (turn.who !== "design") return well(turn);
+      const subject = /A screen for (\w+)/.exec(turn.last)![1]!;
+      await new Promise<void>((done) => finish.set(subject, done));
+      return well(turn);
+    });
+    await it.keep();
+    await it.tell("run A, B, C, D, E, B");
+    const now = async () => Object.fromEntries((await it.factories.list(ALICE, it.chat))!.runs.map((run) => [run.subject, run.state === "working" ? run.steps.find((step) => step.state !== "done")!.state : run.state]));
+    await soon(async () => expect([...finish.keys()]).toEqual(["A", "B", "C"]));
+    expect(await now()).toEqual({ A: "working", B: "working", C: "working", D: "waiting", E: "waiting" });
+    finish.get("B")!();
+    await soon(async () => expect(await now()).toEqual({ A: "working", B: "needs_you", C: "working", D: "working", E: "waiting" }));
+    const runs = (await it.factories.list(ALICE, it.chat))!.runs;
+    // Stopped before its turn came: it stays so, until it's told to go on.
+    const last = runs.find((run) => run.subject === "E")!;
+    expect(await it.factories.stop(ALICE, last.id)).toMatchObject({ state: "stopped" });
+    expect(await it.factories.stop(ALICE, runs.find((run) => run.subject === "A")!.id)).toMatchObject({ state: "stopped" });
+    expect(await it.factories.again(ALICE, last.id, null)).toMatchObject({ state: "working" });
+    await soon(async () => expect(finish.has("E")).toBe(true));
+    for (const subject of ["C", "D", "E"]) finish.get(subject)!();
+    await soon(async () => expect(await now()).toEqual({ A: "stopped", B: "needs_you", C: "needs_you", D: "needs_you", E: "needs_you" }));
+    // One question at a time, and the others stay.
+    const b = (await it.factories.list(ALICE, it.chat))!.runs.find((run) => run.subject === "B")!;
+    await it.factories.answer(ALICE, b.id, b.steps[1]!.id, { choice: "List" }, null);
+    await soon(async () => expect(await now()).toMatchObject({ B: "done", C: "needs_you" }));
+  });
+
+  it("keeps what's made when several are asked for again, and makes only the rest", async () => {
+    const it = await setup(well, [STEPS[2]!, STEPS[3]!]);
+    await it.keep();
+    await it.tell("run Export");
+    await soon(async () => expect(await it.runOf()).toMatchObject({ state: "done" }));
+    await soon(async () => expect(it.made("report")).toBe(1));
+    await it.tell("run Export, Trash");
+    expect(it.turns.find((turn) => turn.afterTool?.includes("kept: Export"))).toBeDefined();
+    await soon(async () => expect((await it.factories.list(ALICE, it.chat))!.runs.map((run) => [run.subject, run.state])).toEqual([["Export", "done"], ["Trash", "done"]]));
+    expect(it.made("front_end")).toBe(2);
   });
 
   it("tries a step again that couldn't finish, and goes on after a restart", async () => {

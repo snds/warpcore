@@ -114,7 +114,8 @@ Then ask for one, such as "release notes for 2.4". Each step starts by itself on
   changes is made again.
 - **Stop** ends what's under way. **Go on** picks it up where it was.
 
-A factory makes one thing at a time. To change one, say what should be different: the new steps take its place.
+Ask for several things at once, and each gets a line of its own: three are made at a time, and the rest wait their turn.
+To change a factory, say what should be different: the new steps take its place.
 
 ## The panel
 

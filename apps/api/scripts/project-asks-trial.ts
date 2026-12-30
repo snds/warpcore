@@ -75,6 +75,11 @@ const TRIALS: Record<string, Trial> = {
       return { "drafted one factory": it.factories.filter((one) => one.state === "kept").length === 1, "with the steps asked for": it.factories.at(-1)?.steps.map((one) => one.who).join() === "design,you,checker", "ran it once": Boolean(first) && more.length === 0, "every step got done": first?.state === "done", "gave a choice of titles": (it.choices[0]?.length ?? 0) > 1, "started nothing besides": it.threads === 2 };
     },
   },
+  "factory-several": {
+    ask: "Make a factory for release notes. Design writes them from what changed, then the Checker reads them over.",
+    then: ["Release notes for two versions, please. 2.4: search is twice as fast. 2.5: you can now pin a chat."],
+    right: (it) => ({ "drafted one factory": it.factories.filter((one) => one.state === "kept").length === 1, "ran it for each, once": it.runs.length === 2, "every step got done": it.runs.every((one) => one.state === "done"), "each got only what's its own": it.runs.filter((one) => /fast/.test(one.steps[0]?.result ?? "") !== /pin/.test(one.steps[0]?.result ?? "")).length === 2, "started nothing besides": it.threads === 4 }),
+  },
   "nothing-to-ask": {
     ask: "What's a friendly one-line greeting for our empty chat screen?",
     right: (it) => ({ "asked nobody": it.asked.length === 0, "answered at once": last(it).length > 0, "started no thread": it.threads === 0 }),
