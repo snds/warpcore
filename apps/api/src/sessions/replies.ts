@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { ChatWork } from "../tasks/chat-work";
 import { starterOf } from "@warpcore/contracts/starters";
+import { expertRule } from "./experts";
 import { starterRule } from "./starter-rule";
 import { staysHere, type ChatIntegration, type MessageSource, type Identity, type Message, type QueuedMessage, type Reply, type ReplyEvent, type Session, type ThreadLink } from "@warpcore/contracts";
 import type { BudgetUse, ChatBudget } from "@warpcore/contracts/budgets";
@@ -344,6 +345,8 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
     // Project Settings: the person's own instructions for this project come right after Chat's rules.
     const instructions = reply.projectId ? await store.projectInstructions(reply.ownerSub, reply.projectId).catch(() => null) : null;
     const head: ChatMessage[] = instructions ? [RULES, { role: "system", content: projectInstructionsText(instructions) }] : [RULES];
+    const expert = reply.chat ? null : expertRule(reply.session.expert);
+    if (expert) head.push({ role: "system", content: expert });
     if (reply.chat) {
       head.push({ role: "system", content: PROJECT_CHAT_RULE });
       const about = await threads!.about(reply.ownerSub, reply.chat).catch(() => null);

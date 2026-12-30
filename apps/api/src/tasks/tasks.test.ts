@@ -659,6 +659,12 @@ describe("task helpers", () => {
     expect(composeInstructions({ instructions: "Do it", plan: ["one", "two"] }, [])).toBe(`Do it\n\nPlan:\n1. one\n2. two\n\n${DATA_RULE}`);
   });
 
+  it("says who's in charge, after the person's words", () => {
+    const text = composeInstructions({ instructions: "Do it", plan: ["one"], expert: "back_end" }, []);
+    expect(text).toMatch(/^Do it\n\nYou're the Back end expert/);
+    expect(composeInstructions({ instructions: "Do it", plan: ["one"], expert: "one from a newer version" }, [])).toBe(composeInstructions({ instructions: "Do it", plan: ["one"] }, []));
+  });
+
   // A model wrote these questions, maybe after reading a file that told it what to ask.
   it.each(INJECTION_FIXTURES)("keeps an earlier question as data: $name", ({ content }) => {
     const text = composeInstructions({ instructions: "Do it", plan: ["one"] }, [content]);

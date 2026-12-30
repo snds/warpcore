@@ -40,6 +40,7 @@ const toSession = (row: typeof sessions.$inferSelect): Session => ({
   namedBy: row.namedBy,
   movedToId: row.movedToId,
   budgetId: row.budgetId,
+  expert: row.expert,
   partition: row.partition,
   lastSeq: row.lastSeq,
   createdAt: row.createdAt.toISOString(),
@@ -223,6 +224,7 @@ export function createSessionStore(db: Db, lessons: Pick<Lessons, "renamed" | "n
           // Brought back by hand, it counts again for every phrase.
           ...(integration && !integration.out && before.talk && { integrationTalk: { ...before.talk, setAside: before.talk.setAside.filter(([it]) => it !== integration.id) } }),
           ...(change.budgetId !== undefined && { budgetId: change.budgetId }),
+          ...(change.expert !== undefined && { expert: change.expert }),
           ...(change.pinned !== undefined && { pinnedAt: change.pinned ? sql`now()` : null }),
           ...(change.archived !== undefined && { archivedAt: change.archived ? sql`now()` : null }),
         })

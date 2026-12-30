@@ -28,6 +28,7 @@ const LISTED = 30;
 
 export const PROJECTS_RULE = [
   "The person has other projects, listed under \"other projects\". When this job needs something one of them owns, ask it with ask_project instead of guessing, or doing its work here.",
+  "Anything you can do or answer yourself, such as words, ideas, or advice, do here at once and ask nobody: each ask interrupts the person.",
   "The answer comes back to this chat by itself, so don't wait for it or check on it: go on with what doesn't depend on it.",
 ].join(" ");
 export const ASKED_RULE = [
