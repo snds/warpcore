@@ -1,0 +1,28 @@
+/*
+ * While code mode shows, the app behind it is out of sight, so out of reach of the keyboard and of a screen reader
+ * too. All but the chat, which is drawn in the room code mode keeps for it (useChatHere in code-mode.tsx).
+ */
+:root[data-code] #root {
+  visibility: hidden;
+}
+
+/* The chat can't leave the frame's layer, so the frame, otherwise unseen, comes over code mode with it. */
+:root[data-code] [data-slot="app-frame"] {
+  z-index: 49;
+}
+
+:root[data-code] [data-conversation] {
+  position: fixed;
+  left: var(--code-chat-left);
+  top: var(--code-chat-top);
+  width: var(--code-chat-width);
+  height: var(--code-chat-height);
+  --page-gutter: var(--spacing);
+  padding-block: calc(var(--spacing) * 4);
+  border: thin solid var(--line-rule);
+  border-radius: var(--radius-lg);
+}
+
+:root[data-code="chat"] [data-conversation] {
+  visibility: visible;
+}

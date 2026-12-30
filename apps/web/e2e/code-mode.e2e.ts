@@ -74,7 +74,8 @@ test("the keyboard is code mode's, and only its one key and Chat mode go back", 
   await button.click();
   const editor = page.frameLocator("iframe").getByRole("textbox", { name: "Editor" });
   await expect(editor).toBeVisible();
-  await expect(page.locator("#root")).toHaveAttribute("inert", "");
+  // The app behind it is out of reach.
+  await expect(page.getByRole("button", { name: "Full screen" })).toHaveCount(0);
 
   // From the bar too, the app's own shortcuts wait.
   await mode.getByRole("button", { name: "Chat mode" }).focus();
@@ -86,7 +87,7 @@ test("the keyboard is code mode's, and only its one key and Chat mode go back", 
   await editor.press("Control+Alt+h");
   await expect(mode).toBeHidden();
   await expect(button).toBeFocused();
-  await expect(page.locator("#root")).not.toHaveAttribute("inert", "");
+  await expect(page.getByRole("button", { name: "Full screen" })).toBeVisible();
 
   // Opened again, it's as it was left.
   await button.click();
@@ -151,4 +152,62 @@ test("a chat's own copy opens while its changes wait, and stays open while it go
   await button.click();
   await expect(editor).toHaveValue("mine");
   expect(asked).toHaveLength(1);
+
+  // Sent: its copy is gone, and code mode with it.
+  now = { ...work, state: "done", waiting: null };
+  await mode.getByRole("button", { name: "Chat mode" }).click();
+  await expect(page.locator("iframe")).toHaveCount(0);
+  await expect(button).toHaveCount(0);
+});
+
+test("the chat comes along, with its draft, and can be hidden and resized", async ({ page }) => {
+  const { button, mode } = await project(page, { state: "ready" });
+  const message = page.getByRole("textbox", { name: "Message" });
+  await message.fill("Make the");
+  await button.click();
+  await expect(page.frameLocator("iframe").getByRole("textbox", { name: "Editor" })).toBeVisible();
+  await expect(message).toHaveValue("Make the");
+  await message.click();
+  await message.press("End");
+  await page.keyboard.type(" label darker?");
+  await expect(message).toHaveValue("Make the label darker?");
+  for (const key of ["Control+k", "Meta+k", "Control+,", "Control+."]) await page.keyboard.press(key);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(mode).toBeVisible();
+  await expectNoBlockingViolations(page);
+
+  const chat = page.getByRole("region", { name: "Conversation" });
+  const before = (await chat.boundingBox())!;
+  const line = (await page.getByRole("separator", { name: "Resize the chat" }).boundingBox())!;
+  await page.mouse.move(line.x + line.width / 2, 300);
+  await page.mouse.down();
+  await page.mouse.move(line.x - 120, 300, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(async () => (await chat.boundingBox())!.width).toBeGreaterThan(before.width + 100);
+
+  await mode.getByRole("button", { name: "Hide chat" }).click();
+  await expect(message).toBeHidden();
+  await mode.getByRole("button", { name: "Show chat" }).click();
+  await message.press("Control+Alt+h");
+  await expect(mode).toBeHidden();
+  await expect(message).toBeFocused();
+  await expect(message).toHaveValue("Make the label darker?");
+});
+
+test("your own folder stays open while the chat starts work", async ({ page }) => {
+  const { world, button, mode } = await project(page, { state: "ready" });
+  let tasks: ReturnType<typeof taskOf>[] = [];
+  await page.route(/\/api\/tasks(\?.*)?$/, (r) => r.fulfill({ json: { tasks, available: true } }));
+  await page.route(/\/api\/tasks\/[0-9a-f-]{36}\/diff$/, (r) => r.fulfill({ json: { diff: "", earlier: null } }));
+  await button.click();
+  const editor = page.frameLocator("iframe").getByRole("textbox", { name: "Editor" });
+  await editor.fill("mine");
+  tasks = [taskOf(1, { state: "running" })];
+  // Back in the chat, the page reads its work again.
+  const read = page.waitForResponse(/\/api\/tasks(\?.*)?$/);
+  await mode.getByRole("button", { name: "Chat mode" }).click();
+  await read;
+  await button.click();
+  await expect(editor).toHaveValue("mine");
+  expect(world.asked).toHaveLength(1);
 });

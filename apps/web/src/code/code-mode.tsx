@@ -1,9 +1,25 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Button, EmptyState, Icon, Progress, Tooltip, TooltipContent, TooltipTrigger } from "@unicron/ui";
+import {
+  Button,
+  EmptyState,
+  Icon,
+  IconButton,
+  Progress,
+  ResizableHandle,
+  ResizablePane,
+  ResizablePanes,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  useResizablePanesLayout,
+} from "@unicron/ui";
 import { apiRequest } from "../chat/api";
 import { DesktopWindowControls, windowControls } from "../shell/desktop-window";
 import { modKey } from "../shell/keys";
+import { repoName } from "../tasks/repo-picker";
+import type { CodeAt } from "./code-button";
+import "./code-mode.css";
 import { Editor, Opened, size } from "./editor";
 
 const ASK_MS = 500;
@@ -12,11 +28,14 @@ const SLOW_MS = 60_000;
 
 type At = { is: "getting"; share: number | null } | { is: "opening"; url: string | null } | { is: "ready"; url: string } | { is: "no-space"; short: number } | { is: "failed" };
 
-/** What it opens: the person's own folder for a repo, or the copy a chat's work is in, by that work's id. */
-export type Place = { repo: string; task?: string };
+/** Closed for this long, code mode lets go of its window, and the next one opens afresh. */
+const KEEP_MS = 5 * 60_000;
+/** Narrower, and the controls under the message don't fit. */
+const CHAT_MIN = 360;
+const CHAT_KEY = "warpcore.code.chat";
 
 /** Gets VS Code if it isn't here, then opens the folder. Pressed again, it starts over from what's already there. */
-function useEditor({ repo, task }: Place) {
+function useEditor(repo: string, task?: string) {
   const [at, setAt] = useState<At>({ is: "opening", url: null });
   const [round, setRound] = useState(0);
   useEffect(() => {
@@ -54,17 +73,62 @@ const mac = () => modKey() === "Cmd";
 const goesBack = (event: KeyboardEvent) => event.code === "KeyH" && event.ctrlKey && !event.shiftKey && (mac() ? event.metaKey && !event.altKey : event.altKey && !event.metaKey);
 
 /**
- * Code mode: VS Code over the whole window, on the person's own folder for a repo or a chat's own copy. While it's open the keyboard is its
- * own, and the app's shortcuts wait. Away from it the page stays as it was, so coming back is where they left off.
+ * Puts the chat in the room code mode keeps for it. It's the chat that's already on the page, only drawn somewhere
+ * else (code-mode.css), so a draft, a reply being written, and the place in the messages all carry over.
  */
-export function CodeMode({ place, title, shown, onLeave }: { place: Place; title?: string; shown: boolean; onLeave: () => void }) {
-  const { at, ready, again } = useEditor(place);
+function useChatHere(shown: boolean, chat: boolean) {
+  const [room, setRoom] = useState<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    if (!shown) return;
+    const page = document.documentElement;
+    page.dataset.code = chat ? "chat" : "alone";
+    return () => void delete page.dataset.code;
+  }, [chat, shown]);
+  useLayoutEffect(() => {
+    if (!shown || !room) return;
+    const page = document.documentElement;
+    const fit = () => {
+      const { left, top, width, height } = room.getBoundingClientRect();
+      for (const [side, px] of Object.entries({ left, top, width, height })) page.style.setProperty(`--code-chat-${side}`, `${px}px`);
+    };
+    fit();
+    const watch = new ResizeObserver(fit);
+    watch.observe(room);
+    // The room can move without changing size.
+    window.addEventListener("resize", fit);
+    return () => {
+      watch.disconnect();
+      window.removeEventListener("resize", fit);
+    };
+  }, [room, shown]);
+  return setRoom;
+}
+
+/**
+ * Code mode: VS Code over the whole window, on the person's own folder for a repo or a chat's own copy, with the chat
+ * at its right. While it's open the app's shortcuts wait. Away from it the page stays as it was, so coming back is
+ * where they left off.
+ */
+export function CodeMode({ at: { remote, task, title }, shown, onLeave, onGone }: { at: CodeAt; shown: boolean; onLeave: () => void; onGone: () => void }) {
+  const repo = repoName(remote);
+  const { at, ready, again } = useEditor(repo, task);
+  const [chat, setChat] = useState(() => localStorage.getItem(CHAT_KEY) !== "hidden");
+  const room = useChatHere(shown, chat);
+  const layout = useResizablePanesLayout({ id: "warpcore.code", panelIds: chat ? ["code-files", "code-chat"] : ["code-files"] });
   const frame = useRef<HTMLIFrameElement>(null);
   const back = useRef<HTMLButtonElement>(null);
   const leave = useRef(onLeave);
   leave.current = onLeave;
+  const gone = useRef(onGone);
+  gone.current = onGone;
   const url = "url" in at ? at.url : null;
-  const name = place.repo.split("/").at(-1)!;
+  const name = repo.split("/").at(-1)!;
+
+  useEffect(() => {
+    if (shown) return;
+    const timer = setTimeout(() => gone.current(), KEEP_MS);
+    return () => clearTimeout(timer);
+  }, [shown]);
 
   useEffect(() => {
     if (!url) return;
@@ -78,33 +142,46 @@ export function CodeMode({ place, title, shown, onLeave }: { place: Place; title
     return () => window.removeEventListener("message", hear);
   }, [ready, url]);
 
-  // The rest of the app is there but out of reach, and gets its focus back after.
+  // The rest of the app is there but out of sight and reach (code-mode.css), and gets its focus back after.
   useEffect(() => {
     if (!shown) return;
-    const app = document.getElementById("root");
     const from = document.activeElement;
-    app?.setAttribute("inert", "");
     back.current?.focus();
-    const keep = (event: KeyboardEvent) => {
-      event.stopPropagation();
+    const goBack = (event: KeyboardEvent) => {
       if (!goesBack(event)) return;
       event.preventDefault();
+      event.stopPropagation();
       leave.current();
     };
-    window.addEventListener("keydown", keep, true);
+    // The app's shortcuts listen on the window, so a key stops just short of it: the chat and its menus still hear it.
+    const keep = (event: KeyboardEvent) => event.stopPropagation();
+    window.addEventListener("keydown", goBack, true);
+    document.addEventListener("keydown", keep);
     return () => {
-      window.removeEventListener("keydown", keep, true);
-      app?.removeAttribute("inert");
-      if (from instanceof HTMLElement) from.focus();
+      window.removeEventListener("keydown", goBack, true);
+      document.removeEventListener("keydown", keep);
+      // Someone writing in the chat goes on writing.
+      if (from instanceof HTMLElement && !document.activeElement?.closest("[data-conversation]")) from.focus();
     };
   }, [shown]);
   useEffect(() => {
     if (shown && at.is === "ready") frame.current?.focus();
   }, [at.is, shown]);
 
+  // While the line beside the chat is dragged, a quick pull would land in the frame, which keeps the pointer to itself.
+  useEffect(() => {
+    if (!shown) return;
+    const hold = (event: PointerEvent) => void (frame.current && (frame.current.style.pointerEvents = event.type === "pointerdown" ? "none" : ""));
+    const kinds = ["pointerdown", "pointerup", "pointercancel"] as const;
+    for (const kind of kinds) window.addEventListener(kind, hold, true);
+    return () => {
+      for (const kind of kinds) window.removeEventListener(kind, hold, true);
+    };
+  }, [shown]);
+
   const buttons = windowControls();
   return createPortal(
-    <section aria-label="Code mode" data-code-mode={at.is} hidden={!shown} className="fixed inset-0 z-50 flex flex-col bg-surface-sunken text-text-body [&[hidden]]:hidden">
+    <section aria-label="Code mode" data-code-mode={at.is} hidden={!shown} className="fixed inset-0 z-48 flex flex-col bg-surface-sunken text-text-body [&[hidden]]:hidden">
       <header data-slot="title-row" className="flex h-12 shrink-0 items-center gap-2 px-2">
         {buttons === "mac" ? <span aria-hidden="true" className="w-16 shrink-0" /> : null}
         <Tooltip>
@@ -120,28 +197,52 @@ export function CodeMode({ place, title, shown, onLeave }: { place: Place; title
         </Tooltip>
         <span className="shrink-0 text-body font-medium">{name}</span>
         {title ? <span className="min-w-0 truncate text-body text-text-muted">{title}</span> : null}
-        <span className="ms-auto">
+        <span className="ms-auto flex shrink-0 items-center gap-2">
+          <IconButton
+            icon={chat ? "open-panel--filled--right" : "open-panel--right"}
+            size="icon-sm"
+            label={chat ? "Hide chat" : "Show chat"}
+            onClick={() => {
+              localStorage.setItem(CHAT_KEY, chat ? "hidden" : "shown");
+              setChat(!chat);
+            }}
+          />
           <DesktopWindowControls />
         </span>
       </header>
-      <div className="relative min-h-0 flex-1">
-        {url ? <iframe ref={frame} title={`${name} in VS Code`} src={url} allow="clipboard-read; clipboard-write" className={`absolute inset-0 size-full border-0 ${at.is === "ready" ? "" : "invisible"}`} /> : null}
-        {at.is === "ready" ? null : (
-          <div className="absolute inset-0 grid place-items-center p-6">
-            {at.is === "getting" || at.is === "opening" ? (
-              <div className="flex w-60 flex-col gap-3 text-center text-body">
-                <Progress aria-label={at.is === "getting" ? "Getting VS Code" : "Opening"} value={at.is === "getting" ? at.share : null} />
-                <span aria-hidden="true">{at.is === "getting" ? "Getting VS Code" : `Opening ${name}`}</span>
+      <div className="min-h-0 flex-1">
+        <ResizablePanes defaultLayout={layout.defaultLayout} onLayoutChanged={layout.onLayoutChanged}>
+          <ResizablePane id="code-files" minSize="40%">
+            <div className="relative h-full min-h-0">
+              {url ? <iframe ref={frame} title={`${name} in VS Code`} src={url} allow="clipboard-read; clipboard-write" className={`absolute inset-0 size-full border-0 ${at.is === "ready" ? "" : "invisible"}`} /> : null}
+              {at.is === "ready" ? null : (
+                <div className="absolute inset-0 grid place-items-center p-6">
+                  {at.is === "getting" || at.is === "opening" ? (
+                    <div className="flex w-60 flex-col gap-3 text-center text-body">
+                      <Progress aria-label={at.is === "getting" ? "Getting VS Code" : "Opening"} value={at.is === "getting" ? at.share : null} />
+                      <span aria-hidden="true">{at.is === "getting" ? "Getting VS Code" : `Opening ${name}`}</span>
+                    </div>
+                  ) : (
+                    <EmptyState
+                      tone="critical"
+                      title={at.is === "no-space" ? `Free up ${size(at.short)} to set up code mode` : "Code mode didn't open"}
+                      action={<Button onClick={again}>Try again</Button>}
+                    />
+                  )}
+                </div>
+              )}
+            </div>
+          </ResizablePane>
+          {chat ? <ResizableHandle label="Resize the chat" withGrip /> : null}
+          {chat ? (
+            <ResizablePane id="code-chat" defaultSize="28%" minSize={`${CHAT_MIN}px`}>
+              {/* The room before it is the line's, or the chat, which is over it, would take the drag. */}
+              <div className="h-full py-1 ps-2 pe-1">
+                <div ref={room} className="h-full" />
               </div>
-            ) : (
-              <EmptyState
-                tone="critical"
-                title={at.is === "no-space" ? `Free up ${size(at.short)} to set up code mode` : "Code mode didn't open"}
-                action={<Button onClick={again}>Try again</Button>}
-              />
-            )}
-          </div>
-        )}
+            </ResizablePane>
+          ) : null}
+        </ResizablePanes>
       </div>
     </section>,
     document.body,
