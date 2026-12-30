@@ -1,4 +1,6 @@
 import { createServer, request, type IncomingHttpHeaders, type IncomingMessage, type OutgoingHttpHeaders, type Server } from "node:http";
+import { realpath } from "node:fs/promises";
+import { isAbsolute, relative, resolve, sep } from "node:path";
 import type { AddressInfo } from "node:net";
 import type { Duplex } from "node:stream";
 import { text } from "node:stream/consumers";
@@ -19,12 +21,26 @@ const onwards = (headers: IncomingHttpHeaders): OutgoingHttpHeaders => {
   return kept ? { ...rest, cookie: kept } : rest;
 };
 
+/** Whether a window could show a copy an agent works in. Anything but a plain folder well apart from them counts as one. */
+export async function mayHoldCopy(copies: string | null, asked: URLSearchParams): Promise<boolean> {
+  if (!copies) return false;
+  const folder = asked.get("folder");
+  if (!folder || asked.has("workspace")) return true;
+  const real = (path: string) => realpath(path).catch(() => resolve(path));
+  const [one, other] = await Promise.all([real(folder), real(copies)]);
+  const holds = (outer: string, inner: string) => {
+    const way = relative(outer, inner);
+    return way.split(sep)[0] !== ".." && !isAbsolute(way);
+  };
+  return holds(one, other) || holds(other, one);
+}
+
 /**
  * The editor's own address on this computer: an origin apart from the app's, so nothing in the editor can act as the
  * app. It lets in only the app's window, by the same three checks as the app's own door (../door.ts), and hands what
  * passes to the editor's socket, which only this person's programs can open.
  */
-export async function openEditorDoor({ key, appOrigin, look, socket }: { key: string; appOrigin: string; look: Look; socket: () => string | null }): Promise<{ origin: string; server: Server }> {
+export async function openEditorDoor({ key, appOrigin, look, copies, socket }: { key: string; appOrigin: string; look: Look; copies: string | null; socket: () => string | null }): Promise<{ origin: string; server: Server }> {
   let door: ReturnType<typeof createDoor> | null = null;
   const may = async (req: IncomingMessage): Promise<boolean> => {
     const token = door?.keyFrom(req.headers);
@@ -51,7 +67,7 @@ export async function openEditorDoor({ key, appOrigin, look, socket }: { key: st
         if (!page || back.statusCode !== 200) return void back.pipe(res.writeHead(back.statusCode ?? 502, sent));
         const { "content-length": _length, etag: _etag, ...rest } = sent;
         void text(back)
-          .then((html) => look.page(html, { dark: asked.searchParams.get("look") === "dark", app: appOrigin }))
+          .then(async (html) => look.page(html, { dark: asked.searchParams.get("look") === "dark", app: appOrigin, copy: await mayHoldCopy(copies, asked.searchParams) }))
           .then((html) => res.writeHead(200, { ...rest, "cache-control": "no-store" }).end(html))
           .catch(() => res.destroy());
       });

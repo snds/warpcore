@@ -11,10 +11,12 @@ import { createApp } from "../app";
 import { agentsForWork, STOPPED } from "../budgets/for-work";
 import { type BudgetService, type Choice, createBudgets } from "../budgets/service";
 import type { Db } from "../db/client";
+import type { SandboxClient } from "../engines/sandbox-client";
 import { parseTaskFile } from "../engines/task-file";
 import type { Gateway } from "../gateway";
 import { createSessionStore } from "../sessions/store";
 import { createApplier } from "./apply";
+import { NOTHING_LEFT } from "./edit-line";
 import type { RepoReader } from "./repo-reader";
 import { createTaskRunner } from "./runner";
 import { createTaskStore } from "./store";
@@ -74,11 +76,11 @@ const reader: RepoReader = {
   text: async (remote, branch, path, at) => (read.push(`${path} at ${at ?? branch}`), path === "README.md" ? "Hello\n" : null),
 };
 /** `owner`: who runs this Warpcore, and so may read its repos. */
-function setup(budgets: BudgetService | null = null, { owner = "alice" }: { owner?: string } = {}) {
+function setup(budgets: BudgetService | null = null, { owner = "alice", copy = {} }: { owner?: string; copy?: Pick<SandboxClient, "openCopy" | "byHand"> } = {}) {
   const store = createTaskStore(db);
   const runner = createTaskRunner({
     store,
-    parts: { adapter: engine, sandboxes: { create: async () => ({ id: "s", workdir: "/w", gateway: { baseUrl: "", apiKey: "" }, exec: async function* () {}, stop: async () => undefined }) }, keys: { issue: async () => "k", revoke: async () => null }, blocked: () => blocked },
+    parts: { adapter: engine, sandboxes: { ...copy, create: async () => ({ id: "s", workdir: "/w", gateway: { baseUrl: "", apiKey: "" }, exec: async function* () {}, stop: async () => undefined }) }, keys: { issue: async () => "k", revoke: async () => null }, blocked: () => blocked },
     applier: createApplier({ github: null, personalOwners: [] }),
   });
   const parts: unknown[] = [{ verify: async (sub: string) => ({ sub, email: `${sub}@example.com` }) }, createSessionStore(db), named, null, null, undefined, null, { store, runner, files: reader }, null, null, { service: {}, isOwner: (it: Identity) => it.sub === owner }];
@@ -428,6 +430,49 @@ describe("the changes beside the chat", () => {
     await runner.settled();
     expect(engine.work[1]).toContain("+good day");
     expect(engine.given[1]).toContain(`The person changed lines in these files themselves, which are in your copy now. Keep what they changed, unless they ask for something else:\n- "${path}"`);
+  });
+
+  it("takes in what the person changed in its copy, before the agent goes on or it's sent", async () => {
+    let there: string | null = null;
+    const kept: string[] = [];
+    const { runner, call, chat, say } = setup(null, {
+      copy: {
+        openCopy: async (id) => `/copies/${id}`,
+        byHand: async () => {
+          const now = there;
+          return now === null ? null : { diff: now, keep: async () => void (kept.push(now), (there = null)) };
+        },
+      },
+    });
+    const { id } = await chat();
+    engine.scripts.push(changes("Added a greeting.", "hi"), changes("Done.", "mine"));
+    const { body } = await say(id, "Add a greeting.");
+    const work = body.work!;
+    await runner.settled();
+    expect(await runner.openCopy("alice", work)).toBe(`/copies/${work}`);
+    expect(await runner.openCopy("someone-else", work)).toBeNull();
+
+    const saved = async () => (await call<{ diff: string }>("GET", `/tasks/${work}/diff`)).body.diff;
+    const other = "diff --git a/other.txt b/other.txt\nnew file mode 100644\n--- /dev/null\n+++ b/other.txt\n@@ -0,0 +1 @@\n+x\n";
+    there = diff("mine") + other;
+    expect(await runner.bringIn(work)).toBe(true);
+    expect(await saved()).toBe(diff("mine") + other);
+    expect(kept).toHaveLength(1);
+    const { task } = (await call<{ task: TaskView }>("GET", `/tasks/${work}`)).body;
+    expect(task.waiting).toMatchObject({ kind: "proposal", files: [{ path: "hello.txt" }, { path: "other.txt" }] });
+
+    // Every change taken back: there's nothing to send, and the last ones stay to look at.
+    there = "";
+    const sent = await call<{ error: { message: string } }>("POST", `/tasks/${work}/approve`, {});
+    expect([sent.status, sent.body.error.message]).toEqual([409, NOTHING_LEFT]);
+    expect(await saved()).toContain("+mine");
+
+    // Saved just before the next message: the agent hears of it, each file once.
+    there = diff("last") + other;
+    await say(id, "Now the tests.");
+    await runner.settled();
+    expect(engine.work[1]).toBe(diff("last") + other);
+    expect(engine.given[1]!.match(/^- "hello\.txt"$/gm)).toHaveLength(1);
   });
 
   it("reads no repo for anyone but the owner", async () => {

@@ -60,7 +60,7 @@ const answers = (socketPath: string) =>
  * VS Code on this computer, for code mode. It's downloaded the first time the person asks for it, runs as long as
  * there's a window on it, and keeps its settings and extensions apart from any VS Code the person has.
  */
-export function createEditor({ folder, key, appOrigin, look, fetchFn = fetch, parts = usual() }: { folder: string; key: string; appOrigin: string; look: Look; fetchFn?: typeof fetch; parts?: EditorParts }) {
+export function createEditor({ folder, key, appOrigin, look, copies = null, fetchFn = fetch, parts = usual() }: { folder: string; key: string; appOrigin: string; look: Look; /** Where the copies agents work in are. */ copies?: string | null; fetchFn?: typeof fetch; parts?: EditorParts }) {
   const program = join(folder, "program");
   const file = join(program, VERSION, "bin", "code-server");
   const over = new AbortController();
@@ -141,8 +141,12 @@ export function createEditor({ folder, key, appOrigin, look, fetchFn = fetch, pa
       await check();
       if (state !== "ready") return null;
       if (!running) await (starting ??= launch().finally(() => (starting = null)));
-      const { origin } = await (door ??= openEditorDoor({ key, appOrigin, look, socket: () => running?.socket ?? null }));
+      const { origin } = await (door ??= openEditorDoor({ key, appOrigin, look, copies, socket: () => running?.socket ?? null }));
       return `${origin}/?${new URLSearchParams({ folder: dir, look: dark ? "dark" : "light" })}`;
+    },
+    /** Whether it's running, so a window could be on it. */
+    get active(): boolean {
+      return running !== null || starting !== null;
     },
     stop(): void {
       over.abort();

@@ -12,7 +12,7 @@ import {
   type ContextPanelState,
   type ContextPanelTab,
 } from "@unicron/ui";
-import type { Doc } from "@warpcore/contracts";
+import { isTaskActive, type Doc } from "@warpcore/contracts";
 import { refocusSoon } from "../../shell/focus";
 import { counted } from "../../shell/format";
 import { besideKey, closeBeside, useShownBeside } from "../beside";
@@ -21,6 +21,7 @@ import { chatPlace, PANEL_LABEL, useContextControls, useConversationPanel } from
 import { useChanges, useChatDocs, useChatTasks } from "./data";
 import { PanelSlotsProvider, usePanelParts, type PanelSlots } from "./slots";
 import { changesOf, filesInDiff, shownTabFor, tabsFor, type ContextTab } from "./state";
+import type { CodeAt } from "../../code/code-button";
 import { useRoute } from "../../shell/navigation";
 import { onThisComputer, useProjects } from "../../shell/projects";
 import { useViewer } from "../../shell/status";
@@ -153,8 +154,10 @@ function useContextContent(sessionId: string | null, showing: boolean, besideSho
         )}
       </Suspense>
     );
-  // A thread's changes are in a copy of its own, which code mode can't open yet: only the project's chat goes to the person's folder.
-  const code = here && place === "project" && work === null ? (repo?.remote ?? project?.defaultRepo ?? null) : null;
+  // Changes that wait open in the copy they're in. With none, a project's own chat opens the person's folder.
+  const under = work && work.repo && (work.waiting?.kind === "proposal" || isTaskActive(work.state)) ? work : null;
+  const folder = place === "project" ? (repo?.remote ?? project?.defaultRepo ?? null) : null;
+  const code: CodeAt | null = !here ? null : under ? { remote: under.repo!.remote, task: under.id, title: session?.title ?? undefined, busy: under.waiting?.kind !== "proposal" } : folder ? { remote: folder } : null;
   const detail = value === "changes" && files > 0 ? counted(files, "file") : value === "files" && repo ? repoPath(repo.remote) : undefined;
   const artifacts = useMemo(() => (docs === null ? null : docs.map((doc: Doc) => ({ title: doc.title, at: doc.updatedAt }))), [docs]);
   return { tabs, value, body, detail, artifacts, code };
@@ -193,6 +196,8 @@ export function ChatWorkspace({ children }: { children: ReactNode }) {
   const { tabs, value, body, detail, artifacts, code } = useContextContent(sessionId, showing, shownKey);
   // This chat's tasks, read again as the pane closes: a task made or decided there shows in the panel at once.
   const { reload: reloadTasks } = useChatTasks();
+  // Back from code mode: what was saved there joins the changes within a moment.
+  const readAgain = useCallback(() => void setTimeout(reloadTasks, 2_500), [reloadTasks]);
   const hadBeside = useRef(shownKey);
   useEffect(() => {
     if (hadBeside.current !== null && shownKey === null) reloadTasks();
@@ -274,7 +279,7 @@ export function ChatWorkspace({ children }: { children: ReactNode }) {
           <>
             {code ? (
               <Suspense fallback={null}>
-                <CodeButton key={code} remote={code} />
+                <CodeButton key={code.task ?? code.remote} {...code} onBack={readAgain} />
               </Suspense>
             ) : null}
             <IconButton icon={fullScreen ? "minimize" : "maximize"} size="icon-sm" label={fullScreen ? "Exit full screen" : "Full screen"} onClick={() => setFull(!fullScreen)} />

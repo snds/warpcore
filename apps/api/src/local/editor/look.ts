@@ -30,13 +30,15 @@ export function createLook(web: string) {
       return built ? { type: "font/woff2", body: await readFile(join(web, "assets", built)) } : null;
     },
     /** VS Code's page with our stylesheet after its own, a script that tells the app when it shows, and our settings as what it starts with. */
-    async page(html: string, { dark, app }: { dark: boolean; app: string }): Promise<string> {
+    async page(html: string, { dark, app, copy }: { dark: boolean; app: string; copy: boolean }): Promise<string> {
       const defaults = JSON.parse(await readFile(join(ours, "defaults.json"), "utf8")) as Record<string, unknown>;
       const theme = { "workbench.colorTheme": dark ? "Unicron Dark" : "Unicron Light" };
+      // An agent wrote what's in its copy, so nothing there runs until the person trusts it: no git, tasks, or settings of its own.
+      const trust = { "security.workspace.trust.enabled": copy, "security.workspace.trust.startupPrompt": "never", "security.workspace.trust.banner": "never" };
       return html
         .replace(SETTINGS, (_all, before: string, settings: string, after: string) => {
           const given = JSON.parse(read(settings)) as { configurationDefaults?: object };
-          return before + write(JSON.stringify({ ...given, configurationDefaults: { ...given.configurationDefaults, ...defaults, ...theme } })) + after;
+          return before + write(JSON.stringify({ ...given, configurationDefaults: { ...given.configurationDefaults, ...defaults, ...trust, ...theme } })) + after;
         })
         .replace("</head>", `<link rel="stylesheet" href="${OURS}workbench.css"><script src="${OURS}code.js" data-app="${app}"></script></head>`);
     },

@@ -1,3 +1,4 @@
+import { splitDiff } from "@warpcore/contracts";
 import { applyHunks, parsePatch, PatchError } from "./apply";
 import { hunksOf } from "./latest-fix";
 
@@ -14,6 +15,12 @@ const diffLines = (text: string | null) => {
   if (!text.endsWith("\n")) lines[lines.length - 1] += NO_NEWLINE;
   return lines;
 };
+
+/** The files that aren't the same in two versions of the same changes. */
+export function changedBetween(was: string, now: string): string[] {
+  const [before, after] = [was, now].map((diff) => new Map(splitDiff(diff).map(({ file, text }) => [file.path, text]))) as [Map<string, string>, Map<string, string>];
+  return [...new Set([...before.keys(), ...after.keys()])].filter((path) => before.get(path) !== after.get(path));
+}
 
 export type LineEdit = { path: string; line: number; code: string; text: string };
 export type Edited = { diff: string; /** The file is as it was before any of this, so it's no longer among the changes. */ gone: boolean; before: string; after: string };

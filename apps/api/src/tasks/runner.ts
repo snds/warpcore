@@ -8,7 +8,7 @@ import { MAX_SENT_BACK, sentBackText } from "./expert-review";
 import type { TaskSource } from "../sources/store";
 import { quoteContext } from "../workspace/context";
 import { type Applier, GitHubError, PatchError } from "./apply";
-import { editLine, type LineEdit } from "./edit-line";
+import { changedBetween, editLine, type LineEdit, NOTHING_LEFT } from "./edit-line";
 import { type GamingMove, type GamingSignal, gamingMove, type Lanes } from "./gaming";
 import type { TaskRow, TaskStore } from "./store";
 import { errorType, type Span, tracer } from "../telemetry";
@@ -221,6 +221,8 @@ export function createTaskRunner(options: RunnerOptions) {
   }
 
   async function execute(id: string, handle: RunHandle) {
+    // Its copy is still being read.
+    await editing.get(id);
     let row = await store.load(id);
     if (!row || row.state !== "queued") return;
     if (!parts) {
@@ -488,6 +490,33 @@ export function createTaskRunner(options: RunnerOptions) {
     return row;
   }
 
+  /**
+   * Takes in what the person changed in a task's copy themselves, in code mode, so its changes are what they have there.
+   * Whatever needs the changes next waits for it. False: they took every change back, so there's nothing to take in.
+   */
+  async function bringIn(id: string): Promise<boolean> {
+    let left = true;
+    const mine = (editing.get(id) ?? Promise.resolve()).then(async () => {
+      const row = await store.load(id);
+      if (row?.state !== "needs_you" || row.waiting?.kind !== "proposal" || !row.diff || applying.has(id)) return;
+      const work = await parts?.sandboxes.byHand?.(id);
+      if (!work) return;
+      left = work.diff.includes("diff --git ");
+      if (!left) return;
+      if (work.diff !== row.diff) {
+        if (!(await store.edit(id, row.diff, { diff: work.diff, waiting: { ...row.waiting, files: filesInDiff(work.diff) } }))) return;
+        const said = new Set(await store.editedByHand(id));
+        for (const path of changedBetween(row.diff, work.diff)) if (!said.has(path)) await store.append(id, { type: "edited", path });
+      }
+      await work.keep();
+    });
+    const settled = mine.catch(() => undefined);
+    editing.set(id, settled);
+    void settled.then(() => editing.get(id) === settled && editing.delete(id));
+    await mine;
+    return left;
+  }
+
   /** Once its work is sent, discarded or deleted, a task's copy of the repo goes. */
   const tidy = async () => {
     if (parts?.sandboxes.keepOnly) await parts.sandboxes.keepOnly(await store.open());
@@ -504,7 +533,7 @@ export function createTaskRunner(options: RunnerOptions) {
      * changes it already made. False when it has moved on, so the words need a task of their own.
      */
     async goOn(id: string, words: string, seq: number): Promise<boolean> {
-      await editing.get(id);
+      await bringIn(id);
       const row = await loadOrConflict(id);
       if (row.state !== "needs_you" || applying.has(id)) return false;
       if (row.waiting?.kind === "question") {
@@ -526,6 +555,7 @@ export function createTaskRunner(options: RunnerOptions) {
 
     /** The person changed a line of the changes themselves. One at a time, and whatever comes next waits for it. */
     async edit(id: string, change: LineEdit, read: (path: string) => Promise<string | null>): Promise<void> {
+      await bringIn(id);
       const mine = (editing.get(id) ?? Promise.resolve()).then(async () => {
         const row = await loadOrConflict(id);
         if (row.state !== "needs_you" || row.waiting?.kind !== "proposal" || !row.diff || applying.has(id)) throw new TaskConflict("There are no changes waiting.");
@@ -550,6 +580,15 @@ export function createTaskRunner(options: RunnerOptions) {
       editing.set(id, settled);
       void settled.then(() => editing.get(id) === settled && editing.delete(id));
       return mine;
+    },
+
+    bringIn,
+
+    /** The folder with a task's changes, for the person to work in. Null where copies aren't kept, or its agent is at work. */
+    async openCopy(ownerSub: string, id: string): Promise<string | null> {
+      const row = await store.load(id);
+      if (row?.ownerSub !== ownerSub || row.state !== "needs_you" || row.waiting?.kind !== "proposal" || !row.diff || applying.has(id)) return null;
+      return (await parts?.sandboxes.openCopy?.(id, { repo: row.repoRemote && row.repoBaseRef ? { remote: row.repoRemote, baseRef: row.repoBaseRef } : null, diff: row.diff })) ?? null;
     },
 
     get available() {
@@ -657,7 +696,7 @@ export function createTaskRunner(options: RunnerOptions) {
     },
 
     async approve(id: string, leaveOut: readonly string[] = []) {
-      await editing.get(id);
+      if (!(await bringIn(id))) throw new TaskConflict(NOTHING_LEFT);
       const row = await loadOrConflict(id);
       if (row.state !== "needs_you" || row.waiting?.kind !== "proposal" || !row.diff) throw new TaskConflict("There are no changes waiting.");
       const applier = options.applier;

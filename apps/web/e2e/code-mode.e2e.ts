@@ -1,6 +1,6 @@
 import { expectNoBlockingViolations } from "./support/axe";
 import { expect, test, type Page } from "@playwright/test";
-import { FIRST, NOW, SESSIONS, open } from "./support/panel-api";
+import { FIRST, NOW, open, proposal, SESSIONS, taskOf } from "./support/panel-api";
 
 // Code mode from a project's own chat: setting it up, what can go wrong, and the ways back. VS Code itself is a
 // stand-in page here; apps/api/src/local/editor holds the tests of the real one's door.
@@ -118,4 +118,37 @@ test("no button where code mode can't open", async ({ page }) => {
     await page.waitForLoadState("networkidle");
     await expect(button).toHaveCount(0);
   }
+});
+
+test("a chat's own copy opens while its changes wait, and stays open while it goes on with them", async ({ page }) => {
+  const asked: unknown[] = [];
+  const work = taskOf(1, { state: "needs_you", waiting: proposal([{ path: "hello.txt", change: "added" }]) });
+  let now = work;
+  await open(page, { kept: { state: "open" } });
+  await page.route("**/api/me", (r) => r.fulfill({ json: { identity: { email: "you@this-computer.local", sub: "u1" } } }));
+  await page.route(/\/api\/tasks(\?.*)?$/, (r) => r.fulfill({ json: { tasks: [now], available: true } }));
+  await page.route(/\/api\/tasks\/[0-9a-f-]{36}\/diff$/, (r) => r.fulfill({ json: { diff: "", earlier: null } }));
+  await page.route(/\/api\/this-computer\/editor(\/open)?$/, (r) => {
+    if (r.request().method() !== "POST") return r.fulfill({ json: { state: "ready", got: 0, size: SIZE, short: 0 } });
+    asked.push(r.request().postDataJSON());
+    return r.fulfill({ json: { url: FRAME } });
+  });
+  await page.route(`${FRAME}**`, (r) => r.fulfill({ contentType: "text/html", body: `<title>VS Code</title><textarea aria-label="Editor"></textarea><script>parent.postMessage({ warpcore: "ready" }, "*")</script>` }));
+  await page.goto(`/c/${FIRST}`);
+  const button = page.getByRole("button", { name: "Open code mode" });
+  await button.click();
+  const mode = page.getByRole("region", { name: "Code mode" });
+  await expect(mode.getByText("On the desktop")).toBeVisible();
+  const editor = page.frameLocator("iframe").getByRole("textbox", { name: "Editor" });
+  await editor.fill("mine");
+  expect(asked).toEqual([{ task: work.id, dark: false }]);
+
+  // It's asked for more: the window stays, with the files as they were.
+  now = { ...work, state: "running", waiting: null };
+  const read = page.waitForResponse(/\/api\/tasks(\?.*)?$/);
+  await mode.getByRole("button", { name: "Chat mode" }).click();
+  await read;
+  await button.click();
+  await expect(editor).toHaveValue("mine");
+  expect(asked).toHaveLength(1);
 });
