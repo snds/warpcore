@@ -1,6 +1,6 @@
 import type { Session, ToolCall } from "@warpcore/contracts";
 import { ChatFactoriesResponse, FACTORY_RUN_TOOL, PERSON_STEP, type Factory, type FactoryRun, type FactoryRunStep, type FactoryStepShown } from "@warpcore/contracts/project-asks";
-import { Button, Collapsible, CollapsibleContent, CollapsibleTrigger, Icon, StatusOrb } from "@unicron/ui";
+import { Button, Collapsible, CollapsibleContent, CollapsibleTrigger, Icon, StatusOrb, type StatusOrbState } from "@unicron/ui";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { apiRequest, wordsFor } from "./api";
 import { keptIn, toBox } from "./card-bits";
@@ -14,22 +14,23 @@ import { StreamingText } from "./streaming-text";
 /** As often as a shared goal is looked at. */
 const CHECK_MS = 4_000;
 
-/** One of the chat's factories or runs, looked at again while it can still change. */
-function useOne<T extends { id: string; state: string }>(sessionId: string, id: string | undefined, moved: unknown, pick: (all: ChatFactories) => T[]) {
-  const [one, setOne] = useState<T | null | undefined>();
-  const going = one === undefined || one?.state === "draft" || one?.state === "working";
+/** Some of the chat's factories or runs, in the order of `ids`, looked at again while one can still change. */
+function useSome<T extends { id: string; state: string }>(sessionId: string, ids: string, moved: unknown, pick: (all: ChatFactories) => T[]) {
+  const [some, setSome] = useState<T[] | undefined>();
+  const going = some === undefined || some.some((it) => it.state === "draft" || it.state === "working" || it.state === "waiting");
   useEffect(() => {
-    if (!id) return;
+    if (!ids) return;
     let live = true;
-    const read = () => apiRequest(ChatFactoriesResponse, `/sessions/${sessionId}/factories`).then((r) => live && setOne(pick(r).find((it) => it.id === id) ?? null), () => undefined);
+    const read = () => apiRequest(ChatFactoriesResponse, `/sessions/${sessionId}/factories`).then((r) => live && setSome(ids.split(",").flatMap((id) => pick(r).find((it) => it.id === id) ?? [])), () => undefined);
     void read();
     const timer = going ? setInterval(() => document.visibilityState === "visible" && void read(), CHECK_MS) : undefined;
     return () => {
       live = false;
       clearInterval(timer);
     };
-  }, [sessionId, id, going, moved, pick]);
-  return [one, setOne] as const;
+  }, [sessionId, ids, going, moved, pick]);
+  const put = (it: T) => setSome((all) => all?.map((one) => (one.id === it.id ? it : one)));
+  return [some, put] as const;
 }
 type ChatFactories = { factories: Factory[]; runs: FactoryRun[] };
 const factoriesOf = (all: ChatFactories) => all.factories;
@@ -87,9 +88,10 @@ export const FactoryCard = (it: { call: ToolCall; sessionId: string }) => (it.ca
 export function FactoryDraft({ call, sessionId }: { call: ToolCall; sessionId: string }) {
   const { sessions, draft, setDraft } = useConversation();
   const kept = keptIn(call, "factory", "name");
-  const [factory, setFactory] = useOne(sessionId, kept?.factory, sessions.find((it) => it.id === sessionId)?.updatedAt, factoriesOf);
+  const [some, setFactory] = useSome(sessionId, kept?.factory ?? "", sessions.find((it) => it.id === sessionId)?.updatedAt, factoriesOf);
   const { busy, problem, press } = usePress();
-  if (!kept || factory === undefined) return null;
+  if (!kept || some === undefined) return null;
+  const factory = some[0];
   const change = () => {
     setDraft([draft.trim(), "Change the steps: "].filter(Boolean).join("\n\n"));
     toBox();
@@ -129,44 +131,86 @@ export function FactoryDraft({ call, sessionId }: { call: ToolCall; sessionId: s
   );
 }
 
-/** One thing going through a factory, step by step (agent roles canvas, "Running a factory"). */
+/** What goes through a factory: one thing step by step, or several with a line each (agent roles canvas, "Running a factory"). */
 export function FactoryRunCard({ call, sessionId }: { call: ToolCall; sessionId: string }) {
   const { sessions } = useConversation();
   const kept = keptIn(call, "run", "name");
-  const [run, setRun] = useOne(sessionId, kept?.run, sessions.find((it) => it.id === sessionId)?.updatedAt, runsOf);
+  const [runs, setRun] = useSome(sessionId, kept?.run ?? "", sessions.find((it) => it.id === sessionId)?.updatedAt, runsOf);
   const { busy, problem, press } = usePress();
-  if (!kept || run === undefined) return null;
-  const by = (path: string) => void press(async () => setRun(await pressRun(kept.run, path)));
+  if (!kept || runs === undefined) return null;
+  const several = kept.run.includes(",");
+  const going = runs.filter((it) => it.state === "working" || it.state === "waiting");
+  const stopped = runs.filter((it) => it.state === "stopped");
+  // Last first, so stopping one never starts the next.
+  const all = (which: FactoryRun[], path: string) => void press(async () => {
+    for (const it of which) setRun(await pressRun(it.id, path));
+  });
+  const stepsOf = (run: FactoryRun) => (
+    <ol aria-label={several ? `Steps for ${run.subject}` : "Steps"} className="flex flex-col">
+      {run.steps.map((it) => (
+        <li key={it.id} className="rule-t">
+          <Step it={it} run={it} busy={busy} onAgain={run.state === "working" && (it.state === "failed" || it.state === "stopped") ? () => all([run], `steps/${it.id}/retry`) : undefined} />
+        </li>
+      ))}
+    </ol>
+  );
+  const only = several ? undefined : runs[0];
   return (
     <Card
-      title={run ? `${run.name}: ${run.subject}` : kept.name}
-      aside={run?.state === "stopped" ? "Stopped" : run?.state === "done" ? "Done" : null}
+      title={only ? `${only.name}: ${only.subject}` : kept.name}
+      aside={only && ENDED[only.state]}
       problem={problem}
       foot={
-        run?.state === "working" ? (
-          <Button variant="secondary" size="sm" disabled={busy} onClick={() => by("stop")}>
-            Stop
+        going.length > 0 ? (
+          <Button variant="secondary" size="sm" disabled={busy} onClick={() => all([...going].reverse(), "stop")}>
+            {going.length > 1 ? "Stop all" : "Stop"}
           </Button>
         ) : (
-          run?.state === "stopped" && (
-            <Button variant="secondary" size="sm" disabled={busy} onClick={() => by("again")}>
+          stopped.length > 0 && (
+            <Button variant="secondary" size="sm" disabled={busy} onClick={() => all(stopped, "again")}>
               Go on
             </Button>
           )
         )
       }
     >
-      {run && (
-        <ol aria-label="Steps" className="flex flex-col">
-          {run.steps.map((it) => (
-            <li key={it.id} className="rule-t">
-              <Step it={it} run={it} busy={busy} onAgain={run.state === "working" && (it.state === "failed" || it.state === "stopped") ? () => by(`steps/${it.id}/retry`) : undefined} />
+      {only && stepsOf(only)}
+      {several && (
+        <ul role="list" aria-label="What it makes" className="flex flex-col">
+          {runs.map((run) => (
+            <li key={run.id} className="rule-t">
+              <Collapsible>
+                <CollapsibleTrigger render={<Button variant="ghost-muted" size="lg" block wrap />}>
+                  <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 text-start">
+                    <span className="min-w-0 flex-1 basis-32 wrap-anywhere text-text-body">{run.subject} </span>
+                    <span className="shrink-0 type-caption">{standingOf(run)}</span>
+                    <span aria-hidden className="flex shrink-0 items-center gap-1">
+                      {/* A button draws the done orb's check too large (a Unicron gap), so it's an icon, as in the steps. */}
+                      {run.steps.map((it) => (it.state === "done" ? <Icon key={it.id} name="checkmark" size="sm" /> : <StatusOrb key={it.id} state={ORB[it.asks ? "needs_you" : it.state]} size="xs" tooltip={false} label="" />))}
+                    </span>
+                  </span>
+                  <Icon name="chevron--down" size="sm" />
+                </CollapsibleTrigger>
+                <CollapsibleContent>
+                  <div className="ps-4">{stepsOf(run)}</div>
+                </CollapsibleContent>
+              </Collapsible>
             </li>
           ))}
-        </ol>
+        </ul>
       )}
     </Card>
   );
+}
+const ENDED: Record<FactoryRun["state"], string | null> = { waiting: "Waiting", working: null, stopped: "Stopped", done: "Done" };
+const ORB: Record<FactoryRunStep["state"], StatusOrbState> = { waiting: "idle", working: "working", needs_you: "needs-you", not_passed: "needs-you", done: "done", failed: "failed", stopped: "stopped" };
+
+/** Where one of several is, in a word: at the step it's on. The marks beside it show which. */
+function standingOf(run: FactoryRun): string | null {
+  const at = run.steps.find((it) => it.state !== "done");
+  if (run.state !== "working" || !at) return ENDED[run.state];
+  if (at.asks) return "Needs you";
+  return { waiting: "Waiting", working: "Working", needs_you: "Needs you", not_passed: "Needs you", done: "Done", failed: "Couldn’t finish", stopped: "Stopped" }[at.state];
 }
 
 /** What a run waits for the person to decide, at the end of the chat, where they're reading. */

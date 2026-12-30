@@ -2,9 +2,11 @@ import { z } from "zod";
 
 /** The tool a project's chat drafts a factory with, kept on its message as `{ factory, name }` for the card. */
 export const FACTORY_TOOL = "make_factory";
-/** The tool it runs one with, kept as `{ run, name }`. */
+/** The tool it runs one with, kept as `{ run, name }`: the ids of what it makes, with commas between. */
 export const FACTORY_RUN_TOOL = "run_factory";
 export const MAX_FACTORY_STEPS = 8;
+/** Things one ask can have made. */
+export const MAX_FACTORY_THINGS = 8;
 /** Who does a step: an expert's id, or the person. */
 export const PERSON_STEP = "you";
 /** The choice a step of the person's has when nothing else was written for it. */
@@ -32,7 +34,8 @@ export const SaveFactoryRequest = z
 export type SaveFactoryRequest = z.infer<typeof SaveFactoryRequest>;
 export const FactoryResponse = z.object({ factory: Factory });
 
-export const FactoryRunState = z.enum(["working", "done", "stopped"]);
+/** `waiting`: others are being made first. */
+export const FactoryRunState = z.enum(["waiting", "working", "done", "stopped"]);
 export type FactoryRunState = z.infer<typeof FactoryRunState>;
 /** `needs_you`: it's the person's own step. `not_passed`: the Checker sent it back as often as it may. */
 export const FactoryStepState = z.enum(["waiting", "working", "needs_you", "done", "failed", "not_passed", "stopped"]);

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Session } from "@warpcore/contracts";
 import type { Factory, FactoryRun, FactoryRunStep } from "@warpcore/contracts/project-asks";
@@ -64,6 +64,19 @@ describe("a factory in a chat", () => {
     after = { run: run({ state: "stopped" }) };
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
     expect(await screen.findByRole("button", { name: "Go on" })).toBeInTheDocument();
+  });
+
+  it("gives each of several a line that opens to its steps, and stops them all from the last", async () => {
+    const [one, two, three] = [run({ steps: [{ ...STEPS[0]!, state: "done" }, { ...STEPS[1]!, state: "needs_you" }, STEPS[2]!] }), run({ id: id(6), subject: "Links", steps: [{ ...STEPS[0]!, state: "working" }, STEPS[1]!, STEPS[2]!] }), run({ id: id(7), subject: "Trash", state: "waiting" })];
+    served = { factories: [], runs: [three!, one!, two!] };
+    render(<FactoryRunCard call={{ ...runs, arguments: JSON.stringify({ run: [id(5), id(6), id(7)].join(","), name: "New screen" }) }} sessionId={id(2)} />);
+    await screen.findByRole("group", { name: "New screen" });
+    expect(within(screen.getByRole("list", { name: "What it makes" })).getAllByRole("button").map((it) => it.textContent)).toEqual(["Export Needs you", "Links Working", "Trash Waiting"]);
+    fireEvent.click(screen.getByRole("button", { name: /Links/ }));
+    expect(within(await screen.findByRole("list", { name: "Steps for Links" })).getAllByRole("listitem")).toHaveLength(3);
+    after = { run: { ...three!, state: "stopped" } };
+    fireEvent.click(screen.getByRole("button", { name: "Stop all" }));
+    await waitFor(() => expect(posted.map(([url]) => url)).toEqual([id(7), id(6), id(5)].map((it) => `/api/factory-runs/${it}/stop`)));
   });
 
   it("draws nothing for one that was refused", () => {

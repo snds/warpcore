@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { EXPERTS, expertOf, type Identity, type Session, type TaskRepo } from "@warpcore/contracts";
-import { FACTORY_RUN_TOOL, FACTORY_TOOL, GO_ON, MAX_FACTORY_STEPS, PERSON_STEP, type AnswerStepRequest, type Factory, type FactoryRun, type FactoryRunStep, type FactoryStepState, type SaveFactoryRequest } from "@warpcore/contracts/project-asks";
+import { FACTORY_RUN_TOOL, FACTORY_TOOL, GO_ON, MAX_FACTORY_STEPS, MAX_FACTORY_THINGS, PERSON_STEP, type AnswerStepRequest, type Factory, type FactoryRun, type FactoryRunStep, type FactoryStepState, type SaveFactoryRequest } from "@warpcore/contracts/project-asks";
 import { z } from "zod";
 import type { Db } from "../db/client";
 import { asks, factories, factoryRuns, factoryRunSteps, projects, type FactoryStep } from "../db/schema";
@@ -24,20 +24,23 @@ const WORDS_CHARS = 8_000;
 const RESULT_CHARS = 6_000;
 /** Times the Checker sends something back before it's the person's to decide. */
 export const MAX_SENT_BACK = 2;
-const LISTED_RUNS = 5;
+/** Things a factory works on at the same time. One that waits for the person leaves its place to the next. */
+export const AT_ONCE = 3;
+const LISTED_RUNS = MAX_FACTORY_THINGS;
 
 export const FACTORIES_RULE = [
   "This project has factories: steps it repeats, listed under \"this project's factories\". When the person asks for something one of them makes, use run_factory instead of start_thread. If it doesn't fit what this project is for, ask them first.",
   "Warpcore moves a run from step to step by itself. Never start a step, do its work here, or say one is done before the list does. The person sees the steps, so don't repeat them.",
   "When a run stops for the person, say in a sentence or two what came back. The choice shows on the run, so don't ask it again. When the run is done, say what they have now.",
-  "A factory makes one thing at a time. Asked for several, run the first, say the rest come after it, and run the next one when you're told the first is done.",
+  "Asked for several things, give them all in one call, each on its own. Warpcore starts a few at a time, and the rest by themselves.",
 ].join(" ");
 
 const CHECK_WORDS = "Begin with one line that is only PASS or only FIX. FIX is for a real problem: something wrong, missing, or not what was asked, and never a matter of taste. After FIX, list each problem in a line of its own, with what would put it right. After PASS, say in a sentence or two what you tried and what you couldn't check.";
 
 const StepArgs = z.object({ who: z.string().trim().min(1).max(100), title: z.string().trim().min(1).max(500), instructions: z.string().trim().max(20_000).nullish(), repo: z.string().trim().max(2048).nullish() });
 const MakeArgs = z.object({ name: z.string().trim().min(1).max(200), steps: z.array(StepArgs).min(1).max(30) });
-const RunArgs = z.object({ factory: z.string().trim().min(1).max(200), subject: z.string().trim().min(1).max(500), instructions: z.string().trim().min(1).max(20_000), changes: z.string().trim().max(20_000).nullish() });
+const ThingArgs = z.object({ subject: z.string().trim().min(1).max(500), instructions: z.string().trim().min(1).max(20_000), changes: z.string().trim().max(20_000).nullish() });
+const RunArgs = z.object({ factory: z.string().trim().min(1).max(200), things: z.array(ThingArgs).min(1).max(50) });
 const argsIn = <T>(shape: z.ZodType<T>, text: string): T | null => {
   try {
     return shape.safeParse(JSON.parse(text || "{}")).data ?? null;
@@ -297,23 +300,36 @@ export function createFactories(db: Db, store: SessionStore, threads: OwnThreads
 
   const run: ChatTool = {
     name: FACTORY_RUN_TOOL,
-    description: "Run one of this project's factories for one thing the person asked for. Its steps start by themselves, one after the other. Asked for the same thing again, it keeps what's finished and does only the rest. Before calling it, say in one short sentence what you're making and with which factory.",
+    description: "Run one of this project's factories for what the person asked for, one thing or several. The steps start by themselves, one after the other. Asked for the same thing again, it keeps what's finished and does only the rest. Before calling it, say in one short sentence what you're making and with which factory.",
     parameters: {
       type: "object",
       properties: {
         factory: { type: "string", description: "Its name, from the list." },
-        subject: { type: "string", description: "The one thing to make, in one to five plain words, such as \"Export\". For something it made or began before, the same words as on the list." },
-        instructions: { type: "string", description: "What the person wants, complete, in their own words. Leave nothing out: each step sees only this and what earlier steps made." },
-        changes: { type: "string", description: "Only for something it made before that the person now wants different: what's different." },
+        things: {
+          type: "array",
+          minItems: 1,
+          maxItems: MAX_FACTORY_THINGS,
+          description: "Each thing to make, on its own. Three screens are three things.",
+          items: {
+            type: "object",
+            properties: {
+              subject: { type: "string", description: "The one thing, in one to five plain words, such as \"Export\". For something it made or began before, the same words as on the list." },
+              instructions: { type: "string", description: "What the person wants for this one, complete, in their own words. Leave nothing out: each step sees only this and what earlier steps made." },
+              changes: { type: "string", description: "Only for something it made before that the person now wants different: what's different." },
+            },
+            required: ["subject", "instructions"],
+          },
+        },
       },
-      required: ["factory", "subject", "instructions"],
+      required: ["factory", "things"],
     },
     allowed: inProjectChat,
     written: true,
     keepCall: (text) => argsIn(RunArgs, text) !== null,
     async run(text, call) {
       const args = argsIn(RunArgs, text);
-      if (!args) return refused("Give the factory's name, what to make, and what the person wants.");
+      if (!args) return refused("Give the factory's name, and each thing to make with what the person wants for it.");
+      if (args.things.length > MAX_FACTORY_THINGS) return refused(`Up to ${MAX_FACTORY_THINGS} things at a time. Ask the person which come first.`);
       const from = await home(call.ownerSub, call.sessionId);
       if (!from || !call.reply?.keep) return refused("A factory can't be run from here.");
       if (call.reply.forAsk) return refused("A factory can't run for another project yet. Use start_thread for it.");
@@ -321,36 +337,49 @@ export function createFactories(db: Db, store: SessionStore, threads: OwnThreads
       const factory = list.find((it) => same(it.name, args.factory));
       if (!factory) return refused(list.length ? `There's no factory called ${args.factory}. These are: ${list.map((it) => it.name).join(", ")}.` : "This project has no factories. Use start_thread.");
       const { keep, alias, telling } = call.reply;
+      const things = args.things.map((it) => ({ ...it, subject: it.subject.slice(0, NAME_CHARS) })).filter((it, at, all) => all.findIndex((one) => same(one.subject, it.subject)) === at);
       return inTurn(factory.id, async () => {
         const runs = await db.select().from(factoryRuns).where(eq(factoryRuns.factoryId, factory.id)).orderBy(desc(factoryRuns.createdAt));
-        const before = runs.find((it) => same(it.subject, args.subject));
+        const had = things.map((it) => runs.find((one) => same(one.subject, it.subject)));
         // Told that a run ended, a model may run it over again.
-        if (before && telling) return refused("That has been through the factory already. Only tell the person what came of it.");
-        const going = runs.find((it) => it.state === "working");
-        if (going) return refused(going === before ? "That's already under way. Its steps start by themselves." : `${factory.name} is making ${going.subject}, and makes one thing at a time. Run it for ${args.subject} once you're told that's done, and tell the person so.`);
-        let id = before?.id;
-        if (before) {
-          if (args.changes) await setRun(before.id, { words: `${before.words}\n\nChanged since: ${args.changes}`.slice(-WORDS_CHARS) });
-          await runAgain(before.id, factory, call.identity);
-        } else {
-          id = await db.transaction(async (tx) => {
-            const [made] = await tx.insert(factoryRuns).values({ ownerSub: call.ownerSub, factoryId: factory.id, sessionId: from.chat.id, subject: args.subject.slice(0, NAME_CHARS), words: args.instructions.slice(0, WORDS_CHARS), alias }).returning({ id: factoryRuns.id });
-            await tx.insert(factoryRunSteps).values(factory.steps.map((step, position) => ({ runId: made!.id, position, step })));
-            return made!.id;
-          });
-          await inTurn(id, () => bringUp(id!, call.identity));
+        if (telling && had.some(Boolean)) return refused("That has been through the factory already. Only tell the person what came of it.");
+        const going = had.flatMap((it) => (it && isGoing(it) ? [it.subject] : []));
+        if (going.length === things.length) return refused("That's already under way. Its steps start by themselves.");
+        const ids: string[] = [];
+        for (const [at, it] of things.entries()) {
+          const before = had[at];
+          if (before && isGoing(before)) continue;
+          if (before) {
+            if (it.changes) await setRun(before.id, { words: `${before.words}\n\nChanged since: ${it.changes}`.slice(-WORDS_CHARS) });
+            await lineUp(before.id, factory);
+            ids.push(before.id);
+          } else {
+            ids.push(
+              await db.transaction(async (tx) => {
+                // In the order they were asked for, which is the order they start in.
+                const [made] = await tx.insert(factoryRuns).values({ ownerSub: call.ownerSub, factoryId: factory.id, sessionId: from.chat.id, subject: it.subject, words: it.instructions.slice(0, WORDS_CHARS), alias, state: "waiting", createdAt: new Date(Date.now() + at) }).returning({ id: factoryRuns.id });
+                await tx.insert(factoryRunSteps).values(factory.steps.map((step, position) => ({ runId: made!.id, position, step })));
+                return made!.id;
+              }),
+            );
+          }
         }
-        keep!(JSON.stringify({ run: id, name: factory.name }));
-        const now = (await shown(call.ownerSub, id!))!;
-        if (now.state === "done") return JSON.stringify({ done: true, next: "Nothing has changed since it was made, so all of it was kept. Tell the person so, and that they can say what should be different." });
-        return JSON.stringify({ running: true, next: "Its steps start by themselves, and the person sees them under your message. Say no more than that it's under way." });
+        await startNext(factory.id, call.identity);
+        keep!(JSON.stringify({ run: ids.join(","), name: factory.name }));
+        const now = await Promise.all(ids.map((id) => findRun(call.ownerSub, id)));
+        const unchanged = now.flatMap((it) => (it?.state === "done" ? [it.subject] : []));
+        const kept = [going.length && `Already under way, so left alone: ${going.join(", ")}.`, unchanged.length && `Nothing has changed since these were made, so they were kept: ${unchanged.join(", ")}.`].filter(Boolean).join(" ");
+        if (unchanged.length === ids.length) return JSON.stringify({ done: true, next: `${kept} Tell the person so, and that they can say what should be different.` });
+        return JSON.stringify({ running: true, ...(kept && { kept }), next: "The steps start by themselves, and the person sees them under your message. Say no more than that it's under way." });
       });
     },
   };
 
-  /** Goes on with a run that ended: what's finished stays unless it's now given something else, and the rest is done. */
-  async function runAgain(id: string, factory: FactoryRow, identity: Identity | null): Promise<void> {
-    await inTurn(id, async () => {
+  const isGoing = (it: Run) => it.state === "working" || it.state === "waiting";
+
+  /** Puts a run that ended back in line: what's finished stays unless it's now given something else, and the rest is done. */
+  const lineUp = (id: string, factory: FactoryRow): Promise<void> =>
+    inTurn(id, async () => {
       const had = await stepsOf(id);
       const gone = had.filter((it) => !factory.steps.some((step) => step.id === it.step.id)).map((it) => it.id);
       await db.transaction(async (tx) => {
@@ -360,16 +389,41 @@ export function createFactories(db: Db, store: SessionStore, threads: OwnThreads
           if (row) await tx.update(factoryRunSteps).set({ position, step, ...(row.state !== "done" && { state: "waiting" as const, given: null, result: null }) }).where(eq(factoryRunSteps.id, row.id));
           else await tx.insert(factoryRunSteps).values({ runId: id, position, step });
         }
-        await tx.update(factoryRuns).set({ state: "working", sentBack: 0, updatedAt: sql`now()` }).where(eq(factoryRuns.id, id));
+        await tx.update(factoryRuns).set({ state: "waiting", sentBack: 0, updatedAt: sql`now()` }).where(eq(factoryRuns.id, id));
       });
-      await bringUp(id, identity);
     });
+
+  /** Starts what waits in line, first come first, while there's a place. Safe to call at any time. */
+  async function startNext(factoryId: string, identity: Identity | null): Promise<void> {
+    const line = `next ${factoryId}`;
+    // Called from inside its own turn, or beside another: that one looks again before it ends, or this comes after.
+    const busy = turns.has(line);
+    const turn = inTurn(line, async () => {
+      for (;;) {
+        const [next] = await db.select({ id: factoryRuns.id }).from(factoryRuns).where(and(eq(factoryRuns.factoryId, factoryId), eq(factoryRuns.state, "waiting"))).orderBy(asc(factoryRuns.createdAt)).limit(1);
+        if (!next) return;
+        const working = await db
+          .selectDistinct({ id: factoryRuns.id })
+          .from(factoryRuns)
+          .innerJoin(factoryRunSteps, eq(factoryRunSteps.runId, factoryRuns.id))
+          .where(and(eq(factoryRuns.factoryId, factoryId), eq(factoryRuns.state, "working"), eq(factoryRunSteps.state, "working")));
+        if (working.length >= AT_ONCE) return;
+        await inTurn(next.id, async () => {
+          // Stopped while it waited: it stays so.
+          const [mine] = await db.update(factoryRuns).set({ state: "working", updatedAt: sql`now()` }).where(and(eq(factoryRuns.id, next.id), eq(factoryRuns.state, "waiting"))).returning({ id: factoryRuns.id });
+          if (mine) await bringUp(next.id, identity);
+        });
+      }
+    });
+    if (busy) void turn.catch(() => undefined);
+    else await turn;
   }
 
   /** The person's say on one step of a run that's under way. */
   const onStep = async (ownerSub: string, id: string, stepId: string, states: FactoryStepState[], act: (run: Run, step: Step, all: Step[]) => Promise<unknown>): Promise<FactoryRun | null | "gone"> => {
-    if (!(await findRun(ownerSub, id))) return null;
-    return inTurn(id, async () => {
+    const it = await findRun(ownerSub, id);
+    if (!it) return null;
+    const after = await inTurn(id, async () => {
       const now = await findRun(ownerSub, id);
       const all = await stepsOf(id);
       const step = all.find((it) => it.id === stepId);
@@ -380,6 +434,8 @@ export function createFactories(db: Db, store: SessionStore, threads: OwnThreads
       await act({ ...now, sentBack: 0 }, step, all);
       return shown(ownerSub, id);
     });
+    await startNext(it.factoryId, null);
+    return after;
   };
 
   return {
@@ -463,9 +519,10 @@ export function createFactories(db: Db, store: SessionStore, threads: OwnThreads
 
     /** What's under way stops, and nothing more starts. What's made stays. */
     async stop(ownerSub: string, id: string): Promise<FactoryRun | null | "gone"> {
-      if (!(await findRun(ownerSub, id))) return null;
-      return inTurn(id, async () => {
-        const [now] = await db.update(factoryRuns).set({ state: "stopped", updatedAt: sql`now()` }).where(and(eq(factoryRuns.id, id), eq(factoryRuns.state, "working"))).returning();
+      const it = await findRun(ownerSub, id);
+      if (!it) return null;
+      const after = await inTurn(id, async () => {
+        const [now] = await db.update(factoryRuns).set({ state: "stopped", updatedAt: sql`now()` }).where(and(eq(factoryRuns.id, id), inArray(factoryRuns.state, ["working", "waiting"]))).returning();
         if (!now) return "gone";
         const going = (await stepsOf(id)).filter((it) => it.state === "working" || it.state === "needs_you");
         for (const it of going) await setStep(it.id, it.state === "working" ? { state: "stopped" } : { state: "waiting", given: null });
@@ -473,6 +530,8 @@ export function createFactories(db: Db, store: SessionStore, threads: OwnThreads
         if (own.length) await threads.stop(ownerSub, now.sessionId, own);
         return shown(ownerSub, id);
       });
+      await startNext(it.factoryId, null);
+      return after;
     },
 
     /** Goes on with one that was stopped. */
@@ -481,9 +540,9 @@ export function createFactories(db: Db, store: SessionStore, threads: OwnThreads
       if (!run) return null;
       return inTurn(run.factoryId, async () => {
         const [factory] = await db.select().from(factories).where(eq(factories.id, run.factoryId));
-        const runs = await db.select().from(factoryRuns).where(eq(factoryRuns.factoryId, run.factoryId));
-        if (!factory || runs.some((it) => it.state === "working") || runs.find((it) => it.id === id)?.state !== "stopped") return "gone";
-        await runAgain(id, factory, identity);
+        if (!factory || (await findRun(ownerSub, id))?.state !== "stopped") return "gone";
+        await lineUp(id, factory);
+        await startNext(factory.id, identity);
         return shown(ownerSub, id);
       });
     },
@@ -522,13 +581,14 @@ export function createFactories(db: Db, store: SessionStore, threads: OwnThreads
           if (busy) void turn.catch(() => undefined);
           else await turn;
         }
+        for (const { id } of await db.selectDistinct({ id: factoryRuns.factoryId }).from(factoryRuns).where(and(eq(factoryRuns.ownerSub, ownerSub), eq(factoryRuns.sessionId, chatId), eq(factoryRuns.state, "waiting")))) await startNext(id, null);
       } catch (error) {
         console.error(`moving a factory's run on failed: ${error instanceof Error ? error.name : "unknown"}`);
       }
     },
     /** At start-up: what ended while nobody could go on with it. */
     async recover(): Promise<void> {
-      for (const { ownerSub, chatId } of await db.selectDistinct({ ownerSub: factoryRuns.ownerSub, chatId: factoryRuns.sessionId }).from(factoryRuns).where(eq(factoryRuns.state, "working"))) await this.moved(ownerSub, chatId);
+      for (const { ownerSub, chatId } of await db.selectDistinct({ ownerSub: factoryRuns.ownerSub, chatId: factoryRuns.sessionId }).from(factoryRuns).where(inArray(factoryRuns.state, ["working", "waiting"]))) await this.moved(ownerSub, chatId);
     },
 
     /** What a project's chat knows of its factories before it answers. Null: none. */
@@ -546,7 +606,7 @@ export function createFactories(db: Db, store: SessionStore, threads: OwnThreads
       return [
         ...kept.map((it) => `${it.name}\n${it.steps.map(line).join("\n")}`),
         ...drafts.map((it) => `${it.name} (a draft: the person hasn't kept it, so it can't run)\n${it.steps.map(line).join("\n")}`),
-        ...seen.map((it) => `${it.name} for ${it.subject} (${it.state === "working" ? "under way" : it.state})\n${it.steps.map((step, at) => `${line(step, at)} (${step.asks ? "needs the person" : HOW[step.state]})`).join("\n")}`),
+        ...seen.map((it) => `${it.name} for ${it.subject} (${it.state === "working" ? "under way" : it.state === "waiting" ? "waits its turn" : it.state})\n${it.steps.map((step, at) => `${line(step, at)} (${step.asks ? "needs the person" : HOW[step.state]})`).join("\n")}`),
       ].join("\n\n");
     },
   };
