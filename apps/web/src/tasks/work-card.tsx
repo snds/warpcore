@@ -16,6 +16,7 @@ import { approveWord, changedFiles, lineCounts, mostFirst, shortName, type Chang
 import { FileLine } from "../chat/context-panel/file-bits";
 import { useContextControls, useConversationPanel } from "../chat/panel-state";
 import { usePull } from "./pull-review";
+import { ExpertReviews } from "./expert-reviews";
 import { repoPath } from "./task-words";
 
 /** How many files the card names before it says how many more. */
@@ -181,6 +182,7 @@ export function WorkCard({ task, onChange }: { task: TaskView; onChange: (task: 
         </div>
         {/* Under the title, and as wide as the card: the menu takes no room from it. */}
         <div className="flex min-w-0 flex-col gap-4 ps-11 pe-4 pt-4 pb-4 empty:pt-0">
+            {proposal?.reviews && proposal.reviews.length > 0 && <ExpertReviews reviews={proposal.reviews} />}
             {body}
             {problem && (
               <p role="alert" className="type-caption text-critical-text">

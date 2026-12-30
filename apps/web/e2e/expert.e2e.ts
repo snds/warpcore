@@ -9,7 +9,7 @@ const NOW = "2026-12-29T10:00:00.000Z";
 const base = { projectTag: "Garden", projectId: GARDEN, partition: "personal", lastSeq: 1, createdAt: NOW, updatedAt: NOW };
 const message = (sessionId: string, role: string, content: string, threads: object[] | null) => ({ id: `33333333-3333-4333-8333-0000000000${sessionId.slice(0, 2)}`, sessionId, seq: 1, role, content, threads, status: "complete", toolCalls: null, toolCallId: null, alias: "draft", model: null, routing: null, inputTokens: null, outputTokens: null, costUsd: null, createdAt: NOW });
 
-async function open(page: Page, at: string) {
+async function open(page: Page, at: string, worked = false) {
   const chat = { ...base, id: CHAT, title: "Garden", kind: "project_chat" };
   const world = { thread: { ...base, id: THREAD, title: "Picking a date on a small phone screen", expert: "design" as string | null }, sent: [] as unknown[] };
   await page.route("**/api/**", (r) => {
@@ -29,12 +29,17 @@ async function open(page: Page, at: string) {
     if (path === `/sessions/${CHAT}`) return json({ session: chat });
     if (path === `/sessions/${THREAD}/messages`) return json({ messages: [message(THREAD, "user", "Design a date picker.", null)] });
     if (path === `/sessions/${CHAT}/messages`) return json({ messages: [message(CHAT, "assistant", "Design goes first.", [{ id: THREAD, way: "started", title: "Picking a date" }])] });
+    if (path === "/tasks") return json({ tasks: worked ? [task] : [], available: true });
+    if (path === `/tasks/${TASK}`) return json({ task, trace: [{ seq: 1, at: NOW, event: { type: "reviewed", reviews: REVIEWS, sentBack: false } }] });
     if (path.endsWith("/replies/active")) return json({ reply: null });
     return json({ error: { code: "not_found", message: "No such route." } }, 404);
   });
   await page.goto(`/c/${at}`);
   return world;
 }
+const TASK = "55555555-5555-4555-8555-555555555555";
+const REVIEWS = [{ by: "back_end", passes: false, words: "api/dates.ts: anyone can save a date." }, { by: "front_end", passes: true, words: "" }];
+const task = { id: TASK, sessionId: THREAD, projectId: GARDEN, engine: "claude-code", asked: true, sessionTitle: null, title: "Pick a date", instructions: "Pick a date", plan: ["Do it"], state: "needs_you", stopping: false, progress: null, stepsDone: 1, alias: "draft", policy: "auto", urgent: false, doneWhen: null, autonomy: "auto", gaming: null, spendCapUsd: 5, spentUsd: null, repo: { remote: "https://github.com/octocat/garden", baseRef: "main" }, projectTag: "Garden", waiting: { kind: "proposal", summary: "Done.", files: [{ path: "web/date.tsx", change: "modified" }, { path: "api/dates.ts", change: "modified" }], applyBlocked: null, applyAs: "pull_request", reviews: REVIEWS }, outcome: null, resolution: null, resultUrl: null, context: null, elapsedMs: 1000, createdAt: NOW, updatedAt: NOW };
 const chip = (page: Page) => page.locator("[data-expert-chip]");
 const shot = async (page: Page, name: string) => {
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/expert-${name}.png` });
@@ -57,6 +62,17 @@ for (const [name, viewport, colorScheme] of [["desktop", { width: 1280, height: 
       await page.getByRole("menuitemradio", { name: "Front end" }).click();
       await expect(chip(page)).toHaveAccessibleName("Expert: Front end");
       expect(world.sent).toEqual([{ expert: "front_end" }]);
+    });
+
+    test("changes say who reviewed them, and what's still open", async ({ page }) => {
+      await open(page, THREAD, true);
+      const reviews = page.getByRole("list", { name: "Reviews" }).first();
+      await expect(reviews).toContainText("Front end passed it");
+      await shot(page, `reviews-${name}`);
+      await clean(page);
+      await reviews.getByRole("button", { name: "Back end found problems" }).click();
+      await expect(page.getByText(/anyone can save a date/).first()).toBeVisible();
+      await shot(page, `review-open-${name}`);
     });
 
     test("the project's chat shows who has each thread", async ({ page }) => {

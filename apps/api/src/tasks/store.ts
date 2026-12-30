@@ -77,6 +77,7 @@ function baseView(row: TaskRow, session: { sessionTitle: string | null; projectT
               files: waiting.files,
               applyBlocked: apply ? apply.blockedFor(row) : "Accept isn't set up on this server. Save the patch to apply it yourself.",
               applyAs: apply?.conductFor(row) ?? null,
+              ...(waiting.reviews && { reviews: waiting.reviews }),
             },
     outcome: row.outcome,
     resolution: row.resolution === "rejected" || row.resolution === "applied" ? row.resolution : null,
@@ -248,6 +249,14 @@ export function createTaskStore(db: Db) {
         .update(tasks)
         .set({ ...change, updatedAt: sql`now()` })
         .where(eq(tasks.id, id));
+    },
+
+    /** How often its changes went back to it since the person last said something. */
+    async sentBack(id: string): Promise<number> {
+      const rows = await db.select({ event: taskEvents.event }).from(taskEvents).where(and(eq(taskEvents.taskId, id), inArray(sql`${taskEvents.event}->>'type'`, ["reviewed", "went_on"]))).orderBy(desc(taskEvents.seq)).limit(20);
+      const mine = rows.map((it) => it.event as TaskEvent);
+      const spoke = mine.findIndex((it) => it.type === "went_on");
+      return mine.slice(0, spoke < 0 ? mine.length : spoke).filter((it) => it.type === "reviewed" && it.sentBack).length;
     },
 
     async append(id: string, event: TaskEvent): Promise<void> {

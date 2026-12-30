@@ -4,7 +4,7 @@ import { sql, type SQL } from "drizzle-orm";
 import { bigint, boolean, customType, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Budgets } from "@warpcore/contracts/budgets";
 import type { AskEachOther, ProjectAskState } from "@warpcore/contracts/project-asks";
-import type { Answered, ChatIntegration, MessageSource, LineNote, Session, ThreadLink, Schedule, TaskAutonomy, TaskPolicy, ToolCall } from "@warpcore/contracts";
+import type { Answered, ExpertReview, ChatIntegration, MessageSource, LineNote, Session, ThreadLink, Schedule, TaskAutonomy, TaskPolicy, ToolCall } from "@warpcore/contracts";
 import type { AbilityRules, AccountKind, AccountUse, AppAbility } from "@warpcore/contracts/connected-apps";
 import type { NotificationAction, NotificationKind, NotificationTone } from "@warpcore/contracts/notifications";
 
@@ -492,7 +492,7 @@ export type StoredGaming = { how: "paused" | "migrated"; fromAlias: string; sinc
 
 export type StoredWaiting =
   | { kind: "question"; question: string; expiresAt: string }
-  | { kind: "proposal"; summary: string; files: { path: string; change: "added" | "modified" | "deleted" | "renamed" }[] }
+  | { kind: "proposal"; summary: string; files: { path: string; change: "added" | "modified" | "deleted" | "renamed" }[]; reviews?: ExpertReview[] }
   /** D13's outcome rule (T1.7): it stopped on words alone, with no changes and no question. The person looks, then marks it done. */
   | { kind: "result"; summary: string }
   | StoredMonitorHold;

@@ -127,6 +127,10 @@ export const AskChoice = z.object({ label: z.string().min(1).max(60), recommende
 export type AskChoice = z.infer<typeof AskChoice>;
 export const ASK_CHOICES_MAX = 4;
 
+/** One expert's look at another's changes. `passes` is null when the review didn't go through. */
+export const ExpertReview = z.object({ by: z.string(), passes: z.boolean().nullable(), words: z.string() });
+export type ExpertReview = z.infer<typeof ExpertReview>;
+
 export const TaskWaiting = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("question"),
@@ -146,6 +150,8 @@ export const TaskWaiting = z.discriminatedUnion("kind", [
     applyBlocked: z.string().nullable(),
     /** What Accept does, by the repo's context profile: push to the base branch, or open a pull request. */
     applyAs: z.enum(["push", "pull_request"]).nullable().default(null),
+    /** What the experts who read the changes said, last time round. Absent when nobody did. */
+    reviews: z.array(ExpertReview).optional(),
   }),
   /** The session monitor paused it for something urgent. Nothing runs until Sean has looked. */
   z.object({
@@ -253,6 +259,8 @@ export const TaskLifecycleEvent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("answered"), how: AnswerHow, answer: z.string() }),
   /** The person said something more in the chat, and it went on with that. */
   z.object({ type: z.literal("went_on"), said: z.string() }),
+  /** Other experts read its changes. `sentBack`: it went on, to fix what they found. */
+  z.object({ type: z.literal("reviewed"), reviews: z.array(ExpertReview), sentBack: z.boolean() }),
   z.object({ type: z.literal("stop_asked") }),
   z.object({ type: z.literal("stopped") }),
   z.object({ type: z.literal("rejected") }),
