@@ -81,6 +81,11 @@ When a job is in a field nobody here knows, the project's chat looks through the
 some for that field, it adds an expert made from them and starts. The new expert shows under its message, with **Change**
 and **Remove**, and you're asked to look over its first job. In any thread, an expert opens the skills its job needs.
 
+If there are no skills for that field, the chat asks whether to make some: at once when the project is about that field,
+otherwise the third time it's needed. **Make them** starts a thread that gathers sources and writes the skills in your
+workspace's own repo. You approve its changes there, like any others. Once they're in, the expert is added by itself and
+the project goes on. After **Not now**, it doesn't ask about that field again.
+
 An expert keeps to its own field. Work it finds for someone else goes back to the project's chat.
 
 For a job with several parts, an expert can bring in up to three others from its field, such as **Flows**, **Visuals**,

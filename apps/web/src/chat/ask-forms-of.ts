@@ -3,8 +3,8 @@ import type { Message, ToolCall } from "@warpcore/contracts";
 /** The tool's name, as `ASK_FORM_TOOL` in the contracts, spelled here so the first download stays small. */
 const ASK_FORM = "ask_form";
 
-/** The call that asks the person one question, `ASK_PERSON_TOOL`, `SIGN_IN_TOOL` or `CONNECT_TOOL` in the contracts, picked out the same way. */
-export const questionCallOf = (message: Message): ToolCall | undefined => message.toolCalls?.find((call) => call.name === "ask_person" || call.name === "sign_in_to_integration" || call.name === "ask_to_connect");
+/** The call that asks the person one question, `ASK_PERSON_TOOL`, `SIGN_IN_TOOL`, `CONNECT_TOOL` or `OFFER_SKILLS_TOOL` in the contracts, picked out the same way. */
+export const questionCallOf = (message: Message): ToolCall | undefined => message.toolCalls?.find((call) => call.name === "ask_person" || call.name === "sign_in_to_integration" || call.name === "ask_to_connect" || call.name === "offer_skills");
 
 /** The calls that brought others in, `BRING_IN_TOOL` in the contracts. */
 export const crewCallsOf = (message: Message): ToolCall[] => (message.toolCalls ?? []).filter((call) => call.name === "bring_in");

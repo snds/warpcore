@@ -517,6 +517,29 @@ export const experts = pgTable(
   (t) => [index("experts_owner").on(t.ownerSub, t.createdAt)],
 );
 
+/** A field a project needed and nobody has skills for. The person is asked once, whatever project it came up in. */
+export const skillOffers = pgTable(
+  "skill_offers",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerSub: text("owner_sub").notNull(),
+    /** The project's chat it last came up in. */
+    sessionId: uuid("session_id").notNull().references(() => sessions.id, { onDelete: "cascade" }),
+    field: text("field").notNull(),
+    covers: text("covers").notNull(),
+    /** Jobs that needed it so far. */
+    needed: integer("needed").notNull().default(0),
+    state: text("state").$type<"counting" | "asked" | "declined" | "making" | "made">().notNull().default("counting"),
+    /** The thread that makes them. */
+    threadId: uuid("thread_id").references(() => sessions.id, { onDelete: "set null" }),
+    /** The skills there were when it began, so new ones are told apart. */
+    before: jsonb("before").$type<string[]>().notNull().default([]),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("skill_offers_field").on(t.ownerSub, sql`lower(${t.field})`)],
+);
+
 /** One thing going through a factory. The same thing asked for again goes on with the same run. */
 export const factoryRuns = pgTable(
   "factory_runs",

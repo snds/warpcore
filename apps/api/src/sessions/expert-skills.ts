@@ -1,5 +1,6 @@
-import type { Identity, Session } from "@warpcore/contracts";
+import type { Identity, Session, TaskRepo } from "@warpcore/contracts";
 import { ADD_EXPERT_TOOL, SaveExpertRequest } from "@warpcore/contracts/project-asks";
+import { OFFER_SKILLS_TOOL } from "@warpcore/contracts/question";
 import { z } from "zod";
 import { QUOTED_SOURCES, quoteData } from "../prompt/quote";
 import type { FoundSkill, Skills } from "../workspace/skills";
@@ -16,12 +17,12 @@ import type { ChatTool } from "./replies";
 const SKILL_CHARS = 24_000;
 /** The first skill of an expert the person's skills made goes in every reply, so less of it. */
 const LEAD_CHARS = 12_000;
-const MAX_SKILLS = 6;
+export const MAX_SKILLS = 6;
 /** Experts a chat adds before it hears from the person again. */
 const MAX_ADDED = 2;
 
 /** The workspace's skills, and whose they are: the server's owner's, so nobody else's chats see them. */
-export type WorkspaceSkills = { skills: Skills; mayUse: (identity: Identity) => boolean };
+export type WorkspaceSkills = { skills: Skills; mayUse: (identity: Identity) => boolean; /** The repo the workspace is kept in, where new skills can be made. Null: none Warpcore knows. */ repo?: () => Promise<TaskRepo | null> };
 export type SkillKit = { rule: string; /** The expert's own first skill, quoted. */ text: string | null; tools: ChatTool[] };
 
 const source = (name: string) => `${QUOTED_SOURCES.skill} ${name}`;
@@ -98,7 +99,7 @@ export function createExpertSkills({ skills, mayUse }: WorkspaceSkills, experts:
     },
   };
   /** Named once in a chat already, and nobody was added: the thread starts all the same. */
-  const pointed = new Map<string, string>();
+  const pointed = new Set<string>();
 
   return {
     /** What a chat's reply gets of all this. Null: this isn't the owner's chat, or there are no skills. */
@@ -116,13 +117,14 @@ export function createExpertSkills({ skills, mayUse }: WorkspaceSkills, experts:
     },
 
     /** Someone was named that isn't here. When there are skills for it, says so instead of starting, once. */
-    async instead(identity: Identity | null, chatId: string, said: string, title: string): Promise<string | null> {
-      if (!said || !identity || !mayUse(identity) || pointed.get(chatId) === said.toLowerCase()) return null;
+    async instead(identity: Identity | null, chatId: string, said: string, title: string, canMake = false): Promise<string | null> {
+      if (!said || !identity || !mayUse(identity) || pointed.has(`${chatId} ${said.toLowerCase()}`)) return null;
       const found = await skills.find(said).catch(() => []);
       const also = found.length ? found : await skills.find(title).catch(() => []);
-      if (!also.length) return null;
-      pointed.set(chatId, said.toLowerCase());
-      return `${refused(`Nothing was started: there's no expert called ${said.slice(0, 40)} yet. If some of these skills are for that field, call ${ADD_EXPERT_TOOL} with them, then start the thread. If none is, start it with the closest expert that's here.`)}\n${listed(also)}`;
+      if (!also.length && !canMake) return null;
+      pointed.add(`${chatId} ${said.toLowerCase()}`);
+      if (!also.length) return refused(`Nothing was started: there's no expert called ${said.slice(0, 40)} yet, and no skills to make one from. If it takes someone from that field, call ${OFFER_SKILLS_TOOL} now. If an expert here does this work, or anyone could, start it with that one.`);
+      return `${refused(`Nothing was started: there's no expert called ${said.slice(0, 40)} yet. If some of these skills are for that field, call ${ADD_EXPERT_TOOL} with them, then start the thread. If none is, ${canMake ? `call ${OFFER_SKILLS_TOOL}` : "start it with the closest expert that's here"}.`)}\n${listed(also)}`;
     },
   };
 }

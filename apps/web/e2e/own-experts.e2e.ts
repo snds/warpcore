@@ -103,3 +103,20 @@ test("one the project's chat added is shown under its message, and can be change
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(card.getByRole("button", { name: "Change" })).toBeVisible();
 });
+
+test("a project's chat asks before it has skills made", async ({ page }) => {
+  const said = { id: "33333333-3333-4333-8333-000000000002", sessionId: PLANS.id, seq: 1, role: "assistant", content: "The contract needs someone who knows law, and nobody here does.", threads: null, status: "complete", toolCalls: [{ id: "c1", name: "offer_skills", arguments: JSON.stringify({ offer: ID, field: "Law" }) }], toolCallId: null, alias: "draft", model: null, routing: null, inputTokens: null, outputTokens: null, costUsd: null, createdAt: PLANS.createdAt };
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, `/c/${PLANS.id}`, [], { [PLANS.id]: [said] });
+  const answers: unknown[] = [];
+  await page.route("**/answers", (r) => {
+    answers.push(r.request().postDataJSON());
+    return r.fulfill({ status: 409, json: { error: { code: "conflict", message: "It was answered already." } } });
+  });
+  await expect(page.getByText("There are no skills for Law yet. Make some?")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Not now" })).toBeVisible();
+  await shot(page, "offer");
+  await clean(page);
+  await page.getByRole("button", { name: "Make them" }).click();
+  await expect.poll(() => answers).toEqual([{ callId: "c1", choice: "Make them" }]);
+});

@@ -106,6 +106,8 @@ export function createSkills(shelf: SkillShelf, now: () => number = Date.now) {
   return {
     /** Whether there are any at all. */
     any: async () => (await all()).length > 0,
+    /** Every one there is, with what it says it's for. */
+    all,
     find: async (wanted: string) => bestOf(await all(), wanted),
     /** The ones that are really there, in the order named. */
     named,
