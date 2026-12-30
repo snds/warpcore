@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
 import { EmptyState, FilterChip, FilterChipGroup, Icon, ListRow, SectionHeader } from "@unicron/ui";
-import { isTaskEnded, type Session, type TaskView } from "@warpcore/contracts";
+import { isTaskEnded, type MadeItem, type Session, type TaskView } from "@warpcore/contracts";
 import { useConversation } from "../chat/conversation-state";
 import { sessionPath, taskPath, type Route } from "../chat/route";
 import { UNTITLED_CHAT } from "../chat/title";
+import { useMade, MadeHere, MadeLink, madeByThread } from "./made-here";
 import { useProjects } from "../shell/projects";
 import { When } from "../shell/when";
 import { TaskRow } from "../tasks/task-row";
@@ -42,6 +43,8 @@ export function threadGroups(tasks: readonly TaskView[], chats: readonly Session
 /** Where a task's thread opens: its conversation, with the task beside it, or the task alone when it has none. */
 export const threadHref = (task: Pick<TaskView, "id" | "sessionId">) => (task.sessionId ? sessionPath(task.sessionId, { kind: "task", id: task.id }) : taskPath(task.id));
 
+const pictureOf = (item: MadeItem | undefined) => (item ? <MadeLink item={item} size="row" /> : undefined);
+
 /**
  * The project page's threads column, beside the open thread (Warpcore canvas, Project): the project's
  * name, its chat first ("Plans the work and starts threads"), the Open, Done and All chips, then the
@@ -61,6 +64,8 @@ export function ProjectThreads({ projectId, route, headless = false, inPanel = f
   const chat = own.find((s) => s.kind === "project_chat");
   const chats = own.filter((s) => s.kind !== "project_chat");
   const projectTasks = useMemo(() => (tasks ?? []).filter((t) => t.projectId === projectId), [tasks, projectId]);
+  const made = useMade(projectId, own);
+  const { byTask, byChat } = useMemo(() => madeByThread(made, projectTasks), [made, projectTasks]);
   const groups = threadGroups(projectTasks, chats, show);
 
   const openId = route.kind === "session" ? route.id : null;
@@ -85,22 +90,24 @@ export function ProjectThreads({ projectId, route, headless = false, inPanel = f
           </div>
         )}
       </div>
-      <div className={`flex flex-col gap-3 pt-2 pb-2 ${headless || inPanel ? "" : "px-3"}`}>
-        <FilterChipGroup overflow label="Show threads" value={show} onValueChange={(next) => setShow(next as ThreadsShow)}>
-          {SHOWS.map(({ value, label }) => (
-            <FilterChip key={value} value={value}>
-              {label}
-            </FilterChip>
-          ))}
-        </FilterChipGroup>
-      </div>
+      {/* One scroller for all of it, so See all can run as long as it needs. */}
       <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pb-6 pointer-fine:fade-y">
+        <MadeHere items={made} />
+        <div className={`flex flex-col gap-3 pt-2 pb-2 ${headless || inPanel ? "" : "px-3"}`}>
+          <FilterChipGroup overflow label="Show threads" value={show} onValueChange={(next) => setShow(next as ThreadsShow)}>
+            {SHOWS.map(({ value, label }) => (
+              <FilterChip key={value} value={value}>
+                {label}
+              </FilterChip>
+            ))}
+          </FilterChipGroup>
+        </div>
         {groups.length === 0 && <EmptyState size="sm" icon="chat" title={show === "done" ? "Nothing done yet" : "Nothing open"} />}
         {groups.map((group) => (
           <div key={group.key} data-thread-group={group.key}>
             <SectionHeader title={group.title} level={3} />
             <div role="list" aria-label={group.title}>
-              {group.tasks?.map((task) => <TaskRow key={task.id} task={task} selected={besideTask === task.id} href={threadHref(task)} />)}
+              {group.tasks?.map((task) => <TaskRow key={task.id} task={task} selected={besideTask === task.id} href={threadHref(task)} action={pictureOf(byTask.get(task.id))} />)}
               {group.chats?.map((s) => (
                 <ListRow
                   key={s.id}
@@ -112,6 +119,7 @@ export function ProjectThreads({ projectId, route, headless = false, inPanel = f
                   leading={<Icon name="chat" />}
                   title={s.title?.trim() || UNTITLED_CHAT}
                   status={<When at={s.updatedAt} />}
+                  action={pictureOf(byChat.get(s.id))}
                 />
               ))}
             </div>
