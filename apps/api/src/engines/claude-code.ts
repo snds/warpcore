@@ -188,9 +188,35 @@ export async function changedFiles(sandbox: SandboxHandle, base: string): Promis
   return changed;
 }
 
+/** Runs one git command: what it said, or null when it didn't work. */
+export type Git = (args: string[]) => Promise<string | null>;
+/**
+ * Stages everything. A repo inside the repo is staged as one entry, and once that's there, git looks inside it each
+ * time, which runs what that repo's own settings name. So those entries go first, and what the base had is put back.
+ */
+export async function stageAll(git: Git, base: string): Promise<boolean> {
+  const repos = (listed: string | null) => (listed ?? "").split("\0").filter((it) => it.startsWith("160000 "));
+  const pathOf = (entry: string) => entry.slice(entry.indexOf("\t") + 1);
+  const drop = async (paths: string[]) => {
+    for (let at = 0; at < paths.length; at += 200) if ((await git(["update-index", "--force-remove", "--", ...paths.slice(at, at + 200)])) === null) return false;
+    return true;
+  };
+  const inside = async () => repos(await git(["ls-files", "-s", "-z"])).map(pathOf);
+  const had = repos(await git(["ls-tree", "-r", "-z", base]));
+  if (!(await drop(await inside())) || (await git(["add", "-A"])) === null) return false;
+  if (!had.length) return true;
+  const again = new Set(await inside());
+  if (!(await drop(had.map(pathOf).filter((path) => again.has(path))))) return false;
+  for (const entry of had) await git(["update-index", "--add", "--cacheinfo", `160000,${entry.split(/\s/)[2]},${pathOf(entry)}`]);
+  return true;
+}
+
 /** Everything against the base, whether or not the engine committed it, and with new files. Reading it needs no config from the repo. */
 export async function captureDiff(sandbox: SandboxHandle, base: string): Promise<{ diff: string; overLimit: boolean }> {
-  await collect(sandbox, ["git", "add", "-A"]);
+  await stageAll(async (args) => {
+    const it = await collect(sandbox, ["git", ...args]);
+    return it.code === 0 ? it.text : null;
+  }, base);
   const diff = await collect(sandbox, ["git", "diff", "--cached", "--binary", "--no-ext-diff", "--no-textconv", base], MAX_DIFF);
   return { diff: diff.text, overLimit: diff.overLimit };
 }
@@ -204,7 +230,8 @@ const patchInVm: EnginePlace["patch"] = async (sandbox, diff) => {
 export async function restoreWork(sandbox: SandboxHandle, work: { base: string; diff: string } | null, writePatch = patchInVm): Promise<string> {
   const head = (await collect(sandbox, ["git", "rev-parse", "HEAD"])).text.trim();
   if (!/^[0-9a-f]{7,64}$/.test(head)) throw new Error("the sandbox's repo has no commit to start from");
-  if (!work) return head;
+  // Its own copy was kept, with the work in it, and `head` is what that stands on.
+  if (!work || sandbox.hasWork) return head;
 
   const known = (await collect(sandbox, ["git", "cat-file", "-e", work.base])).code === 0;
   const dirty = (await collect(sandbox, ["git", "status", "--porcelain"])).text.trim() !== "";

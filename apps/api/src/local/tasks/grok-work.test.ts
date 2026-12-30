@@ -109,7 +109,7 @@ function setUp(env: Record<string, string> = {}, { platform = "linux" as NodeJS.
 }
 
 describe.runIf(process.platform !== "win32")("Grok Build working in a repo on this computer", () => {
-  it("tries its limits first, then hands back a diff, and leaves nothing behind", async () => {
+  it("tries its limits first, then hands back a diff, and leaves only the work", async () => {
     const t = setUp();
     const events = await t.run();
     expect(engineStreamProblems(events)).toEqual([]);
@@ -117,7 +117,7 @@ describe.runIf(process.platform !== "win32")("Grok Build working in a repo on th
     expect(events.find((it) => it.type === "proposal")?.diff).toContain("b/new.txt");
     expect(events.flatMap((it) => (it.type === "step_started" ? [it.title] : []))).toEqual(["Read README.md", "Write new.txt"]);
     expect(t.onUsed).toHaveBeenCalledExactlyOnceWith([{ model: "grok-test", inputTokens: 11, outputTokens: 7, costUsd: null }]);
-    expect(readdirSync(join(t.dir, "tasks"))).toEqual([]);
+    expect(readdirSync(join(t.dir, "tasks", readdirSync(join(t.dir, "tasks"))[0]!)).sort()).toEqual(["review.git", "whole.json", "work"]);
     await vi.waitFor(() => expect([readdirSync(join(t.home, "sessions")), readdirSync(join(t.home, "asks"))]).toEqual([[], []]));
 
     const [tried, work] = t.heard();

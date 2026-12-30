@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { SandboxHandle } from "@warpcore/contracts";
-import { type EnginePlace, ENGINE_TOOLS, OPTIONS_NOTE } from "../../engines/claude-code";
+import { type EnginePlace, ENGINE_TOOLS, OPTIONS_NOTE, stageAll } from "../../engines/claude-code";
 import { codexOverrides } from "../../engines/codex";
 import { type SandboxClient, SandboxError } from "../../engines/sandbox-client";
 import { DATA_RULE } from "../../prompt/quote";
@@ -26,6 +26,9 @@ import { type Running, start } from "./run";
  * Codex for a ChatGPT plan, GitHub's Copilot, or Grok Build. What it changed leaves as a diff, as from a VM, and the person's own
  * copy of the repo is never touched.
  *
+ * The task's copy stays until its work is sent or discarded, so its next run carries on in it, with what it installed.
+ * What it changed is also in the database, so a copy that's gone, or isn't as it was left, is made again from there.
+ *
  * This holds less than a VM does, and Anthropic says so of its sandbox (code.claude.com/docs/en/sandboxing). What
  * there is: file tools stay in the task's folder, commands run in the agent's own sandbox (no writes outside, no reads
  * from the home folder, no network but npm). Where that sandbox doesn't exist, Claude Code gets no commands at all,
@@ -37,6 +40,9 @@ import { type Running, start } from "./run";
 const OLDEST = [2, 1, 345] as const;
 const DEADLINE_SECONDS = 2 * 3600;
 const FETCH_MS = 10 * 60_000;
+/** A kept copy's folder, and the file in it that says how a run left it. */
+const KEPT = "kept-";
+const WHOLE = "whole.json";
 
 export const TOO_OLD = "This needs a newer Claude Code. Update it on this computer, then start again.";
 export const noCodex = (name: string) => `${name} can't work in a repo on this computer yet. Claude Code can: sign in to it in Settings, under Providers.`;
@@ -148,8 +154,14 @@ export type OnComputer = { place: EnginePlace; blocked: Worker["blocked"] };
 
 export function createComputer(root: string, { claude, chatGpt = async () => null, copilot = async () => null, grok = async () => null, openRouter, repoDir = async () => null, signIn = async () => null, find = findProgram, ask: said = ask, platform = process.platform, env: more = {} }: ComputerParts): { sandboxes: SandboxClient; claude: OnComputer; chatGpt: OnComputer; copilot: OnComputer; grok: OnComputer; openRouter: OnComputer; stop: () => void } {
   const open = new Map<string, { stop: () => Promise<void>; kill: () => void }>();
+  /** Tasks whose copy is in use now. */
+  const inUse = new Set<string>();
+  const drop = (folder: string) => rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => undefined);
+  const copies = () => readdir(root).catch((): string[] => []);
   // Left by a run that ended with the app. One server holds this computer's folder, so nothing here is in use.
-  const swept = rm(root, { recursive: true, force: true }).catch(() => undefined);
+  const swept = copies().then(async (names) => {
+    for (const name of names) if (!name.startsWith(KEPT) || (await readFile(join(root, name, WHOLE)).catch(() => null)) === null) await drop(join(root, name));
+  });
 
   /** Without a sandbox for them, no commands: Windows, and a Linux without its two programs. */
   const canSandbox = async () => platform === "darwin" || (platform === "linux" && (await find("bwrap")) !== null && (await find("socat")) !== null);
@@ -172,19 +184,34 @@ export function createComputer(root: string, { claude, chatGpt = async () => nul
   const folderOf = (sandbox: Pick<SandboxHandle, "workdir">) => dirname(sandbox.workdir);
 
   const sandboxes: SandboxClient = {
-    async create({ repo, limits, gatewayKey = "" }) {
+    async keepOnly(tasks) {
+      await swept;
+      const wanted = new Set(tasks);
+      for (const name of await copies()) {
+        const task = name.slice(KEPT.length);
+        if (name.startsWith(KEPT) && !wanted.has(task) && !inUse.has(task)) await drop(join(root, name));
+      }
+    },
+    async create({ repo, limits, gatewayKey = "", keep }) {
       await swept;
       const git = await findGit();
       if (!git) throw new SandboxError("invalid", NO_GIT);
       await mkdir(root, { recursive: true, mode: 0o700 });
-      const folder = await mkdtemp(join(root, "task-"));
+      const kept = keep !== undefined && !inUse.has(keep) ? keep : null;
+      const folder = kept ? join(root, `${KEPT}${kept}`) : await mkdtemp(join(root, "task-"));
       // Claude Code's block on reads doesn't reach commands from a folder with one of these in its name.
       if (/[*?[\]{}]/.test(folder)) throw new SandboxError("invalid", "Work can't run from a home folder with brackets or stars in its name.");
       const workdir = join(folder, "work");
       const scratch = join(folder, "scratch");
       const gitDir = join(folder, "review.git");
       const running = new Set<Running>();
+      let ending = new Set<Running>();
       let stopped = false;
+      /** Set up, so what's in it is worth keeping. */
+      let whole = false;
+      /** An earlier run's work is in it. */
+      let carriesOn = false;
+      if (kept) inUse.add(kept);
 
       /**
        * Warpcore's own git reads the work through a git folder the task can't write to. The one inside the repo is the
@@ -196,22 +223,35 @@ export function createComputer(root: string, { claude, chatGpt = async () => nul
         void it.done.then(() => running.delete(it));
         return it;
       };
-      const runGit = async (args: string[], more: Record<string, string> = {}): Promise<boolean> => {
+      /** What git said, or null when it didn't work. */
+      const hearGit = async (args: string[], more: Record<string, string> = {}): Promise<string | null> => {
         const it = track(start(git, args, { cwd: workdir, env: { ...gitEnv, ...more } }));
         const timer = setTimeout(it.stop, FETCH_MS);
         let code = -1;
+        let text = "";
         try {
-          for await (const part of it) if (part.type === "exit") code = part.code;
+          for await (const part of it) {
+            if (part.type === "exit") code = part.code;
+            else if (part.type === "stdout") text += part.text;
+          }
         } catch {
           // Couldn't be started: not a success.
         } finally {
           clearTimeout(timer);
         }
-        return code === 0;
+        return code === 0 ? text : null;
+      };
+      const runGit = async (args: string[], more?: Record<string, string>) => (await hearGit(args, more)) !== null;
+      /** Which repo a copy is of, and everything in it by one name, so a file lost from it since shows. */
+      const asItIs = async () => {
+        const files = (await stageAll(hearGit, "HEAD")) ? await hearGit(["write-tree"]) : null;
+        if (!files) throw new Error("the copy couldn't be read");
+        return JSON.stringify({ repo, files: files.trim() });
       };
       const kill = () => {
         stopped = true;
         for (const it of running) it.stop();
+        ending = new Set([...ending, ...running]);
         running.clear();
       };
       const id = randomUUID();
@@ -225,7 +265,19 @@ export function createComputer(root: string, { claude, chatGpt = async () => nul
         grokOf.delete(workdir);
         trackOf.delete(workdir);
         // A program that's still closing can hold a file for a moment.
-        await rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => undefined);
+        try {
+          if (!kept || !whole) return await drop(folder);
+          await Promise.all([...ending].map((it) => it.done));
+          // Only the work stays. Git settings the task planted go with its git folder.
+          await rm(join(workdir, ".git"), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+          for (const name of await readdir(folder)) if (name !== "work" && name !== "review.git") await rm(join(folder, name), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+          await writeFile(join(folder, WHOLE), await asItIs(), { mode: 0o600 });
+        } catch {
+          // A copy in doubt is no use: the next run makes a new one.
+          await drop(folder);
+        } finally {
+          if (kept) inUse.delete(kept);
+        }
       };
       const deadline = setTimeout(kill, (limits?.deadlineSeconds ?? DEADLINE_SECONDS) * 1000);
       deadline.unref();
@@ -236,40 +288,58 @@ export function createComputer(root: string, { claude, chatGpt = async () => nul
       open.set(id, { stop, kill });
 
       try {
-        await Promise.all([mkdir(workdir), mkdir(scratch), mkdir(gitDir)]);
         const must = async (args: string[], words: string | null = null) => {
           if (!(await runGit(args))) throw new SandboxError("invalid", words);
         };
-        await must(["init", "-q"]);
-        // A repo inside the repo keeps its own settings, and git would run what they name to see if it changed.
-        for (const [name, value] of [["core.hooksPath", platform === "win32" ? "NUL" : "/dev/null"], ["core.fsmonitor", "false"], ["diff.ignoreSubmodules", "all"], ["core.bare", "false"], ["commit.gpgSign", "false"], ["gc.auto", "0"]] as const) await must(["config", name, value]);
-        await must(["symbolic-ref", "HEAD", "refs/heads/task"]);
-        if (repo) {
-          const name = /^https:\/\/github\.com\/([^/]+\/[^/]+?)(?:\.git)?\/?$/.exec(repo.remote)?.[1];
+        const name = repo ? /^https:\/\/github\.com\/([^/]+\/[^/]+?)(?:\.git)?\/?$/.exec(repo.remote)?.[1] : undefined;
+        const fetchBase = async ({ remote, baseRef }: { remote: string; baseRef: string }): Promise<boolean> => {
           const here = name ? await repoDir(name) : null;
           const fetched = async (from: string, ref: string, more?: Record<string, string>) => runGit(["fetch", "-q", "--depth", "1", "--no-tags", "--no-recurse-submodules", "--", from, ref], more);
           const signedIn = async () => {
             const token = name ? await signIn(name) : null;
-            return token !== null && fetched(repo.remote, repo.baseRef, withToken(token, gitEnv));
+            return token !== null && fetched(remote, baseRef, withToken(token, gitEnv));
           };
           const own = here ? ((await said(git, ["-C", here, "config", "--get", "remote.origin.url"]))?.trim() ?? null) : null;
-          const base = repo.baseRef.replace(/^refs\/heads\//, "");
+          const base = baseRef.replace(/^refs\/heads\//, "");
           // The repo's own address first, then with the sign-in Warpcore knows is its account's. Then as git reaches it from the person's copy, such as an SSH name, and last the
           // branch as that copy last saw it.
-          const got =
-            (await fetched(repo.remote, repo.baseRef)) ||
+          return (
+            (await fetched(remote, baseRef)) ||
             (await signedIn()) ||
-            (own !== null && own !== repo.remote && (await fetched(own, repo.baseRef))) ||
-            (here !== null && ((await fetched(here, `refs/remotes/origin/${base}`)) || (await fetched(here, `refs/heads/${base}`))));
-          if (!got) throw new SandboxError("invalid", NO_REPO_HERE);
-          await must(["reset", "-q", "--hard", "FETCH_HEAD"]);
+            (own !== null && own !== remote && (await fetched(own, baseRef))) ||
+            (here !== null && ((await fetched(here, `refs/remotes/origin/${base}`)) || (await fetched(here, `refs/heads/${base}`))))
+          );
+        };
+
+        const was = kept ? await readFile(join(folder, WHOLE), "utf8").catch(() => null) : null;
+        carriesOn = was !== null && was === (await asItIs().catch(() => null));
+        if (carriesOn) {
+          // Until this run ends well, it isn't known to be whole.
+          await rm(join(folder, WHOLE));
+          await mkdir(scratch);
+          if (repo && (await fetchBase(repo))) await catchUp(hearGit, folder);
         } else {
-          await must(["-c", "user.name=Warpcore", "-c", "user.email=tasks@warpcore.invalid", "commit", "-q", "--allow-empty", "-m", "Start"]);
+          if (kept) {
+            await rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+            await mkdir(folder, { mode: 0o700 });
+          }
+          await Promise.all([mkdir(workdir), mkdir(scratch), mkdir(gitDir)]);
+          await must(["init", "-q"]);
+          // A repo inside the repo keeps its own settings, and git would run what they name to see if it changed.
+          for (const [name, value] of [["core.hooksPath", platform === "win32" ? "NUL" : "/dev/null"], ["core.fsmonitor", "false"], ["diff.ignoreSubmodules", "all"], ["core.bare", "false"], ["commit.gpgSign", "false"], ["gc.auto", "0"]] as const) await must(["config", name, value]);
+          await must(["symbolic-ref", "HEAD", "refs/heads/task"]);
+          if (repo) {
+            if (!(await fetchBase(repo))) throw new SandboxError("invalid", NO_REPO_HERE);
+            await must(["reset", "-q", "--hard", "FETCH_HEAD"]);
+          } else {
+            await must(["-c", "user.name=Warpcore", "-c", "user.email=tasks@warpcore.invalid", "commit", "-q", "--allow-empty", "-m", "Start"]);
+          }
         }
         // The task's own, so its git commands work.
         await cp(gitDir, join(workdir, ".git"), { recursive: true });
         await rm(join(workdir, ".git", "FETCH_HEAD"), { force: true });
         if (stopped) throw new SandboxError("unavailable");
+        whole = true;
         const sandboxed = await canSandbox();
         await writeFile(join(folder, "settings.json"), JSON.stringify(settingsFor({ sandboxed, scratch })), { mode: 0o600 });
         await writeFile(join(folder, "note.md"), noteFor(sandboxed), { mode: 0o600 });
@@ -282,6 +352,7 @@ export function createComputer(root: string, { claude, chatGpt = async () => nul
       return {
         id,
         workdir,
+        ...(carriesOn && { hasWork: true }),
         // A plan's sign-in is its own program's to use. This is only a pass for Warpcore's own door.
         gateway: { baseUrl: "", apiKey: gatewayKey },
         stop,
@@ -501,6 +572,27 @@ export function createComputer(root: string, { claude, chatGpt = async () => nul
       door.stop();
     },
   };
+}
+
+/**
+ * The base branch moved on while the work waited. Brings that in under the work, all of it or none: when the same lines
+ * changed in both, the work stays on the base it had, and sending it says so.
+ */
+async function catchUp(git: (args: string[], more?: Record<string, string>) => Promise<string | null>, folder: string): Promise<void> {
+  const ok = async (...from: Parameters<typeof git>) => (await git(...from)) !== null;
+  if (await ok(["diff", "--quiet", "HEAD", "FETCH_HEAD"])) return;
+  const patch = join(folder, "work.patch");
+  // Tried beside the work first, in an index of its own.
+  const beside = { GIT_INDEX_FILE: join(folder, "beside.index") };
+  if (!(await stageAll(git, "HEAD")) || !(await ok(["read-tree", "FETCH_HEAD"], beside))) return;
+  if (!(await ok(["diff", "--cached", "--quiet", "HEAD"]))) {
+    if (!(await ok(["diff", "--cached", "--binary", "--no-ext-diff", "--no-textconv", `--output=${patch}`, "HEAD"]))) return;
+    if (!(await ok(["apply", "--cached", "--3way", "--whitespace=nowarn", patch], beside))) return;
+  }
+  const [ours, both] = [(await git(["write-tree"]))?.trim(), (await git(["write-tree"], beside))?.trim()];
+  // Refuses before it changes anything. Files git doesn't follow, such as installed packages, stay.
+  if (!ours || !both || !(await ok(["read-tree", "-m", "-u", ours, both]))) return;
+  if (!(await ok(["update-ref", "refs/heads/task", "FETCH_HEAD"]))) throw new Error("the work's base couldn't be set");
 }
 
 /** A Mac's own place for what can be made again: not backed up, and with no space in it, which some build tools can't take. */

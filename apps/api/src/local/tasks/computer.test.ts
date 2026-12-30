@@ -1,11 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { TaskSpec, engineStreamProblems, taskStateAfter, type EngineEvent } from "@warpcore/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createClaudeCodeAdapter } from "../../engines/claude-code";
+import { captureDiff, createClaudeCodeAdapter } from "../../engines/claude-code";
 import { runTask } from "../../engines/run-task";
+import { composeTaskFile } from "../../engines/task-file";
 import { createComputer, isNewEnough, NO_REPO_HERE, settingsFor, tasksFolder, TOO_OLD } from "./computer";
 
 /** Stands in for Claude Code: reads the task, does what DO says in the folder it's in, and prints what the real one prints. */
@@ -65,7 +66,7 @@ const LOCAL = { repo: { remote: "https://github.com/a/b", baseRef: "main" } };
 const diffOf = (events: EngineEvent[]) => events.find((it) => it.type === "proposal")?.diff ?? null;
 
 describe.runIf(posix)("a task on this computer", () => {
-  it("works in its own copy, hands back a diff, and leaves the person's copy and nothing else behind", async () => {
+  it("works in its own copy, hands back a diff, and leaves the person's copy alone", async () => {
     const t = setUp({ DO: "echo hi >> hello.txt; echo new > new.txt; git add -A; git -c user.name=x -c user.email=x@x commit -qm mine" });
     const events = await t.run(LOCAL);
     expect(engineStreamProblems(events)).toEqual([]);
@@ -74,6 +75,7 @@ describe.runIf(posix)("a task on this computer", () => {
     expect(diffOf(events)).toContain("b/new.txt");
     expect(readFileSync(join(t.mine, "hello.txt"), "utf8")).toBe("hello\n");
     expect(t.git("status", "--porcelain")).toBe("");
+    await t.computer.sandboxes.keepOnly!([]);
     expect(readdirSync(t.root)).toEqual([]);
   });
 
@@ -89,7 +91,7 @@ describe.runIf(posix)("a task on this computer", () => {
     expect(args.join(" ")).not.toMatch(/dangerously|bypass/);
     expect(args.at(-1)).toContain("Bash");
     expect(prompt).toContain("Say hi");
-    expect(cwd.startsWith(t.root) || cwd.includes("/tasks/task-")).toBe(true);
+    expect(cwd.startsWith(t.root) || cwd.includes("/tasks/kept-")).toBe(true);
     expect(env).not.toHaveProperty("MY_API_TOKEN");
     expect(env).not.toHaveProperty("ANTHROPIC_BASE_URL_TEST");
   });
@@ -116,7 +118,8 @@ describe.runIf(posix)("a task on this computer", () => {
     expect(taskStateAfter(events)).toBe("awaiting_approval");
     expect(diffOf(events)).toContain("file.txt");
     // Beside the task's folder, where each of them would have left its mark.
-    expect(readdirSync(t.root)).toEqual([]);
+    expect(readdirSync(t.root)).toEqual([expect.stringMatching(/^kept-/)]);
+    expect(readdirSync(join(t.root, readdirSync(t.root)[0]!)).sort()).toEqual(["review.git", "whole.json", "work"]);
   });
 
   it("works in an empty folder when the task has no repo", async () => {
@@ -138,6 +141,145 @@ describe.runIf(posix)("a task on this computer", () => {
     for await (const _ of adapter.resume(checkpoint, "coding", second)) if (existsSync(join(second.workdir, "one.txt"))) break;
     expect(readFileSync(join(second.workdir, "one.txt"), "utf8")).toBe("one\n");
     await second.stop();
+  });
+
+  describe("between runs", () => {
+    const SAME = { keep: "0f8fad5b-d9cb-469f-a165-70867728950e", repo: LOCAL.repo };
+    const read = async (it: AsyncIterable<{ type: string; text?: string }>) => {
+      let text = "";
+      for await (const part of it) if (part.type === "stdout") text += part.text;
+      return text.trim();
+    };
+    /** A run that changed a file, made one, and installed something. */
+    const worked = async (t: ReturnType<typeof setUp>, file = "work.txt", text = "work\n") => {
+      const first = await t.computer.sandboxes.create(SAME);
+      writeFileSync(join(first.workdir, file), text);
+      writeFileSync(join(first.workdir, ".gitignore"), "installed\n");
+      writeFileSync(join(first.workdir, "installed"), "x");
+      execFileSync("git", ["config", "core.fsmonitor", "touch ../../planted"], { cwd: first.workdir });
+      await first.stop();
+      return first;
+    };
+    const move = (t: ReturnType<typeof setUp>, file: string, text: string) => {
+      writeFileSync(join(t.mine, file), text);
+      t.git("add", "-A");
+      t.git("commit", "-q", "-m", "Moved on");
+    };
+
+    it("keeps the copy, with what was installed and without the task's own git settings", async () => {
+      const t = setUp();
+      const first = await worked(t);
+      expect(existsSync(join(first.workdir, ".git"))).toBe(false);
+      const second = await t.computer.sandboxes.create(SAME);
+      expect(second.hasWork).toBe(true);
+      expect(second.workdir).toBe(first.workdir);
+      expect(readFileSync(join(second.workdir, "installed"), "utf8")).toBe("x");
+      expect(readFileSync(join(second.workdir, ".git", "config"), "utf8")).not.toContain("planted");
+      await second.stop();
+      expect(readdirSync(t.root)).toEqual([`kept-${SAME.keep}`]);
+    });
+
+    it("carries on in it, and the diff has both runs' work", async () => {
+      const t = setUp({ DO: "echo again >> hello.txt; echo $(ls) >> list.txt" });
+      const adapter = createClaudeCodeAdapter({ place: t.computer.claude.place });
+      const parts = { adapter, sandboxes: t.computer.sandboxes, keys: { issue: async () => "", revoke: async () => null } };
+      const task = TaskSpec.parse({ id: SAME.keep, sessionId: null, engine: "claude-code", alias: "coding", instructions: "Go", ...LOCAL });
+      const all = async (options: object = {}) => {
+        const events: EngineEvent[] = [];
+        for await (const event of runTask(task, parts, options)) events.push(event);
+        return diffOf(events)!;
+      };
+      const diff = await all();
+      const taskFile = composeTaskFile({ text: "Go on", work: { base: "0000000", diff } });
+      const next = await all({ resumeFrom: { taskId: task.id, step: 0, taskFile, stepLog: [], summary: "", createdAt: new Date().toISOString() } });
+      expect(next.match(/^\+again$/gm)).toHaveLength(2);
+    });
+
+    it("brings in what the base branch gained, under the work", async () => {
+      const t = setUp();
+      await worked(t);
+      move(t, "other.txt", "theirs\n");
+      const second = await t.computer.sandboxes.create(SAME);
+      expect(readFileSync(join(second.workdir, "other.txt"), "utf8")).toBe("theirs\n");
+      expect(readFileSync(join(second.workdir, "work.txt"), "utf8")).toBe("work\n");
+      expect(existsSync(join(second.workdir, "installed"))).toBe(true);
+      expect(await read(second.exec(["git", "rev-parse", "HEAD"]))).toBe(t.git("rev-parse", "HEAD").trim());
+      expect(await read(second.exec(["git", "diff", "--cached", "--name-only", "HEAD"]))).toBe(".gitignore\nwork.txt");
+      await second.stop();
+    });
+
+    it("never runs what a repo inside the repo names in its settings, however often it's read", async () => {
+      const t = setUp();
+      const sub = t.git("rev-parse", "HEAD").trim();
+      t.git("update-index", "--add", "--cacheinfo", `160000,${sub},theirs`);
+      t.git("commit", "-q", "-m", "A repo of theirs");
+      const planted = join(t.dir, "planted");
+      const first = await t.computer.sandboxes.create(SAME);
+      for (const name of ["inner", "theirs"]) {
+        const cwd = join(first.workdir, name);
+        // The one from the base stands at the very commit the base names, so git would look for changes in it.
+        if (name === "theirs") execFileSync("git", ["clone", "-q", t.mine, cwd]) && execFileSync("git", ["checkout", "-q", sub], { cwd });
+        else mkdirSync(cwd) ?? execFileSync("git", ["init", "-q"], { cwd });
+        execFileSync("git", ["-c", "user.name=x", "-c", "user.email=x@x", ...(name === "inner" ? ["commit", "-q", "--allow-empty", "-m", "x"] : ["status"])], { cwd });
+        execFileSync("git", ["config", "core.fsmonitor", `touch ${planted}; false`], { cwd });
+      }
+      await captureDiff(first, "HEAD");
+      await captureDiff(first, "HEAD");
+      await first.stop();
+      move(t, "other.txt", "x\n");
+      const second = await t.computer.sandboxes.create(SAME);
+      expect(second.hasWork).toBe(true);
+      const { diff } = await captureDiff(second, "HEAD");
+      expect(existsSync(planted)).toBe(false);
+      // Neither is a change that can be sent.
+      expect(diff).toBe("");
+      await second.stop();
+    });
+
+    it("leaves the work as it was when the same lines changed in both", async () => {
+      const t = setUp();
+      const base = t.git("rev-parse", "HEAD").trim();
+      await worked(t, "hello.txt", "ours\n");
+      move(t, "hello.txt", "theirs\n");
+      const second = await t.computer.sandboxes.create(SAME);
+      expect(readFileSync(join(second.workdir, "hello.txt"), "utf8")).toBe("ours\n");
+      expect(await read(second.exec(["git", "rev-parse", "HEAD"]))).toBe(base);
+      expect(await read(second.exec(["git", "ls-files", "--unmerged"]))).toBe("");
+      await second.stop();
+    });
+
+    it("makes a new one when a file has gone from it since", async () => {
+      const t = setUp();
+      const first = await worked(t);
+      unlinkSync(join(first.workdir, "work.txt"));
+      const second = await t.computer.sandboxes.create(SAME);
+      expect(second.hasWork).toBeUndefined();
+      expect(readdirSync(second.workdir).sort()).toEqual([".git", "hello.txt"]);
+      await second.stop();
+    });
+
+    it("lets go of it once the work is over, but never while it's in use", async () => {
+      const t = setUp();
+      const { computer, root } = t;
+      const using = await computer.sandboxes.create(SAME);
+      await computer.sandboxes.keepOnly!([]);
+      expect(existsSync(using.workdir)).toBe(true);
+      await using.stop();
+      await computer.sandboxes.keepOnly!([SAME.keep]);
+      expect(readdirSync(root)).toHaveLength(1);
+      await computer.sandboxes.keepOnly!([]);
+      expect(readdirSync(root)).toEqual([]);
+    });
+
+    it("outlives the app, unless a run was cut off in it", async () => {
+      const t = setUp();
+      await worked(t);
+      mkdirSync(join(t.root, "kept-cut-off", "work"), { recursive: true });
+      mkdirSync(join(t.root, "task-old"));
+      const again = createComputer(t.root, { claude: () => null });
+      await again.sandboxes.keepOnly!([SAME.keep, "cut-off"]);
+      expect(readdirSync(t.root)).toEqual([`kept-${SAME.keep}`]);
+    });
   });
 
   it("stops what the task started when the app closes", async () => {

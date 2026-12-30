@@ -41,6 +41,7 @@ function traced(sandbox: SandboxHandle, span: RunSpan): SandboxHandle {
     id: sandbox.id,
     workdir: sandbox.workdir,
     gateway: sandbox.gateway,
+    ...(sandbox.hasWork && { hasWork: true }),
     exec: (command, options = {}) => sandbox.exec(command, { ...options, env: { ...options.env, TRACEPARENT } }),
   };
 }
@@ -64,7 +65,7 @@ export async function* runTask(
   let spent: number | null = null;
   let spendWatch: ReturnType<typeof watchSpend> | null = null;
   try {
-    sandbox = await parts.sandboxes.create({ repo: task.repo, gatewayKey: key, limits: { ...options.limits, deadlineSeconds: deadline }, ...(options.sources?.length ? { sources: options.sources } : {}) });
+    sandbox = await parts.sandboxes.create({ keep: task.id, repo: task.repo, gatewayKey: key, limits: { ...options.limits, deadlineSeconds: deadline }, ...(options.sources?.length ? { sources: options.sources } : {}) });
     const inside = traced(sandbox, span);
     const stream = options.resumeFrom ? parts.adapter.resume(options.resumeFrom, task.alias, inside) : parts.adapter.start(task, inside);
     const { spendOf } = parts;

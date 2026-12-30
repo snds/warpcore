@@ -117,7 +117,9 @@ const sandboxes: SandboxClient = {
     created.push({ repo: input.repo, ...(input.sources ? { sources: input.sources } : {}) });
     return { id: "s", workdir: "/work", gateway: { baseUrl: "http://gw", apiKey: "placeholder" }, exec: async function* () {}, stop: async () => undefined };
   },
+  keepOnly: async (tasks) => void (wanted = tasks),
 };
+let wanted: string[] = [];
 const keys: TaskKeys = { issue: async () => "sk-task", revoke: async () => 0.01 };
 const SOURCE: TaskSource = { id: "src", scheme: "https", host: "gitlab.example.com", pathPrefix: "/team/" };
 
@@ -168,6 +170,23 @@ beforeEach(async () => {
 });
 
 describe("tasks", () => {
+  it("keeps a task's copy of its repo while its changes wait, and lets go once they're discarded", async () => {
+    const { call, runner } = setup();
+    const sessionId = await newSession(call);
+    engine.scripts = [proposes];
+    const { id } = (await call("alice", "POST", `/sessions/${sessionId}/tasks`, { instructions: "Say hi", repo: REPO })).body.task;
+    await runner.sweep();
+    // Planned: nothing was made yet.
+    expect(wanted).toEqual([]);
+    await runner.start(id);
+    await runner.settled();
+    await runner.sweep();
+    expect(wanted).toEqual([id]);
+    await runner.reject(id);
+    await runner.sweep();
+    expect(wanted).toEqual([]);
+  });
+
   it("shows the plan first and never starts on its own", async () => {
     const { call, runner } = setup();
     const sessionId = await newSession(call);

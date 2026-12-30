@@ -58,14 +58,14 @@ function setUp(env: Record<string, string> = {}, { signedIn = true, platform = "
 }
 
 describe.runIf(process.platform !== "win32")("ChatGPT working in a repo on this computer", () => {
-  it("hands back a diff, counts what it used, and leaves nothing behind", async () => {
+  it("hands back a diff, counts what it used, and leaves only the work", async () => {
     const t = setUp({ DO: "echo new > new.txt" });
     const events = await t.run();
     expect(engineStreamProblems(events)).toEqual([]);
     expect(taskStateAfter(events)).toBe("awaiting_approval");
     expect(events.find((it) => it.type === "proposal")?.diff).toContain("b/new.txt");
     expect(t.onUsed).toHaveBeenCalledExactlyOnceWith([{ model: "auto", inputTokens: 100, outputTokens: 7, costUsd: null }]);
-    expect(readdirSync(t.root)).toEqual([]);
+    expect(readdirSync(join(t.root, readdirSync(t.root)[0]!)).sort()).toEqual(["review.git", "whole.json", "work"]);
   });
 
   it("tries its limits first, then works held in by the same ones", async () => {
@@ -87,7 +87,7 @@ describe.runIf(process.platform !== "win32")("ChatGPT working in a repo on this 
     // What current models run commands through has to stay on.
     expect(said).not.toMatch(/features\.(code_mode_host|shell_tool|unified_exec)=false/);
     expect(work!.prompt).toContain("Say hi");
-    expect(work!.cwd).toContain("/tasks/task-");
+    expect(work!.cwd).toContain("/tasks/kept-");
     expect(work!.env).not.toHaveProperty("MY_API_TOKEN");
     expect(work!.env.CODEX_HOME).toBe(join(t.dir, "home"));
   });
@@ -136,7 +136,7 @@ describe.runIf(process.platform !== "win32")("OpenRouter working in a repo on th
     expect(work!.args).toEqual(expect.arrayContaining(['model_providers.warpcore.base_url="http://127.0.0.1:1/v1"', 'default_permissions="warpcore"', 'shell_environment_policy.exclude=["WARPCORE_*"]']));
     expect(work!.args.join("\n")).not.toContain("a-pass");
     expect(work!.env.WARPCORE_GATEWAY_KEY).toBe("a-pass");
-    expect(work!.env.CODEX_HOME).toMatch(/tasks\/task-[^/]+\/codex$/);
+    expect(work!.env.CODEX_HOME).toMatch(/tasks\/kept-[^/]+\/codex$/);
   });
 
   it("doesn't start on a plan that may train on the repo", async () => {

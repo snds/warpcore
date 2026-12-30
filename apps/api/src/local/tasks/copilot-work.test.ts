@@ -36,7 +36,7 @@ function setUp(env: Record<string, string> = {}, { platform = "linux" as NodeJS.
 }
 
 describe.runIf(process.platform !== "win32")("GitHub Copilot working in a repo on this computer", () => {
-  it("tries its limits first, then hands back a diff, and leaves nothing behind", async () => {
+  it("tries its limits first, then hands back a diff, and leaves only the work", async () => {
     const t = setUp({ DO: "echo new > new.txt; echo made" });
     const events = await t.run();
     expect(engineStreamProblems(events)).toEqual([]);
@@ -44,7 +44,7 @@ describe.runIf(process.platform !== "win32")("GitHub Copilot working in a repo o
     expect(events.find((it) => it.type === "proposal")?.diff).toContain("b/new.txt");
     expect(events.find((it) => it.type === "command_output")).toMatchObject({ stream: "stdout", text: "made" });
     expect(t.onUsed).toHaveBeenCalledExactlyOnceWith([{ model: "gpt-test", inputTokens: 100, outputTokens: 7, costUsd: null }]);
-    expect(readdirSync(join(t.dir, "tasks"))).toEqual([]);
+    expect(readdirSync(join(t.dir, "tasks", readdirSync(join(t.dir, "tasks"))[0]!)).sort()).toEqual(["review.git", "whole.json", "work"]);
     await vi.waitFor(() => expect(readdirSync(join(t.folder, "home", "session-state"))).toEqual([]));
 
     const [tried, work] = t.heard();

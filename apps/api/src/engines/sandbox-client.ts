@@ -10,7 +10,9 @@ export type SandboxLimits = { memoryMb?: number; cpus?: number; workDiskGb?: num
 
 export type SandboxClient = {
   /** The key goes to the manager, which adds it to model calls outside the VM. It doesn't come back. */
-  create(input: { repo: { remote: string; baseRef: string } | null; gatewayKey?: string; limits?: SandboxLimits; sources?: TaskSource[] }): Promise<RemoteSandbox>;
+  create(input: { repo: { remote: string; baseRef: string } | null; gatewayKey?: string; limits?: SandboxLimits; sources?: TaskSource[]; /** The task whose copy of the repo this is. Where copies are kept, its next run carries on in the same one. */ keep?: string }): Promise<RemoteSandbox>;
+  /** Removes every kept copy but these tasks'. A VM keeps none. */
+  keepOnly?(tasks: string[]): Promise<void>;
 };
 
 export class SandboxError extends Error {
@@ -109,7 +111,7 @@ export function createSandboxClient(config: { url: string; token: string }, fetc
   }
 
   return {
-    async create(input) {
+    async create({ keep: _keep, ...input }) {
       let response: Response;
       try {
         response = await fetchFn(`${config.url}/sandboxes`, { method: "POST", headers, body: JSON.stringify(input), signal: AbortSignal.timeout(CREATE_TIMEOUT_MS) });

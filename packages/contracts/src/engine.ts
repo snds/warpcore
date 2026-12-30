@@ -121,6 +121,8 @@ export type SandboxOutput = { type: "stdout" | "stderr"; text: string } | { type
  * checkpoint, a log or the browser, which is why it has no schema.
  */
 export interface SandboxHandle {
+  /** This task worked here before, and what it did is still in place. */
+  readonly hasWork?: boolean;
   id: string;
   /** Where the repo is mounted. */
   workdir: string;
