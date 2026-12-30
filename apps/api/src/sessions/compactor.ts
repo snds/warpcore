@@ -1,4 +1,5 @@
 import { BRING_IN_TOOL, crewIn, type Message } from "@warpcore/contracts";
+import { GOAL_TOOL } from "@warpcore/contracts/project-asks";
 import { questionIn } from "@warpcore/contracts/question";
 import type { ChatMessage, Gateway } from "../gateway";
 import { QUOTED_SOURCES, quoteData } from "../prompt/quote";
@@ -52,6 +53,8 @@ function wordsOf(message: Spoken): string {
   // What was asked is part of what was said: an answer like "Settings" means nothing without it.
   const asked = questionIn(message.toolCalls);
   if (asked) return [message.content.trim(), `You asked: ${asked.question} (${asked.choices.map((it) => it.label).join(", ")})`].filter(Boolean).join("\n\n");
+  const goal = message.toolCalls?.find((call) => call.name === GOAL_TOOL);
+  if (goal && !message.content.trim()) return "You planned a shared goal, shown to the person as a list.";
   // What another project asked is a model's words, however it reads: quoted, never an instruction.
   const from = message.threads?.find((it) => it.way === "from" && it.ask);
   if (from) return quoteData(`${QUOTED_SOURCES.linkedRequest}, from ${from.project ?? "another project"}`, message.content);

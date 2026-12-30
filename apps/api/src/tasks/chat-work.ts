@@ -111,6 +111,13 @@ export function createChatWork({ sessions, tasks, runner, gateway, taskCap, work
       return last !== null && (GOING.has(last.state) || last.state === "needs_you");
     },
 
+    /** Stops what's under way in this chat. Changes that already wait for the person stay. */
+    async stop(sessionId: string): Promise<void> {
+      const last = await tasks.lastAsked(sessionId);
+      // It may end by itself in between.
+      if (last && GOING.has(last.state)) await runner.stop(last.id).catch(() => undefined);
+    },
+
     /** Told each time a chat's work stops, with nothing more said for it to go on with. */
     whenOver(tell: NonNullable<typeof over>) {
       over = tell;

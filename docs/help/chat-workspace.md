@@ -85,6 +85,16 @@ files belong to, then the Checker. A small change to styles or words goes straig
 problem, the work goes back, twice at most. The card then says who passed it and what's still open. You're the only
 one who approves.
 
+## A goal several projects share
+
+Ask for something that takes more than one project, in any of their project chats. That project plans who does
+what, and offers to lead it. Open a part to read what it's told to do.
+
+- **Start it** is your one OK for the whole list. Each part starts by itself once the ones it needs are done.
+- **Change it** lets you say what's different. A new list takes the old one's place.
+- **Try again** is on a part that couldn't finish. The parts that need it wait.
+- **Stop** ends what's under way. What's already made stays.
+
 ## The panel
 
 What goes with this chat, on the right. **Show panel** at the end of the title bar opens it, and

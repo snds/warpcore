@@ -414,6 +414,13 @@
       "when": 1798588243735,
       "tag": "0058_session_expert",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1798600938861,
+      "tag": "0059_shared_goals",
+      "breakpoints": true
     }
   ]
 }

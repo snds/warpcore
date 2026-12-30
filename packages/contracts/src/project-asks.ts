@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { Question } from "./question-shape";
 
+// What projects ask of each other for a goal they share.
+export * from "./goals";
+
 /** How something one project asked of another stands. The last five are ends. */
 export const ProjectAskState = z.enum(["draft", "sent", "working", "needs_you", "answered", "cant", "no_answer", "declined", "taken_back"]);
 export type ProjectAskState = z.infer<typeof ProjectAskState>;

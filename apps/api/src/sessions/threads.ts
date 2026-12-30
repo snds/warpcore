@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { Db } from "../db/client";
 import { asks, messages, projects, sessions, tasks, type AskState } from "../db/schema";
 import { QUOTED_SOURCES, quoteData } from "../prompt/quote";
+import { createGoals, partToCome } from "./goals";
 import { createProjectAsks } from "./project-asks";
 import { EXPERT_CHOICES, expertCalled } from "./experts";
 import type { ChatTool } from "./replies";
@@ -53,7 +54,7 @@ export type Starter = {
   /** Something was queued just as the chat went quiet: it goes now. */
   drain: (ownerSub: string, chatId: string) => void;
   /** Stops the reply on another project's ask, and whatever these threads are saying. */
-  stop: (ownerSub: string, askId: string, threadIds: string[]) => Promise<void>;
+  stop: (ownerSub: string, askId: string | null, threadIds: string[]) => Promise<void>;
 };
 
 const StartArgs = z.object({ title: z.string().trim().min(1).max(500), instructions: z.string().trim().min(1).max(100_000), expert: z.string().trim().max(100).nullish(), repo: z.string().trim().max(2048).nullish() });
@@ -126,6 +127,31 @@ export function createThreads(db: Db, store: SessionStore, chatOf: (ownerSub: st
     return reason;
   }
 
+  /** A new thread with its first words, or why there's none. */
+  async function open(ownerSub: string, chat: Session, how: { title: string; words: string; expert: string; repo: TaskRepo | null; alias: string; identity: Identity | null; forAskId: string | null }): Promise<{ id: string } | { reason: string }> {
+    const made = await store.create(ownerSub, { partition: chat.partition, ...(how.repo && { repo: how.repo }) });
+    await store.update(ownerSub, made.id, { projectId: chat.projectId, expert: expertCalled(how.expert) ?? "general", ...(chat.budgetId && { budgetId: chat.budgetId }) });
+    await store.autoName(ownerSub, made.id, how.title);
+    const reason = await give(ownerSub, chat, made.id, how.words, aliasFor(how.repo, how.alias), how.identity, how.forAskId);
+    if (!reason) return { id: made.id };
+    await store.remove(ownerSub, made.id);
+    return { reason };
+  }
+  const aliasFor = (repo: TaskRepo | null, alias: string) => (repo && starter!.knows(DEFAULT_TASK_ALIAS) ? DEFAULT_TASK_ALIAS : alias);
+  const NO_REPO = "That repo can't be used: it must be an https address, with no sign-in in it.";
+  const repoCalled = (chat: Session, known: TaskRepo[], remote: string): TaskRepo | null =>
+    TaskRepo.safeParse([...(chat.repo ? [chat.repo] : []), ...known].find((it) => it.remote === remote) ?? { remote }).data ?? null;
+
+  const goals = createGoals(db, store, between, {
+    open,
+    repoCalled: async (ownerSub, chat, remote) => repoCalled(chat, (await projectOf(ownerSub, chat.projectId))?.repos ?? [], remote) ?? NO_REPO,
+    say: async (ownerSub, chat, threadId, words, alias, identity) => give(ownerSub, chat, threadId, words, aliasFor((await store.get(ownerSub, threadId))?.repo ?? null, alias), identity, null),
+    stop: async (ownerSub, chatId, threadIds) => {
+      await db.update(asks).set({ state: "stopped", updatedAt: sql`now()`, toldAt: sql`now()` }).where(and(eq(asks.ownerSub, ownerSub), eq(asks.fromSessionId, chatId), inArray(asks.toSessionId, threadIds), inArray(asks.state, ["working", "needs_you"])));
+      await starter?.stop(ownerSub, null, threadIds);
+    },
+  });
+
   /** What a thread waits on when it would ask another project. */
   const permitOf = async (threadId: string) => {
     const { permit } = await between.waiting(threadId);
@@ -155,27 +181,18 @@ export function createThreads(db: Db, store: SessionStore, chatOf: (ownerSub: st
       const chat = await store.get(call.ownerSub, call.sessionId);
       const project = await projectOf(call.ownerSub, chat?.projectId ?? null);
       if (!chat || !project || !starter || !call.reply) return refused("Threads can't be started here.");
-      const stop = await full(chat.id);
+      const stop = (call.reply.telling && (await partToCome(db, chat.id, project.id))) || (await full(chat.id));
       if (stop) return refused(stop);
       // A model that leaves it out, or makes one up, still gets its thread: one nobody in particular is in charge of.
       const expert = expertCalled(args.expert ?? "") ?? "general";
       let repo: TaskRepo | null = null;
       if (args.repo) {
-        const known = [...(chat.repo ? [chat.repo] : []), ...project.repos].find((it) => it.remote === args.repo);
-        const given = TaskRepo.safeParse(known ?? { remote: args.repo });
-        if (!given.success) return refused("That repo can't be used: it must be an https address, with no sign-in in it.");
-        repo = given.data;
+        repo = repoCalled(chat, project.repos, args.repo);
+        if (!repo) return refused(NO_REPO);
       }
       const title = args.title.slice(0, TITLE_CHARS);
-      const made = await store.create(call.ownerSub, { partition: chat.partition, ...(repo && { repo }) });
-      await store.update(call.ownerSub, made.id, { projectId: project.id, expert, ...(chat.budgetId && { budgetId: chat.budgetId }) });
-      await store.autoName(call.ownerSub, made.id, title);
-      const alias = repo && starter.knows(DEFAULT_TASK_ALIAS) ? DEFAULT_TASK_ALIAS : call.reply.alias;
-      const reason = await give(call.ownerSub, chat, made.id, args.instructions, alias, call.identity, call.reply.forAsk ?? null);
-      if (reason) {
-        await store.remove(call.ownerSub, made.id);
-        return refused(reason);
-      }
+      const made = await open(call.ownerSub, chat, { title, words: args.instructions, expert, repo, alias: call.reply.alias, identity: call.identity, forAskId: call.reply.forAsk ?? null });
+      if ("reason" in made) return refused(made.reason);
       call.reply.link({ id: made.id, way: "started", title });
       return JSON.stringify({ started: true, thread: made.id, title, expert });
     },
@@ -210,13 +227,16 @@ export function createThreads(db: Db, store: SessionStore, chatOf: (ownerSub: st
   };
 
   return {
-    tools: [startThread, sendToThread, ...between.tools],
+    tools: [startThread, sendToThread, goals.tool, ...between.tools],
     /** How this project and others ask each other. */
     between,
+    /** Goals this project leads and shares with others. */
+    goals,
 
     startWith(it: Starter, ended: (ownerSub: string, chatId: string) => void) {
       starter = it;
-      between.startWith(it, ended);
+      // A shared goal hears first, so its next part is on its way when its chat is told.
+      between.startWith(it, (ownerSub, chatId) => void goals.moved(ownerSub, chatId).finally(() => ended(ownerSub, chatId)));
     },
 
     /** What the project's chat knows of its repos and threads before it answers. */
@@ -261,6 +281,7 @@ export function createThreads(db: Db, store: SessionStore, chatOf: (ownerSub: st
         .set({ state, words: words?.slice(0, WORDS_CHARS) ?? null, updatedAt: sql`now()`, toldAt: state === "stopped" ? sql`now()` : null })
         .where(and(eq(asks.ownerSub, ownerSub), eq(asks.toSessionId, threadId), inArray(asks.state, ["working", "needs_you"])))
         .returning({ chat: asks.fromSessionId });
+      for (const chat of new Set(rows.map((it) => it.chat))) await goals.moved(ownerSub, chat);
       return state === "stopped" ? [] : [...new Set(rows.map((it) => it.chat))];
     },
 

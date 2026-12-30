@@ -6,10 +6,10 @@ import { clockTime, meta } from "../shell/format";
 import { useLongPress } from "../shell/long-press";
 import { handoffParts } from "./handoff";
 import { useContextControls } from "./panel-state";
-import { quoteLine, quotedParts } from "./reply-quote";
+import { quoteLine, quotedParts, withoutMarks } from "./reply-quote";
 import { modelName, usd } from "./provenance";
 import { ReplyBlocks } from "../artifacts/html-block";
-import { askFormsOf, crewCallsOf, nearMissCallOf, questionCallOf } from "./ask-forms-of";
+import { askFormsOf, crewCallsOf, goalCallOf, nearMissCallOf, questionCallOf } from "./ask-forms-of";
 import { SourceChips } from "./source-chips";
 import { ThreadLinks } from "./thread-links";
 import { StreamingText } from "./streaming-text";
@@ -22,6 +22,7 @@ const ProjectAsks = lazy(() => import("./project-ask").then((m) => ({ default: m
 const IncomingAsk = lazy(() => import("./project-ask").then((m) => ({ default: m.IncomingAsk })));
 const NearMissCard = lazy(() => import("./near-miss-card").then((m) => ({ default: m.NearMissCard })));
 const Crew = lazy(() => import("./crew").then((m) => ({ default: m.Crew })));
+const SharedGoal = lazy(() => import("./shared-goal").then((m) => ({ default: m.SharedGoal })));
 const AskFormCall = lazy(() => import("./ask-form").then((m) => ({ default: m.AskFormCall })));
 
 /** How a reply ended, after its text (Warpcore U-07). */
@@ -241,6 +242,7 @@ function Bubble({ message, onEdit, onReply, error, retry, onAnswer, askFollowedB
     );
   const asks = questionCallOf(message);
   const near = nearMissCallOf(message);
+  const goal = goalCallOf(message);
   const handoff = message.role === "user" ? handoffParts(message.content) : null;
   if (handoff) {
     // A moved conversation: Warpcore brought it in, so it's not the person's own words and has no Edit.
@@ -300,6 +302,8 @@ function Bubble({ message, onEdit, onReply, error, retry, onAnswer, askFollowedB
             <AboutLine about={message.about} />
             {message.content}
           </div>
+        ) : message.threads ? (
+          withoutMarks(message.content)
         ) : (
           message.content
         )}
@@ -335,6 +339,11 @@ function Bubble({ message, onEdit, onReply, error, retry, onAnswer, askFollowedB
           <Crew call={call} ended />
         </Suspense>
       ))}
+      {goal && (
+        <Suspense fallback={null}>
+          <SharedGoal call={goal} sessionId={message.sessionId} />
+        </Suspense>
+      )}
       {askFormsOf(message).map((call) => (
         <Suspense key={call.id} fallback={null}>
           <AskFormCall call={call} open={Boolean(onAnswer)} onAnswer={onAnswer} followedBy={askFollowedBy} />

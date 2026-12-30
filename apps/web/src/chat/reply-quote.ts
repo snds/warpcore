@@ -64,3 +64,6 @@ export function quotedParts(content: string): { quote: string; body: string } | 
   const body = lines.slice(at + 1).join("\n").trim();
   return quote && body ? { quote, body } : null;
 }
+
+/** What a project's chat gave its thread, without the marks that tell a model which words are another project's. */
+export const withoutMarks = (content: string) => content.replace(/<\/?quoted-data[^>]*>\n?/g, "").trim();
