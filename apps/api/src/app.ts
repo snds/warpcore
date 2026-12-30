@@ -41,6 +41,7 @@ import { automationRoutes } from "./automations/routes";
 import { setReminderTool } from "./automations/chat-tool";
 import type { AutomationStore } from "./automations/store";
 import { CHECKIN_ALIAS, checkinRunner } from "./automations/checkin";
+import { scheduledFactoryRunner } from "./automations/factory-runner";
 import { githubName, scheduledTaskRunner } from "./automations/task-runner";
 import type { AutomationRuntime } from "./automations/scheduler";
 import type { ProjectStore } from "./projects/store";
@@ -240,6 +241,7 @@ export function createApp(
       return known.includes(CHECKIN_ALIAS) ? CHECKIN_ALIAS : (known[0] ?? null);
     };
     automationRuntime.checkin = checkinRunner({ sessions: store, replies, alias });
+    if (threads) automationRuntime.factory = scheduledFactoryRunner({ factories: threads.factories, alias });
   }
   if (automationRuntime && tasks) {
     // Its repo is kept without a branch, so the repo's own is found when it runs: from the person's projects, else this computer's copy.

@@ -73,7 +73,7 @@ export function setReminderTool(parts: { store: AutomationStore; clock?: () => D
       if (!nextRun(made.schedule, clock())) return JSON.stringify({ set: false, reason: "That time has already passed.", now: clock().toISOString() });
       try {
         const row = await parts.store.create(call.ownerSub, { kind: "reminder", title: parsed.data.what, schedule: made.schedule, enabled: true });
-        if (row === "no_project") return JSON.stringify({ set: false, reason: "Something went wrong on the server." });
+        if (row === "no_project" || row === "no_factory") return JSON.stringify({ set: false, reason: "Something went wrong on the server." });
         return JSON.stringify({ set: true, id: row.id, what: row.title, nextRunAt: row.nextRunAt?.toISOString() ?? null, schedule: row.schedule, page: "/automations" });
       } catch (error) {
         console.error(`chat set_reminder failed: ${error instanceof Error ? error.name : "unknown"}`);

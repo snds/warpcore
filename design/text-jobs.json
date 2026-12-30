@@ -320,7 +320,7 @@
     "without": "A download from anywhere else fails, and nothing else here says so."
   },
   {
-    "text": "{…}, Warpcore works on: {…} It runs in {…}. The first run waits for your OK, since it spends money and may change a repo.",
+    "text": "{…}, {…} works on: {…} It runs in {…}. The first run waits for your OK, since it spends money and may change a repo.",
     "job": "limit",
     "without": "People expect it to start on schedule, and the first time it waits for them instead."
   },

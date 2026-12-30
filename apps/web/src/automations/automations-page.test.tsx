@@ -28,6 +28,7 @@ const reminder = (over: Partial<Automation> = {}): Automation => ({
   enabled: true,
   repo: null,
   spendCapUsd: null,
+  factoryId: null,
   approved: false,
   nextRunAt: "2026-12-20T17:00:00.000Z",
   lastRunAt: null,
@@ -127,6 +128,37 @@ describe("New automation: a task's repo", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create" }));
     await waitFor(() => expect(create).toHaveBeenCalled());
     expect(create.mock.calls[0]![0]).toMatchObject({ kind: "task", repo: "https://github.com/snds/unicron" });
+  });
+});
+
+describe("New automation: a factory", () => {
+  const PROJECT = "00000000-0000-4000-8000-000000000091";
+  const FACTORY = "00000000-0000-4000-8000-000000000070";
+  const kept = () => vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({ factories: [{ id: FACTORY, projectId: PROJECT, name: "New screen", state: "kept", steps: [{ id: "00000000-0000-4000-8000-000000000071", who: "design", title: "Design it", words: "" }] }] }));
+
+  it("does the work in place of one agent, with no repo or cap to set", async () => {
+    kept();
+    const create = vi.spyOn(api, "createAutomation").mockResolvedValue(reminder({ kind: "task" }));
+    render(<NewAutomation open projectId={PROJECT} onOpenChange={() => {}} onMade={() => {}} />);
+    fireEvent.click(await screen.findByRole("radio", { name: "Scheduled work" }));
+    fireEvent.change(screen.getByLabelText("What to do"), { target: { value: "Refresh the reports screen" } });
+    fireEvent.change(await screen.findByLabelText("Done by"), { target: { value: FACTORY } });
+    expect(screen.queryByRole("button", { name: /^Repo/ })).toBeNull();
+    expect(screen.getByText(/New screen works on: Refresh the reports screen/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(create).toHaveBeenCalled());
+    expect(create.mock.calls[0]![0]).toMatchObject({ kind: "task", projectId: PROJECT, factoryId: FACTORY, repo: null, spendCapUsd: null });
+  });
+
+  it("can go back to one agent", async () => {
+    kept();
+    const update = vi.spyOn(api, "updateAutomation").mockResolvedValue(reminder({ kind: "task" }));
+    render(<NewAutomation open editing={reminder({ kind: "task", projectId: PROJECT, factoryId: FACTORY })} onOpenChange={() => {}} onMade={() => {}} />);
+    await screen.findByRole("option", { name: "New screen" });
+    fireEvent.change(screen.getByLabelText("Done by"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(update).toHaveBeenCalled());
+    expect(update.mock.calls[0]![1]).toMatchObject({ factoryId: null });
   });
 });
 
