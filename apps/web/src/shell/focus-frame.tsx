@@ -170,10 +170,10 @@ export function FirstRun({ onDone, later }: { onDone: () => void; later: () => v
  * device. Never on a settings address, where Connect leads. Connect or Not now ends it for this visit.
  */
 export function useFirstRun(route: Route): { show: boolean; done: () => void; later: () => void } {
-  const { status, models } = useAppStatus();
+  const { status, models, findingModels } = useAppStatus();
   const [ended, setEnded] = useState(readFirstRunDone);
   const [canEdit, setCanEdit] = useState<boolean | null>(null);
-  const ask = status === "ready" && models === 0 && !ended;
+  const ask = status === "ready" && models === 0 && !findingModels && !ended;
   useEffect(() => {
     if (!ask || canEdit !== null) return;
     let current = true;

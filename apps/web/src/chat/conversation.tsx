@@ -866,7 +866,8 @@ function useCanConnect(ask: boolean): boolean | null {
  * empty state holds Connect: one primary per screen, and a disabled control's reason is a line, not a second
  * button (Warpcore 15).
  */
-function SendOff({ models }: { models: number }) {
+function SendOff({ models, finding }: { models: number; finding: boolean }) {
+  if (finding) return <>Checking your models…</>;
   if (models > 0) return <>No model on this server answers work chats.</>;
   return <>Connect a model to send.</>;
 }
@@ -887,7 +888,7 @@ function WaitingLine({ id }: { id: string }) {
  * repository chips in a chat on desktop and medium. One line on a short screen.
  */
 function MessageBox({ stopping, onStop, strip, facts, chips }: { stopping: boolean; onStop: () => void; strip: AccessoryProps | null; facts: boolean; chips?: ReactNode }) {
-  const { alias, draft, setDraft, send, live, waitingToSend, cancelWaiting, putBack, modelCount, replyTo, setReplyTo, session, queue, queueDraft, checklist, answering, setAnswering, repo, partition } = useConversation();
+  const { alias, draft, setDraft, send, live, waitingToSend, cancelWaiting, putBack, modelCount, findingModels, replyTo, setReplyTo, session, queue, queueDraft, checklist, answering, setAnswering, repo, partition } = useConversation();
   const box = useRef<HTMLTextAreaElement>(null);
   const { short } = useViewport();
   // A message put back to edit: the box takes it, with the caret at the end, ready to change.
@@ -970,7 +971,7 @@ function MessageBox({ stopping, onStop, strip, facts, chips }: { stopping: boole
       waiting={waitingToSend}
       onCancelWaiting={cancelWaiting}
       sendDisabled={noAlias}
-      disabledReason={noAlias ? <SendOff models={modelCount} /> : undefined}
+      disabledReason={noAlias ? <SendOff models={modelCount} finding={findingModels} /> : undefined}
       size={short ? "line" : "default"}
       sendKey={sendKey}
       status={status}
@@ -1008,10 +1009,10 @@ function MessageBox({ stopping, onStop, strip, facts, chips }: { stopping: boole
  * who answers and Work. With no model connected, in its place: connect one, or ask an owner to.
  */
 function NewChat({ canConnect }: { canConnect: boolean | null; headed?: boolean }) {
-  const { modelCount } = useConversation();
+  const { modelCount, findingModels } = useConversation();
   const { short } = useViewport();
   // Empty State's parts, flush with the composer under them (Desktop 08 draws one left edge for all three).
-  if (modelCount === 0) {
+  if (modelCount === 0 && !findingModels) {
     const owner = canConnect === true;
     return (
       <div className="flex flex-col items-start gap-6">
@@ -1041,7 +1042,7 @@ function NewChat({ canConnect }: { canConnect: boolean | null; headed?: boolean 
 }
 
 export function Conversation() {
-  const { status, live, session, messages, notice, missing, takingBack, stop, startNew, modelCount } = useConversation();
+  const { status, live, session, messages, notice, missing, takingBack, stop, startNew, modelCount, findingModels } = useConversation();
   const route = useRoute();
   const strip = useChatStrip();
   const { online } = useAppStatus();
@@ -1073,7 +1074,7 @@ export function Conversation() {
   const fresh = !session && messages.length === 0 && !live && !notice;
   // A phone's chat, open or new, is a pushed screen with one top row (coverage canvas, ChatThread).
   const thread = layout === "phone" && ((Boolean(session) && route.kind === "session") || (fresh && route.kind === "new"));
-  const canConnect = useCanConnect(status === "ready" && modelCount === 0);
+  const canConnect = useCanConnect(status === "ready" && modelCount === 0 && !findingModels);
 
   // Loading is the page head and skeleton rows (States 04). Signed out and nothing loaded close the whole app:
   // the shell shows those (shell/focus-frame.tsx).
@@ -1107,7 +1108,7 @@ export function Conversation() {
     return (
       <Home
         composer={
-          modelCount > 0 ? (
+          modelCount > 0 || findingModels ? (
             // The ways to start sit in one row right on top of the box, as on New chat (visual QA, 2026-11-29).
             <MessageBox stopping={false} onStop={onStop} strip={null} facts={false} chips={<NewChatChoices />} />
           ) : (

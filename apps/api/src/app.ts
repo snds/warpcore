@@ -286,7 +286,9 @@ export function createApp(
 
   app.get("/aliases", async (c) => {
     const hosted = (await providers?.hostedByAlias()) ?? {};
-    return c.json<AliasesResponse>({ aliases: (gateway?.aliases() ?? []).map((a) => (hosted[a.alias]?.length ? { ...a, hosted: hosted[a.alias] } : a)) });
+    // Read before the list, so a look that ends in between is asked about once more instead of missed.
+    const looking = gateway?.looking?.() ?? false;
+    return c.json<AliasesResponse>({ aliases: (gateway?.aliases() ?? []).map((a) => (hosted[a.alias]?.length ? { ...a, hosted: hosted[a.alias] } : a)), ...(looking && { looking }) });
   });
 
   const providerFailure = (c: Context, err: unknown) => {
