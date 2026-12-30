@@ -42,6 +42,13 @@ within five minutes and your files are open as you left them.
 sends it, and the agent goes on from it. You can keep the window open while the agent works again. Once the work
 is sent or discarded, its copy closes and you're back in the chat.
 
-Nothing in a chat's copy runs by itself, so VS Code says **Restricted Mode** at the bottom left. Git, tasks,
-and some extensions are off there. To turn them on, press it and trust the folder. Read what the agent
+**Source Control** lists what the chat changed, and pressing a file shows it before and after. A bar beside a
+line marks it as changed. Pull requests are still made from **Changes**, in Chat mode.
+
+**Comment on a line:** in a chat's copy, point just left of a line and press **+**. **Send to agent** puts it in the
+chat, and the answer shows under the line. **Save note** keeps it to yourself. The check at the top of a comment
+resolves it. They're the same comments as in **Changes**, so it doesn't matter where you leave them.
+
+Nothing in a chat's copy runs by itself, so VS Code says **Restricted Mode** at the bottom left. Git's own
+commands, tasks, and some extensions are off there. To turn them on, press it and trust the folder. Read what the agent
 changed first.
