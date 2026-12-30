@@ -240,6 +240,30 @@ describe("a factory", () => {
     expect(it.made("front_end")).toBe(1);
   });
 
+  it("takes the person's own changes, keeping what's the same, and can be removed and brought back", async () => {
+    const it = await setup(well, [STEPS[2]!, STEPS[3]!]);
+    const { draft } = await it.keep();
+    await it.tell("run Export");
+    await soon(async () => expect(await it.runOf()).toMatchObject({ state: "done" }));
+    const [build, check] = draft.steps.map(({ id, who, title, words }) => ({ id, who, title, words }));
+    expect(await it.factories.save("mallory", draft.id, { name: "X", steps: [build!, check!] })).toBeNull();
+    expect(await it.factories.save(ALICE, draft.id, { name: "New screen", steps: [check!, build!] })).toMatchObject({ wrong: expect.stringContaining("first step") });
+    const saved = await it.factories.save(ALICE, draft.id, { name: "New screen", steps: [build!, { who: "design", title: "Look it over", words: "Say what's off." }, check!] });
+    expect(saved).toMatchObject({ steps: [{ id: build!.id }, { who: "design" }, { id: check!.id }] });
+    await soon(async () => expect(it.made("report")).toBe(1));
+    await it.tell("run Export");
+    await soon(async () => expect(await it.runOf()).toMatchObject({ state: "done" }));
+    // Built once: only what's new, and what comes after it.
+    expect([it.made("front_end"), it.made("design"), it.made("checker")]).toEqual([1, 1, 2]);
+    expect(await it.factories.remove(ALICE, draft.id)).toMatchObject({ state: "removed" });
+    const { projectId } = draft;
+    expect(await it.factories.ofProject(ALICE, projectId)).toEqual([]);
+    expect(await it.factories.ofProject("mallory", projectId)).toBeNull();
+    expect(await it.factories.remove(ALICE, draft.id)).toBe("gone");
+    await it.factories.save(ALICE, draft.id, { name: "New screen", steps: [build!, check!] });
+    expect(await it.factories.ofProject(ALICE, projectId)).toHaveLength(1);
+  });
+
   it("answers over HTTP, and says when it's too late or isn't theirs", async () => {
     const it = await setup(well);
     const { draft } = await it.keep();

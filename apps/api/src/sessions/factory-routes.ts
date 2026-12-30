@@ -1,6 +1,6 @@
 import { Hono, type Context } from "hono";
 import type { ApiError } from "@warpcore/contracts";
-import { AnswerStepRequest } from "@warpcore/contracts/project-asks";
+import { AnswerStepRequest, SaveFactoryRequest } from "@warpcore/contracts/project-asks";
 import { z } from "zod";
 import type { AccessVariables } from "../access";
 import type { Factories } from "./factories";
@@ -28,6 +28,22 @@ export function factoryRoutes(factories: Factories) {
     const list = id.success ? await factories.list(c.get("identity").sub, id.data) : null;
     return list ? c.json(list) : notFound(c);
   });
+  app.get("/projects/:id/factories", async (c) => {
+    const id = Id.safeParse(c.req.param("id"));
+    const list = id.success ? await factories.ofProject(c.get("identity").sub, id.data) : null;
+    return list ? c.json({ factories: list }) : notFound(c);
+  });
+  app.put("/factories/:id", async (c) => {
+    const id = Id.safeParse(c.req.param("id"));
+    const to = SaveFactoryRequest.safeParse(await c.req.json().catch(() => null));
+    if (!to.success) return c.json<ApiError>({ error: { code: "invalid_request", message: "It needs a name, and 2 to 8 steps with a title each." } }, 400);
+    const saved = id.success ? await factories.save(c.get("identity").sub, id.data, to.data) : null;
+    if (saved === null) return notFound(c);
+    if (saved === "gone") return c.json<ApiError>({ error: { code: "conflict", message: "Newer steps have taken its place." } }, 409);
+    if ("wrong" in saved) return c.json<ApiError>({ error: { code: "invalid_request", message: saved.wrong } }, 400);
+    return c.json({ factory: saved });
+  });
+  press("/factories/:id/remove", "factory", (sub, [id]) => factories.remove(sub, id!));
   press("/factories/:id/keep", "factory", (sub, [id]) => factories.keep(sub, id!));
   press("/factories/:id/decline", "factory", (sub, [id]) => factories.decline(sub, id!));
   press("/factory-runs/:id/stop", "run", (sub, [id]) => factories.stop(sub, id!));
