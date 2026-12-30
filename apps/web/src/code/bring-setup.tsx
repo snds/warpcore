@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Button, Checkbox, Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle, FieldRow, Progress, SegmentedToggle, SegmentedToggleItem } from "@unicron/ui";
+import { Button, Checkbox, Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle, Icon, ListRow, Progress, SegmentedToggle, SegmentedToggleItem } from "@unicron/ui";
 import type { EditorSetups, SetupApp, SetupPart } from "@warpcore/contracts/this-computer";
 import { z } from "zod";
 import { apiRequest, wordsFor } from "../chat/api";
@@ -150,24 +150,25 @@ export function OfferSetup({ onBrought }: { onBrought: () => void }) {
   return found.length ? <BringSetup found={found} onClose={close} /> : null;
 }
 
-/** In Settings, for later. Nothing where there's no other editor. */
-export function BringSetupRow() {
-  const [found, setFound] = useState<EditorSetups["setups"]>([]);
+/** In Settings › Sync, for later: a row of its group. */
+export function BringSetupRow({ found }: { found: EditorSetups["setups"] }) {
   const [open, setOpen] = useState(false);
-  useEffect(() => void readSetups().then((it) => setFound(it.setups), () => undefined), []);
   const close = useCallback(() => setOpen(false), []);
-  if (!found.length) return null;
   return (
-    <FieldRow
-      label="From another editor"
-      action={
-        <Button variant="secondary" size="sm" onClick={() => setOpen(true)}>
-          Bring over
-        </Button>
-      }
-    >
-      <span className="type-ui text-text-body">{found.map((it) => APP[it.app]).join(", ")}</span>
+    <>
+      <ListRow
+        role="listitem"
+        metaStyle="plain"
+        leading={<Icon name="code" tone="muted" />}
+        title="From another editor"
+        meta={found.map((it) => APP[it.app]).join(", ")}
+        action={
+          <Button variant="secondary" size="sm" onClick={() => setOpen(true)}>
+            Bring over
+          </Button>
+        }
+      />
       {open && <BringSetup found={found} onClose={close} />}
-    </FieldRow>
+    </>
   );
 }

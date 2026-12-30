@@ -9,6 +9,7 @@ import { connect } from "./db/client";
 import { createChatCopies } from "./sessions/copies";
 import type { ChatCopying } from "./sessions/copy-routes";
 import { dbProfiles } from "./profiles";
+import { createChoiceStore } from "./choices/store";
 import { createDocStore } from "./docs/store";
 import { createSync } from "./docs/sync";
 import { createGateway, tracedGateway, type Gateway } from "./gateway";
@@ -333,7 +334,8 @@ if (local) {
 }
 const chatCopies: ChatCopying = { copies: createChatCopies(db), busy: () => false };
 // The person's own server, when they sign in to one from the desktop app.
-const yourServer = local ? createYourServer({ db, profiles, projects: projectStore, chats: { copies: chatCopies.copies, store: sessionStore, busy: (id) => chatCopies.busy(LOCAL_IDENTITY.sub, id) }, sealer: config.sourcesKey ? createSealer(config.sourcesKey) : null, port: config.port }) : null;
+const choices = createChoiceStore(db);
+const yourServer = local ? createYourServer({ db, profiles, choices, projects: projectStore, chats: { copies: chatCopies.copies, store: sessionStore, busy: (id) => chatCopies.busy(LOCAL_IDENTITY.sub, id) }, sealer: config.sourcesKey ? createSealer(config.sourcesKey) : null, port: config.port }) : null;
 serverLink = yourServer;
 await yourServer?.start().catch(() => undefined);
 const glance = config.syServiceSocket ? glanceLocal(config.syServiceSocket) : config.syRemote ? glanceRemote(config.syRemote) : null;
@@ -432,6 +434,7 @@ const app = createApp(
   lessons,
   askProvider,
   createCommentStore(db),
+  choices,
 );
 // After createApp, which fills in what runs check-ins.
 const stopAutomations = createScheduler({ store: automationStore, runtime: automationRuntime }).start();

@@ -87,6 +87,8 @@ import { agentRoutes } from "./devices/agent-routes";
 import type { AskProvider } from "./devices/one-provider";
 import { connectRoutes } from "./devices/connect";
 import type { ProfileStore } from "./profiles";
+import { choiceRoutes } from "./choices/routes";
+import type { ChoiceStore } from "./choices/store";
 
 /** The version this build runs: the image's WARPCORE_VERSION (deploy/version.sh), or 0.0.0 for one built without it. */
 export const VERSION = process.env.WARPCORE_VERSION?.trim() || "0.0.0";
@@ -169,6 +171,8 @@ export function createApp(
   askProvider: AskProvider | null = null,
   /** What the person says on places in what a chat makes. */
   comments: CommentStore | null = null,
+  /** What the person chose, the same on each of their devices. */
+  choices: ChoiceStore | null = null,
 ) {
   const app = new Hono<{ Variables: AccessVariables }>().basePath("/api");
 
@@ -194,6 +198,7 @@ export function createApp(
     if (!body.success) return c.json<ApiError>({ error: { code: "invalid_request", message: "A name up to 80 characters, and a PNG, JPEG or WebP photo." } }, 400);
     return c.json({ profile: await profiles.put(c.get("identity").sub, body.data) });
   });
+  if (choices) app.route("/sync/choices", choiceRoutes(choices, thisComputer && thisComputer.server));
   app.route("/connect", connectRoutes({ off: thisComputer !== null }));
   // Before the sessions routes, which would otherwise answer `/sessions/:id/docs` as not found.
   if (docs) app.route("/", docRoutes(docs, onDocDeleted));

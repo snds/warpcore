@@ -14,7 +14,7 @@ has changes waiting. There's no code mode on Windows yet.
 
 If you use VS Code or Grok Build (formerly Cursor) on this computer, code mode offers to bring your setup over the
 first time it opens: settings, shortcuts, snippets, and extensions. With both, it picks the one you used last, and you
-can switch. It only reads their files, so both stay as they are. To do it later, go to **Settings > General > From
+can switch. It only reads their files, so both stay as they are. To do it later, go to **Settings > Sync > From
 another editor**.
 
 - Colors, window settings, and settings for other apps' own AI stay behind.

@@ -376,7 +376,7 @@ test("the first time, it offers the setup from another editor, and Settings has 
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(asked).toEqual([{ app: "grok", parts: ["settings", "extensions"] }]);
 
-  await page.goto("/settings/general");
+  await page.goto("/settings/sync");
   await page.getByRole("button", { name: "Bring over" }).click();
   await expect(offer).toBeVisible();
 });

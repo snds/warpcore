@@ -134,3 +134,26 @@ export const ServerAgentPiece = z.union([
   z.object({ failed: z.enum(["budget_exceeded", "gateway_error", "unreachable", "offline"]) }),
 ]);
 export type ServerAgentPiece = z.infer<typeof ServerAgentPiece>;
+
+/**
+ * A person's own choices, kept the same on their devices: how Warpcore looks and behaves, and later how code mode is set
+ * up. One flat list, each under a name like `app/theme`, so two devices that changed different things both get their way.
+ */
+export const Choices = z.record(z.string().min(1).max(300).refine(noNul), z.string().max(200_000).refine(noNul));
+export type Choices = z.infer<typeof Choices>;
+export const ChoiceDevice = z.object({ id: z.string().min(8).max(64), name: z.string().trim().min(1).max(60), kind: z.enum(["computer", "phone", "tablet"]) });
+export type ChoiceDevice = z.infer<typeof ChoiceDevice>;
+/**
+ * PUT /api/sync/choices: `mine` is what a device has now, and `base` what it was last answered, which says what changed
+ * there since. A name it doesn't know stays in both as it was. The answer is what everyone has now.
+ */
+export const JoinChoicesRequest = z.object({ device: ChoiceDevice, base: Choices, mine: Choices });
+export const ChoicesResponse = z.object({ choices: Choices });
+/** What one change did, each name with its value before and after. Null: it wasn't there. */
+export const ChoiceChange = z.object({ id: z.string(), at: When, device: z.string(), changes: z.record(z.string(), z.tuple([z.string().nullable(), z.string().nullable()])) });
+export type ChoiceChange = z.infer<typeof ChoiceChange>;
+/** GET /api/sync/choices: the devices, and every change kept, both the latest first. `here`: which one the desktop app's computer is. */
+export const ChoicesKept = z.object({ here: z.string().nullable().optional(), devices: z.array(ChoiceDevice.extend({ at: When })), changes: z.array(ChoiceChange) });
+export type ChoicesKept = z.infer<typeof ChoicesKept>;
+/** POST /api/sync/choices/back: everything as it was right after that change. */
+export const ChoicesBackRequest = z.object({ to: z.string().max(64), device: ChoiceDevice });

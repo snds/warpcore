@@ -1,0 +1,18 @@
+# Sync
+
+**Settings > Sync** keeps your choices the same on every device that uses your Warpcore server: theme, text size, what
+sends a message, and how code mode finishes work. Change one and your other devices have it within a minute, while
+Warpcore is open there.
+
+- **On your server** it's on by itself. In the Mac and Linux apps, sign in to your server first, in **Settings > Profile**.
+- **To leave one device out**, turn off **Warpcore** there. It keeps the choices it has.
+- **Phones and tablets** share what sends a message with each other, not with computers, since their keyboards differ.
+- **Changed on two devices while one was offline**: the one that reached your server first stays. The other is in
+  Earlier setups.
+
+Sign-ins, keys, folder locations, and window sizes stay on each device.
+
+## Earlier setups
+
+Every change is listed with when and where it was made, up to the last 50. **Go back** makes everything as it was right
+after that change, on all your devices. Going back is listed too, so you can undo it.
