@@ -125,7 +125,7 @@ export function disconnectEffects(provider: ProviderInfo, providers: ProviderInf
 }
 
 /** "Groq", "Groq and OpenRouter", "Groq, OpenRouter and Gemini". */
-const list = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+export const list = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
 /**
  * A job group's chain, in the order the gateway tries it (U-22, Job groups): the desktop's own model

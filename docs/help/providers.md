@@ -52,6 +52,12 @@ Work spends up to a paid limit without asking, unless you turn on **Ask before m
 The chat box shows who answers and what they have left. Pick another there for that chat. When a limit
 stops a chat, your message is kept, and a card offers the agents that can go on.
 
+## Your server's agents
+
+Signed in to your own Warpcore server (Settings → **Profile**)? **Your server** is one more agent in the list, and
+answers chats with whoever is connected there. The keys stay on the server, and its spend caps count. Work in your repos
+uses the agents on your computer.
+
 ## Change, remove, restore
 
 In a connected provider's detail:

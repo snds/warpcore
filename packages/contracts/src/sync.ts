@@ -73,3 +73,45 @@ export const PutChatRequest = z
   .strict()
   .refine((v) => v.messages.every((it, i) => it.seq > (v.messages[i - 1]?.seq ?? v.after) && it.seq <= v.chat.lastSeq), "messages go in order");
 export type PutChatRequest = z.infer<typeof PutChatRequest>;
+
+/** The agents connected on a server, as the person's desktop app may ask them: by job, since the server picks who answers. */
+export const ServerAgents = z.object({
+  /** Who's connected there, by name. */
+  names: z.array(z.string().max(80)).max(60),
+  /** One of them may train on what it reads. */
+  trains: z.boolean(),
+  aliases: z.array(z.object({ alias: z.string().max(60), model: z.string().max(200) })).max(40),
+});
+export type ServerAgents = z.infer<typeof ServerAgents>;
+
+const Call = z.object({ id: z.string().max(200), name: z.string().max(200), arguments: z.string() });
+/** One prompt for the server's agents. Nothing of it is kept there but the count of what it used. */
+export const AskServerAgent = z
+  .object({
+    alias: z.string().max(60),
+    messages: z
+      .array(
+        z.discriminatedUnion("role", [
+          z.object({ role: z.enum(["system", "user"]), content: z.string() }),
+          z.object({ role: z.literal("assistant"), content: z.string(), toolCalls: z.array(Call).optional() }),
+          z.object({ role: z.literal("tool"), toolCallId: z.string().max(200), content: z.string() }),
+        ]),
+      )
+      .min(1)
+      .max(5_000),
+    thinking: z.literal(false).optional(),
+    tools: z.array(z.object({ name: z.string().max(200), description: z.string(), parameters: z.record(z.string(), z.unknown()) })).max(200).optional(),
+  })
+  .strict();
+export type AskServerAgent = z.infer<typeof AskServerAgent>;
+
+/** The answer, a line at a time: who answers, then what they say, then the end or what went wrong. */
+export const ServerAgentPiece = z.union([
+  z.object({ model: z.string(), routing: z.enum(["primary", "fallback"]) }),
+  z.object({ text: z.string() }),
+  z.object({ usage: z.object({ inputTokens: z.number().nullable(), outputTokens: z.number().nullable(), costUsd: z.number().nullable(), estimatedUsd: z.number().optional() }) }),
+  z.object({ toolCalls: z.array(Call) }),
+  z.object({ done: z.literal(true) }),
+  z.object({ failed: z.enum(["budget_exceeded", "gateway_error", "unreachable", "offline"]) }),
+]);
+export type ServerAgentPiece = z.infer<typeof ServerAgentPiece>;

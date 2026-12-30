@@ -25,7 +25,7 @@ import { modelName } from "../../chat/provenance";
 import { DetailChrome } from "../../shell/detail-chrome";
 import { meta } from "../../shell/format";
 import { applyProviders, useProviders } from "./providers-store";
-import { ACCOUNT_ID, disconnectEffects, KEY_SAVED, PLAN_WORDS, READ_ONLY, TRAINS, wordsFor } from "./words";
+import { ACCOUNT_ID, disconnectEffects, KEY_SAVED, list, PLAN_WORDS, READ_ONLY, TRAINS, wordsFor } from "./words";
 import { KeyLine } from "./key-line";
 import { AgentLimits } from "./agent-limits";
 import { onThisComputer } from "../../shell/projects";
@@ -75,7 +75,7 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
   const formId = useId();
   const nameField = useRef<HTMLInputElement>(null);
   const top = useRef<HTMLDivElement>(null);
-  const [mode, setMode] = useState<"connect" | "edit">(provider.connected || provider.custom ? "edit" : "connect");
+  const [mode, setMode] = useState<"connect" | "edit">(provider.connected || provider.custom || provider.names ? "edit" : "connect");
   const [pasting, setPasting] = useState(false);
   const [replacing, setReplacing] = useState(false);
   const [key, setKey] = useState("");
@@ -92,6 +92,8 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
 
   // Signed in with its own program, or running on this computer: there's no key to replace.
   const noKey = provider.keysUrl === "";
+  // Its agents are connected and named on the server, so here it's only used or not.
+  const there = provider.names;
   const stacked = screen;
   const keyShown = mode === "connect" ? !provider.signIn || pasting : replacing;
   const accountOk = !provider.needsAccountId || ACCOUNT_ID.test(account.trim());
@@ -325,21 +327,32 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
             </FilterChipGroup>
           </FieldRow>
         )}
+        {there && there.length > 0 && (
+          <FieldRow size={stacked ? "stacked" : "default"} label="Agents">
+            {list(there)}
+          </FieldRow>
+        )}
       </div>
       {replacing && keyFields}
-      <TextField ref={nameField} label="Name" value={label} maxLength={60} onChange={(e) => setLabel(e.target.value)} disabled={busy !== null} required error={asked && !label.trim() ? NAME_NEEDED : undefined} />
-      {provider.aliases.map(({ alias }) => (
-        <TextField
-          key={alias}
-          label={alias}
-          value={models[alias] ?? ""}
-          placeholder="Off"
-          spellCheck={false}
-          autoComplete="off"
-          onChange={(e) => setModels((m) => ({ ...m, [alias]: e.target.value }))}
-          disabled={busy !== null}
-        />
-      ))}
+      {there ? (
+        <Models provider={provider} stacked={stacked} />
+      ) : (
+        <>
+          <TextField ref={nameField} label="Name" value={label} maxLength={60} onChange={(e) => setLabel(e.target.value)} disabled={busy !== null} required error={asked && !label.trim() ? NAME_NEEDED : undefined} />
+          {provider.aliases.map(({ alias }) => (
+            <TextField
+              key={alias}
+              label={alias}
+              value={models[alias] ?? ""}
+              placeholder="Off"
+              spellCheck={false}
+              autoComplete="off"
+              onChange={(e) => setModels((m) => ({ ...m, [alias]: e.target.value }))}
+              disabled={busy !== null}
+            />
+          ))}
+        </>
+      )}
       <Failure>{error}</Failure>
     </>
   );
@@ -368,7 +381,7 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
     </Button>
   );
   const primary =
-    mode === "edit" ? (
+    there ? null : mode === "edit" ? (
       <Button type="submit" form={formId} loading={busy === "save"}>
         Save
       </Button>
@@ -427,7 +440,7 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
   );
 
   const limits = here && canEdit && provider.connected ? <AgentLimits provider={provider} stacked={stacked} /> : null;
-  const overline = meta("Providers", PLAN_WORDS[plan]);
+  const overline = meta("Providers", !there && PLAN_WORDS[plan]);
 
   if (screen)
     return (
@@ -435,7 +448,7 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
         <DetailChrome
           back={{ onBack: tryClose, label: "Back to Providers" }}
           actions={
-            canEdit && mode === "edit" ? <FloatButton size="l" kind="primary" icon="checkmark" label="Save" disabled={busy !== null} onClick={() => void save()} /> : undefined
+            canEdit && mode === "edit" && !there ? <FloatButton size="l" kind="primary" icon="checkmark" label="Save" disabled={busy !== null} onClick={() => void save()} /> : undefined
           }
         />
         <AppFrameColumn aria-label={provider.label}>
@@ -475,7 +488,7 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
             <>
               <span className="mr-auto">{removeButton}</span>
               <Button type="button" variant="secondary" disabled={busy === "connect" || busy === "save"} onClick={close}>
-                Cancel
+                {there ? "Close" : "Cancel"}
               </Button>
               {primary}
             </>

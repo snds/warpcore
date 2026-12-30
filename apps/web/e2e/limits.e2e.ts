@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoBlockingViolations } from "./support/axe";
-import { chatApi, id, limitsApi, NOW, paused, PROJECT } from "./support/limits-api";
+import { chatApi, id, limitsApi, NOW, paused, PROJECT, providers } from "./support/limits-api";
 import { FIRST } from "./support/panel-api";
 
 /** On one computer each agent holds its own limits, in Providers, and what's left shows where work is asked for (Sean, 2026-12-26). */
@@ -55,6 +55,32 @@ test("a limit for one kind of work is added inside its agent", async ({ page }) 
   await expect(form).toBeHidden();
   expect(api.puts.at(-1).budgets.at(-1)).toMatchObject({ agentId: "claude-code", keepPercent: 30, uses: ["helpers"], capUsd: null });
   await expect(page.getByText("Stops at 30% left")).toBeVisible();
+});
+
+test("the agents on the person's own server are one row, used or not used from here", async ({ page }) => {
+  const { api } = await start(page);
+  const server = { ...providers()[0]!, id: "your-server", label: "Your server", names: ["Claude", "Groq"] };
+  let connected = true;
+  const list = () => ({ json: { providers: [...providers(), { ...server, connected }], hidden: [], canEdit: true } });
+  api.budgets.budgets.push({ ...api.budgets.budgets[1]!, id: id(9), name: "your-server", agentId: "your-server" });
+  api.budgets.order.general.push(id(9));
+  api.usage.agents.push({ ...api.usage.agents[2]!, id: "your-server", name: "Your server" });
+  await page.route("**/api/providers", (r) => r.fulfill(list()));
+  await page.route("**/api/providers/your-server/key", (r) => ((connected = false), r.fulfill(list())));
+  await page.route("**/api/providers/restore", (r) => ((connected = true), r.fulfill(list())));
+  await page.goto("/settings/models");
+  await expect(rows(page).last()).toContainText("Your server");
+  await expect(rows(page).last()).toContainText("Claude and Groq");
+  await expect(rows(page).last()).toContainText("Unavailable");
+  await rows(page).last().getByText("Your server").click();
+  const detail = page.getByRole("dialog", { name: "Your server" });
+  await expect(detail.getByText("Claude and Groq")).toBeVisible();
+  await expect(detail.getByRole("button", { name: "Save" })).toHaveCount(0);
+  await expectNoBlockingViolations(page);
+  await detail.getByRole("button", { name: "Disconnect" }).click();
+  await page.getByRole("dialog", { name: "Disconnect Your server?" }).getByRole("button", { name: "Disconnect" }).click();
+  await page.getByRole("button", { name: "Connect Your server" }).click();
+  await expect(rows(page).last()).toContainText("Your server");
 });
 
 test("a paid limit says work spends up to it without asking; a share of a plan costs nothing more, so it doesn't", async ({ page }) => {

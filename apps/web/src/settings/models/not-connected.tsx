@@ -2,14 +2,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, IconTile, ListRow, SectionHeader } from "@unicron/ui";
 import type { ProviderInfo } from "@warpcore/contracts";
 import { ThisComputer } from "@warpcore/contracts/this-computer";
-import { apiRequest } from "../../chat/api";
+import { api, apiRequest } from "../../chat/api";
 import { settingsPath } from "../../chat/route";
 import { meta } from "../../shell/format";
 import { navigate } from "../../shell/navigation";
 import { useToast } from "../../shell/toasts";
 import { Busy, planRow, PLAN_KEYS, PLANS, Small, type PlanKey } from "./plan-rows";
-import { loadProviders } from "./providers-store";
-import { PLAN_WORDS, rowName, TRAINS, wordsFor } from "./words";
+import { applyProviders, loadProviders } from "./providers-store";
+import { list, PLAN_WORDS, rowName, TRAINS, wordsFor } from "./words";
 
 /** While a browser or a download is under way, how often this asks how it's going. */
 const POLL_MS = 1_500;
@@ -93,11 +93,18 @@ export function NotConnected({ providers, canEdit }: { providers: ProviderInfo[]
             metaStyle="plain"
             leading={<IconTile icon={it.baseUrl ? "laptop" : "cloud"} size="m" />}
             title={it.label}
-            meta={meta(PLAN_WORDS[it.plan], it.trains && TRAINS)}
+            meta={it.names ? list(it.names) : meta(PLAN_WORDS[it.plan], it.trains && TRAINS)}
             action={
-              <Button id={`provider-row-${it.id}`} variant="secondary" size="sm" aria-label={rowName(it, canEdit)} onClick={() => navigate(settingsPath("models", it.id))}>
-                {canEdit && !it.connected ? "Connect" : "Open"}
-              </Button>
+              // It's signed in already, so there's nothing to paste: one press and it answers again.
+              it.names && canEdit && !it.connected ? (
+                <Small aria-label={rowName(it, canEdit)} onClick={() => void api.restoreProviders(it.id).then(applyProviders, (err: unknown) => toast("That didn't connect", { description: wordsFor(err) }))}>
+                  Connect
+                </Small>
+              ) : (
+                <Button id={`provider-row-${it.id}`} variant="secondary" size="sm" aria-label={rowName(it, canEdit)} onClick={() => navigate(settingsPath("models", it.id))}>
+                  {canEdit && !it.connected ? "Connect" : "Open"}
+                </Button>
+              )
             }
           />
         ))}

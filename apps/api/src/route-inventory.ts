@@ -51,6 +51,8 @@ export const ROUTES: Record<string, RouteRule> = {
   "GET /api/workspace/glance": hidden,
 
   // The viewer's own chats, whole, for their desktop app to keep the same ones.
+  "GET /api/sync/agents": viewer,
+  "POST /api/sync/agents/ask": viewer,
   "GET /api/sync/chats": viewer,
   "GET /api/sync/chats/:id/marks": viewer,
   "GET /api/sync/chats/:id/messages": viewer,

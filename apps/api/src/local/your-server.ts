@@ -4,6 +4,7 @@ import { isIP } from "node:net";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { MeResponse, Profile } from "@warpcore/contracts";
+import { type AskServerAgent, ServerAgents } from "@warpcore/contracts/sync";
 import type { ServerTrouble, YourServer } from "@warpcore/contracts/this-computer";
 import type { Db } from "../db/client";
 import { appSettings } from "../db/schema";
@@ -88,6 +89,11 @@ async function openBrowser(url: string): Promise<void> {
 
 class SignedOut extends Error {}
 
+const lateStart = (): [AbortController, NodeJS.Timeout] => {
+  const late = new AbortController();
+  return [late, setTimeout(() => late.abort(), PIECE_PATIENCE_MS)];
+};
+
 /**
  * The person's own Warpcore server, joined from the desktop app so both show the same person. Optional: with none, or
  * with it out of reach, this computer works as before and catches up later.
@@ -111,6 +117,8 @@ export function createYourServer({ db, profiles, projects, chats, sealer, port, 
   let reached = true;
   let leaving = false;
   let failed: ServerTrouble | null = null;
+  /** Who is connected there. Null: nobody, or a server from before it shared them. */
+  let agents: ServerAgents | null = null;
   let waiting: { url: string; state: string; key: DeviceKey; page: string; until: number } | null = null;
   let turn: Promise<unknown> = Promise.resolve();
   let timer: NodeJS.Timeout | undefined;
@@ -173,6 +181,8 @@ export function createYourServer({ db, profiles, projects, chats, sealer, port, 
       if (!alike(both, was.base)) await save({ ...was, base: both });
     });
 
+  const syncAgents = () => attempt(async (was, as) => void (agents = ServerAgents.safeParse(await call(was.url, as, "/sync/agents")).data ?? null));
+
   const syncWork = () =>
     attempt(async (was, as) => {
       const joined = await joinProjects({ store: projects, sub: LOCAL_IDENTITY.sub, pairs: was.projects, ask: (path, send) => call(was.url, as, path, send?.body, send?.method) });
@@ -189,7 +199,7 @@ export function createYourServer({ db, profiles, projects, chats, sealer, port, 
         },
       });
     });
-  const sync = () => inTurn(async () => void ((await syncPerson()) && (await syncWork())));
+  const sync = () => inTurn(async () => void ((await syncPerson()) && (await syncAgents()) && (await syncWork())));
 
   /** Is it a Warpcore? Behind Access all it says before a sign-in is where to sign in. */
   const look = async (url: string): Promise<ServerTrouble | null> => {
@@ -248,6 +258,29 @@ export function createYourServer({ db, profiles, projects, chats, sealer, port, 
         return null;
       }
     },
+    /** The agents connected there, while the sign-in lasts. */
+    agents: () => (kept && token && !expired && !leaving ? agents : null),
+    /** One prompt for them, as the person. The answer comes a line at a time, so only the start has a time limit. */
+    askAgent: async (body: AskServerAgent, signal: AbortSignal): Promise<Response> => {
+      if (!kept || !token) throw new SignedOut();
+      const [late, timer] = lateStart();
+      try {
+        const answer = await ask(`${kept.url}/api/sync/agents/ask`, {
+          method: "POST",
+          redirect: "manual",
+          signal: AbortSignal.any([signal, late.signal]),
+          headers: { "cf-access-token": token, "content-type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        if ((answer.status >= 300 && answer.status < 400) || answer.status === 401 || answer.status === 403) {
+          expired = true;
+          throw new SignedOut();
+        }
+        return answer;
+      } finally {
+        clearTimeout(timer);
+      }
+    },
     /** Something here changed: the server hears of it in a moment. */
     changed: () => {
       if (!kept) return;
@@ -286,7 +319,9 @@ export function createYourServer({ db, profiles, projects, chats, sealer, port, 
         token = as;
         expired = false;
         failed = null;
+        agents = null;
         await syncPerson();
+        await syncAgents();
       });
       // The first time can be long. The browser needn't wait for it.
       void sync();
@@ -297,7 +332,7 @@ export function createYourServer({ db, profiles, projects, chats, sealer, port, 
       return inTurn(async () => {
         leaving = false;
         await save(null);
-        [token, waiting, expired, reached, failed] = [null, null, false, true, null];
+        [token, waiting, expired, reached, failed, agents] = [null, null, false, true, null, null];
         return status();
       });
     },
