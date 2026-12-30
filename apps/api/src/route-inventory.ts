@@ -53,6 +53,9 @@ export const ROUTES: Record<string, RouteRule> = {
   // The viewer's own chats, whole, for their desktop app to keep the same ones.
   "GET /api/sync/agents": viewer,
   "POST /api/sync/agents/ask": viewer,
+  "GET /api/sync/choices": viewer,
+  "PUT /api/sync/choices": viewer,
+  "POST /api/sync/choices/back": viewer,
   "GET /api/sync/chats": viewer,
   "GET /api/sync/chats/:id/marks": viewer,
   "GET /api/sync/chats/:id/messages": viewer,
@@ -100,6 +103,8 @@ export const ROUTES: Record<string, RouteRule> = {
   "GET /api/this-computer/editor": owner,
   "POST /api/this-computer/editor/get": owner,
   "POST /api/this-computer/editor/open": owner,
+  "GET /api/this-computer/editor/follows": owner,
+  "PUT /api/this-computer/editor/follows": owner,
   "GET /api/this-computer/editor/setups": owner,
   "POST /api/this-computer/editor/setups": owner,
   "GET /api/this-computer/editor/work": owner,

@@ -47,6 +47,7 @@ const GO_TO: { label: string; icon: IconName; path: string; also?: string; keys?
   { label: "Experts", icon: "user--multiple", path: settingsPath("experts"), also: "settings agents roles skills" },
   { label: "Integrations", icon: "cube", path: settingsPath("integrations"), also: "settings skills tools repos github packages find gallery" },
   { label: "General", icon: "settings", path: settingsPath("general"), also: "settings appearance theme text size send return" },
+  { label: "Sync", icon: "renew", path: settingsPath("sync"), also: "settings devices same setup earlier go back vs code grok build cursor" },
   { label: "Past work", icon: "download", path: settingsPath("past-work"), also: "settings import claude code codex export history" },
   { label: "About", icon: "information", path: settingsPath("about"), also: "settings updates version" },
 ];

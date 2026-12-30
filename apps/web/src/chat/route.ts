@@ -9,7 +9,7 @@ export type Beside =
   | { kind: "canvas" | "note"; id: string }
   | { kind: "diff" | "task"; id: string };
 
-export const SETTINGS_SECTIONS = ["profile", "general", "past-work", "about", "models", "experts", "integrations", "connectors"] as const;
+export const SETTINGS_SECTIONS = ["profile", "general", "sync", "past-work", "about", "models", "experts", "integrations", "connectors"] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 /** Sections whose items have an address of their own. */
 const HAS_ITEMS: ReadonlySet<SettingsSection> = new Set(["models", "integrations", "connectors"]);

@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
+import { useHeard } from "./follow/heard";
 
 export type TextSize = "small" | "default" | "large";
 const KEY = "warpcore.textSize";
@@ -28,6 +29,7 @@ export function applyTextSize(size: TextSize) {
 /** How big Warpcore's text is, on this device. A pick applies at once. */
 export function useTextSize() {
   const [size, setSize] = useState(stored);
+  useHeard(useCallback(() => setSize(stored()), []));
   return [
     size,
     (next: TextSize) => {

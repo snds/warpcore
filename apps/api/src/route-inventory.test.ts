@@ -67,6 +67,7 @@ function fullApp() {
     stub("lessons"),
     null,
     stub("comments"),
+    stub("choices"),
   );
 }
 

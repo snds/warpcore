@@ -458,5 +458,30 @@
     "text": "New expert: {…}",
     "job": "state",
     "without": "Someone new leads work in every project, and the person never hears of it."
+  },
+  {
+    "text": ", on {…}",
+    "job": "state",
+    "without": "Two changes at the same thing look alike, so people go back to the wrong one."
+  },
+  {
+    "text": "Theme, text size, and choices like Finish with",
+    "job": "consequence",
+    "without": "A switch that only says Warpcore doesn't tell what stops being the same on other devices."
+  },
+  {
+    "text": "This device",
+    "job": "state",
+    "without": "Two computers can have one name, and nobody could tell which one they're on."
+  },
+  {
+    "text": "Your devices couldn't be loaded.",
+    "job": "state",
+    "without": "Missing devices look like none are connected."
+  },
+  {
+    "text": "Settings, shortcuts, snippets, and extensions",
+    "job": "consequence",
+    "without": "People turn it off without knowing their extensions stop coming along."
   }
 ]

@@ -9,6 +9,7 @@ import { connect } from "./db/client";
 import { createChatCopies } from "./sessions/copies";
 import type { ChatCopying } from "./sessions/copy-routes";
 import { dbProfiles } from "./profiles";
+import { createChoiceStore } from "./choices/store";
 import { createDocStore } from "./docs/store";
 import { createSync } from "./docs/sync";
 import { createGateway, tracedGateway, type Gateway } from "./gateway";
@@ -23,6 +24,7 @@ import { createClaudeCode } from "./local/models/claude-code";
 import { createChecks } from "./integrations/checks";
 import { createClaude } from "./integrations/claude";
 import { createLessons } from "./learning/lessons";
+import { createCarry } from "./local/editor/carry";
 import { createCopies } from "./local/editor/copies";
 import { createEditor } from "./local/editor/editor";
 import { createFinish } from "./local/editor/finish";
@@ -333,7 +335,8 @@ if (local) {
 }
 const chatCopies: ChatCopying = { copies: createChatCopies(db), busy: () => false };
 // The person's own server, when they sign in to one from the desktop app.
-const yourServer = local ? createYourServer({ db, profiles, projects: projectStore, chats: { copies: chatCopies.copies, store: sessionStore, busy: (id) => chatCopies.busy(LOCAL_IDENTITY.sub, id) }, sealer: config.sourcesKey ? createSealer(config.sourcesKey) : null, port: config.port }) : null;
+const choices = createChoiceStore(db);
+const yourServer = local ? createYourServer({ db, profiles, choices, projects: projectStore, chats: { copies: chatCopies.copies, store: sessionStore, busy: (id) => chatCopies.busy(LOCAL_IDENTITY.sub, id) }, sealer: config.sourcesKey ? createSealer(config.sourcesKey) : null, port: config.port }) : null;
 serverLink = yourServer;
 await yourServer?.start().catch(() => undefined);
 const glance = config.syServiceSocket ? glanceLocal(config.syServiceSocket) : config.syRemote ? glanceRemote(config.syRemote) : null;
@@ -389,6 +392,10 @@ const skillsRepo = async () => {
 const engineForChanges = sourcesEngine && (workspaceRepo?.around(sourcesEngine) ?? sourcesEngine);
 /** VS Code, for code mode. */
 const editor = local?.folder && "localKey" in config.access ? createEditor({ folder: join(local.folder, "editor"), key: config.access.localKey, appOrigin: `http://127.0.0.1:${config.port}`, look: createLook(local.web), copies: copiesIn }) : null;
+const setups = editor && createSetups({ folder: join(local!.folder!, "editor"), program: editor.program });
+const carry = editor && createCarry({ folder: join(local!.folder!, "editor"), program: editor.program, store: choices, sub: LOCAL_IDENTITY.sub, computer: yourServer!.computer, busy: setups!.busy, onChange: yourServer!.changed });
+// No VS Code for this system: nothing to keep the same.
+if (carry && (await editor.status()).state !== "missing") carry.start();
 const copies = editor && createCopies({ runner, editor });
 const app = createApp(
   auth,
@@ -415,7 +422,7 @@ const app = createApp(
   profiles,
   glance,
   engineForChanges,
-  localModels && tools && yourServer ? { models: localModels.thisComputer, tools, projects: createWorkspaceProjects({ store: projectStore, contexts: contextFolders, workspaceDir: config.workspaceDir, repos: tools.repos }), server: yourServer, pastWork, shell: createShell({ input: process.stdin, output: process.stdout }), upkeep: createUpkeep(), editor, copies, finish: createFinish({ tools }), setups: editor && createSetups({ folder: join(local!.folder!, "editor"), program: editor.program }), workspaceRepo: workspaceForServer ?? undefined } : null,
+  localModels && tools && yourServer ? { models: localModels.thisComputer, tools, projects: createWorkspaceProjects({ store: projectStore, contexts: contextFolders, workspaceDir: config.workspaceDir, repos: tools.repos }), server: yourServer, pastWork, shell: createShell({ input: process.stdin, output: process.stdout }), upkeep: createUpkeep(), editor, copies, finish: createFinish({ tools }), setups, carry, workspaceRepo: workspaceForServer ?? undefined } : null,
   push,
   tray,
   chatCopies,
@@ -432,6 +439,7 @@ const app = createApp(
   lessons,
   askProvider,
   createCommentStore(db),
+  choices,
 );
 // After createApp, which fills in what runs check-ins.
 const stopAutomations = createScheduler({ store: automationStore, runtime: automationRuntime }).start();
@@ -465,6 +473,7 @@ const stop = () => {
   door?.stop();
   localModels?.stop();
   copies?.stop();
+  carry?.stop();
   editor?.stop();
   yourServer?.stop();
   workspaceRepo?.stop();
