@@ -1,10 +1,11 @@
 import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
-import { DEFAULT_TASK_ALIAS, TaskRepo, type Identity, type Session, type ThreadLink } from "@warpcore/contracts";
+import { DEFAULT_TASK_ALIAS, EXPERTS, expertOf, TaskRepo, type Identity, type Session, type ThreadLink } from "@warpcore/contracts";
 import { z } from "zod";
 import type { Db } from "../db/client";
 import { asks, messages, projects, sessions, tasks, type AskState } from "../db/schema";
 import { QUOTED_SOURCES, quoteData } from "../prompt/quote";
 import { createProjectAsks } from "./project-asks";
+import { EXPERT_CHOICES, expertCalled } from "./experts";
 import type { ChatTool } from "./replies";
 import type { SessionStore } from "./store";
 
@@ -26,6 +27,7 @@ const TITLE_CHARS = 80;
 export const PROJECT_CHAT_RULE = [
   "This chat runs one of the person's projects. Answer here what can be answered at once.",
   "Work that takes longer, or that changes files, goes to a thread: use start_thread once for each separate job, or send_to_thread when a thread already has that job.",
+  "Each thread has one expert in charge, so split work by who does it best: a screen that needs designing and then building is two jobs. When one job needs what another makes, start it once that has come back.",
   "A thread knows only what you write to it, so give it everything it needs, in the person's own words where they matter.",
   "You're told when a thread stops, so don't wait for one or promise to check on it.",
   "After starting work, say so in one short sentence. The person sees the threads under your message, so don't list them.",
@@ -54,7 +56,7 @@ export type Starter = {
   stop: (ownerSub: string, askId: string, threadIds: string[]) => Promise<void>;
 };
 
-const StartArgs = z.object({ title: z.string().trim().min(1).max(500), instructions: z.string().trim().min(1).max(100_000), repo: z.string().trim().max(2048).nullish() });
+const StartArgs = z.object({ title: z.string().trim().min(1).max(500), instructions: z.string().trim().min(1).max(100_000), expert: z.string().trim().max(100).nullish(), repo: z.string().trim().max(2048).nullish() });
 const SendArgs = z.object({ thread: z.string().trim().uuid(), message: z.string().trim().min(1).max(100_000) });
 
 const UNTITLED = "Untitled chat";
@@ -140,9 +142,10 @@ export function createThreads(db: Db, store: SessionStore, chatOf: (ownerSub: st
       properties: {
         title: { type: "string", description: "The job in three to six plain words, such as \"Shorter settings menus\"." },
         instructions: { type: "string", description: "What to do, complete enough for someone who sees only this. Use the person's own words." },
+        expert: { type: "string", enum: EXPERTS.map((it) => it.id), description: `Who's in charge of it. ${EXPERT_CHOICES}.` },
         repo: { type: "string", description: "Only when the job changes files in a repo: its https address, one of this project's repos or one the person named." },
       },
-      required: ["title", "instructions"],
+      required: ["title", "instructions", "expert"],
     },
     allowed: inProjectChat,
     written: true,
@@ -154,6 +157,8 @@ export function createThreads(db: Db, store: SessionStore, chatOf: (ownerSub: st
       if (!chat || !project || !starter || !call.reply) return refused("Threads can't be started here.");
       const stop = await full(chat.id);
       if (stop) return refused(stop);
+      // A model that leaves it out, or makes one up, still gets its thread: one nobody in particular is in charge of.
+      const expert = expertCalled(args.expert ?? "") ?? "general";
       let repo: TaskRepo | null = null;
       if (args.repo) {
         const known = [...(chat.repo ? [chat.repo] : []), ...project.repos].find((it) => it.remote === args.repo);
@@ -163,7 +168,7 @@ export function createThreads(db: Db, store: SessionStore, chatOf: (ownerSub: st
       }
       const title = args.title.slice(0, TITLE_CHARS);
       const made = await store.create(call.ownerSub, { partition: chat.partition, ...(repo && { repo }) });
-      await store.update(call.ownerSub, made.id, { projectId: project.id, ...(chat.budgetId && { budgetId: chat.budgetId }) });
+      await store.update(call.ownerSub, made.id, { projectId: project.id, expert, ...(chat.budgetId && { budgetId: chat.budgetId }) });
       await store.autoName(call.ownerSub, made.id, title);
       const alias = repo && starter.knows(DEFAULT_TASK_ALIAS) ? DEFAULT_TASK_ALIAS : call.reply.alias;
       const reason = await give(call.ownerSub, chat, made.id, args.instructions, alias, call.identity, call.reply.forAsk ?? null);
@@ -172,7 +177,7 @@ export function createThreads(db: Db, store: SessionStore, chatOf: (ownerSub: st
         return refused(reason);
       }
       call.reply.link({ id: made.id, way: "started", title });
-      return JSON.stringify({ started: true, thread: made.id, title });
+      return JSON.stringify({ started: true, thread: made.id, title, expert });
     },
   };
 
@@ -224,6 +229,7 @@ export function createThreads(db: Db, store: SessionStore, chatOf: (ownerSub: st
         .select({
           id: sessions.id,
           title: sessions.title,
+          expert: sessions.expert,
           ask: sql<AskState | null>`(select ${asks.state} from ${asks} where ${asks.toSessionId} = ${outer} order by ${asks.createdAt} desc limit 1)`,
           task: sql<string | null>`(select ${tasks.state}::text from ${tasks} where ${tasks.sessionId} = ${outer} order by ${tasks.createdAt} desc limit 1)`,
         })
@@ -243,7 +249,7 @@ export function createThreads(db: Db, store: SessionStore, chatOf: (ownerSub: st
       const repos = [...new Map([...(chat.repo ? [chat.repo] : []), ...project.repos].map((it) => [it.remote, it])).values()];
       const parts = [
         repos.length ? `Repos:\n${repos.map((it) => `- ${it.remote}${it.remote === (chat.repo?.remote ?? project.defaultRepo) ? " (the one to use unless they say otherwise)" : ""}`).join("\n")}` : "",
-        rows.length ? `Threads:\n${rows.map((it) => `- ${titleOf(it.title)} (id ${it.id}): ${standing(it)}${questions.get(it.id) ? `, who was asked "${questions.get(it.id)!.question}"` : ""}`).join("\n")}` : "",
+        rows.length ? `Threads:\n${rows.map((it) => `- ${titleOf(it.title)} (id ${it.id}${expertOf(it.expert) ? `, ${expertOf(it.expert)!.name}` : ""}): ${standing(it)}${questions.get(it.id) ? `, who was asked "${questions.get(it.id)!.question}"` : ""}`).join("\n")}` : "",
       ].filter(Boolean);
       return parts.length ? parts.join("\n\n") : null;
     },

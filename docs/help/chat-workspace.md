@@ -58,6 +58,21 @@ Delete is never on a swipe.
 
 To find a chat by its words, use **Search** (the magnifier, or `/`) and its **Chats** chip.
 
+## Who's in charge of a thread
+
+In a project, the project's chat splits what you ask into threads and puts one expert in charge of each. The
+expert's name is beside the thread's title. Press it to put another in charge, from your next message on.
+
+| Expert | Does |
+|---|---|
+| Design | How it works, looks, and reads |
+| Front end | What people see and press, in code |
+| Back end | Servers, data, and signing in |
+| Checker | The last pass. Fixes small polish only |
+| General | Small jobs that need no expert |
+
+An expert keeps to its own field. Work it finds for someone else goes back to the project's chat.
+
 ## The panel
 
 What goes with this chat, on the right. **Show panel** at the end of the title bar opens it, and

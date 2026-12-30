@@ -160,13 +160,14 @@ export function createTaskStore(db: Db) {
     },
 
     /** The runner's view: no owner check, since it only ever has ids it was given by an owner's request. */
-    async load(id: string): Promise<(TaskRow & { projectTag: string | null }) | null> {
+    async load(id: string): Promise<(TaskRow & { projectTag: string | null; /** Who's in charge of the chat it's for. */ expert: string | null }) | null> {
       const [row] = await db
-        .select({ task: tasks, projectTag: tagOf })
+        .select({ task: tasks, projectTag: tagOf, expert: sessions.expert })
         .from(tasks)
         .innerJoin(projects, eq(projects.id, tasks.projectId))
+        .leftJoin(sessions, eq(sessions.id, tasks.sessionId))
         .where(eq(tasks.id, id));
-      return row ? { ...row.task, projectTag: row.projectTag } : null;
+      return row ? { ...row.task, projectTag: row.projectTag, expert: row.expert } : null;
     },
 
     async list(ownerSub: string, filter: { sessionId?: string; states?: StoredState[] } = {}) {

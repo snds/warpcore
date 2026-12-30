@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { EXPERTS } from "./experts";
 import { storableText } from "./index";
 import { TaskRepo } from "./tasks";
 
@@ -17,6 +18,8 @@ export const UpdateSessionRequest = z
     archived: z.boolean().optional(),
     /** The budget this chat uses. Null: the first that covers it. */
     budgetId: z.string().uuid().nullable().optional(),
+    /** Who's in charge from here on. Null: nobody in particular. */
+    expert: z.enum(EXPERTS.map((it) => it.id)).nullable().optional(),
     /** Leaves an integration out of this chat, or takes it back in. */
     integration: z.object({ id: z.string().min(1).max(64), out: z.boolean() }).strict().optional(),
   })

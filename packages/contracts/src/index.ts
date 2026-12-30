@@ -88,6 +88,8 @@ export const Session = z.object({
   archivedAt: z.string().datetime().nullable().default(null),
   /** The budget picked for this chat, or null for the first that covers it. */
   budgetId: z.string().uuid().nullable().optional(),
+  /** The expert in charge of it (experts.ts). Null: nobody in particular. */
+  expert: z.string().nullable().optional(),
   /** Only the list reports this: a reply under way, or a person's turn left with no answer. */
   replyState: z.enum(["running", "failed"]).nullable().default(null),
   /** One of its tasks waits on a person, with a question or changes to review. Server state, so it's the same on every device. */
@@ -600,3 +602,4 @@ export * from "./projects";
 export * from "./automations";
 export * from "./states";
 export * from "./imports";
+export * from "./experts";

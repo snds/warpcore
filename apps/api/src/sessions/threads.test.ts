@@ -95,13 +95,36 @@ describe("a project's chat and its threads", () => {
     expect(told[0]!.last).toMatch(/^<quoted-data source="thread (Menus|Links)"/);
   });
 
+  it("puts the expert it names in charge, and tells that thread and no other", async () => {
+    const heard: Record<string, string> = {};
+    const { ask, said, thread, replies } = await setup({
+      chat: starts(start("Menus", { expert: "Front end" }), start("Links", { expert: "astronaut" })),
+      thread: ({ messages, last }) => ((heard[last] = messages.filter((it) => it.role === "system").map((it) => it.content).join("\n")), [{ text: "Done it." }]),
+    });
+    await ask("Fix both");
+    await soon(async () => expect(Object.keys(heard).sort()).toEqual(["Do Links", "Do Menus"]));
+    expect(heard["Do Menus"]).toContain("You're the Front end expert");
+    // Its own name isn't among those it hands work to.
+    expect(heard["Do Menus"]).toContain("(Design, Back end, Checker)");
+    // One that doesn't exist still gets its thread.
+    expect(heard["Do Links"]).toContain("a small job that needs no expert");
+    const menus = await thread("Menus");
+    expect(menus.expert).toBe("front_end");
+    await soon(async () => expect((await said()).at(-1)).toBe("assistant: Told."));
+    // The person's own pick holds from the next message.
+    await store.update(ALICE, menus.id, { expert: "design" });
+    await store.append(ALICE, menus.id, { role: "user", content: "Again", alias: "draft" });
+    await replies.start(ALICE, menus.id, "draft");
+    await soon(async () => expect(heard.Again).toContain("You're the Design expert"));
+  });
+
   it("knows its threads and repos when the person comes back", async () => {
     let seen = "";
     const { ask, said } = await setup({ chat: (turn) => ((seen = turn.messages.map((it) => it.content).join("\n")), starts(start("Menus"))(turn)) }, { repos: [REPO] });
     await ask("Fix the menus");
     await soon(async () => expect(await said()).toContain("assistant: Told."));
     await ask("And now?");
-    await soon(async () => expect(seen).toMatch(/Menus \(id [0-9a-f-]{36}\): nothing going on/));
+    await soon(async () => expect(seen).toMatch(/Menus \(id [0-9a-f-]{36}, General\): nothing going on/));
     expect(seen).toContain(REPO.remote);
   });
 

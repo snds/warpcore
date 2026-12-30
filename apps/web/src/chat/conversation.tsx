@@ -87,6 +87,7 @@ function ConversationHeader({ fresh, thread }: { fresh: boolean; thread: boolean
 }
 
 // The Chat sheet loads on its first opening: most visits never open it.
+const ExpertChip = lazy(() => import("./expert-chip").then((m) => ({ default: m.ExpertChip })));
 const RepoAccountAsk = lazy(() => import("./repo-account").then((m) => ({ default: m.RepoAccountAsk })));
 const PausedCard = lazy(() => import("./paused-card").then((m) => ({ default: m.PausedCard })));
 const AppAsk = lazy(() => import("./app-ask").then((m) => ({ default: m.AppAsk })));
@@ -191,7 +192,12 @@ function PhoneThreadChrome({ fresh }: { fresh: boolean }) {
               <span className="truncate">{title}</span>
               <Icon name="chevron--down" size="sm" className="shrink-0 text-text-label" />
             </button>
-            {!fresh && session?.projectTag && (
+            {!fresh && session?.expert ? (
+              // Back already names the project.
+              <Suspense fallback={null}>
+                <ExpertChip session={session} />
+              </Suspense>
+            ) : !fresh && session?.projectTag && (
               <Badge tone="neutral" variant="outline" className="shrink-0">
                 {session.projectTag}
               </Badge>

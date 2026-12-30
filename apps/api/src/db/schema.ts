@@ -133,6 +133,8 @@ export const sessions = pgTable(
     movedAt: timestamp("moved_at", { withTimezone: true }),
     /** The budget picked for this chat. One that's gone since counts as none picked. */
     budgetId: uuid("budget_id"),
+    /** The expert in charge (contracts, experts.ts): picked by the project's chat, or by the person. */
+    expert: text("expert"),
     /**
      * Brought in by an import (import canvas, decision 2): the source app, its id for the chat there, and where it
      * opens. It's a chat like any other here and can be resumed; the source's copy is never changed.

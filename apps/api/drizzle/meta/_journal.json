@@ -407,6 +407,13 @@
       "when": 1798522654733,
       "tag": "0057_account_choices",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1798588243735,
+      "tag": "0058_session_expert",
+      "breakpoints": true
     }
   ]
 }
