@@ -1,11 +1,12 @@
 import type { ApiError, Identity } from "@warpcore/contracts";
-import { AddWorkspaceProjectsRequest, ChangeUpkeepNetwork, type CodeEditor, type FinishResponse, type FolderWork, HelperRequest, LinkGitHubRequest, NewRepoRequest, type NewRepoResponse, OpenAtLogin, OpenEditorRequest, type OpenEditorResponse, GitHubRepoName, type RepoBranches, type ReposHere, ServerSignInRequest, type ThisComputer, type ToolsHere, type UpkeepNetwork, type WorkspaceProjectsResponse, type YourServer } from "@warpcore/contracts/this-computer";
+import { AddWorkspaceProjectsRequest, ChangeUpkeepNetwork, type CodeEditor, type EditorSetups, type FinishResponse, type FolderWork, HelperRequest, LinkGitHubRequest, NewRepoRequest, type NewRepoResponse, OpenAtLogin, OpenEditorRequest, type OpenEditorResponse, GitHubRepoName, type RepoBranches, type ReposHere, ServerSignInRequest, type ThisComputer, type ToolsHere, type UpkeepNetwork, type WorkspaceProjectsResponse, type YourServer } from "@warpcore/contracts/this-computer";
 import { type ImportPreview, type ImportResponse, type PastWork, PastWorkRetry, PastWorkSettings, PastWorkSource } from "@warpcore/contracts";
 import { Hono } from "hono";
 import type { AccessVariables } from "../access";
 import type { Copies } from "./editor/copies";
 import type { Editor } from "./editor/editor";
 import { type Finish, FinishError, FinishRequest } from "./editor/finish";
+import { BringRequest, type Setups } from "./editor/setups";
 import type { NewRepoTrouble, Tools } from "./tools/tools";
 import type { PastWorkHere } from "./past-work/past-work";
 import type { Shell } from "./shell";
@@ -23,13 +24,13 @@ const NO_NEW_REPO: Record<NewRepoTrouble, [409 | 403 | 503, ApiError["error"]]> 
   unknown: [503, { code: "provider_unreachable", message: "GitHub didn't answer, so check there before trying again." }],
 };
 
-export type ThisComputerParts = { models: LocalModels["thisComputer"]; tools: Tools; projects: WorkspaceProjects; server: YourServerLink; pastWork: PastWorkHere | null; shell: Shell; upkeep: Upkeep; editor?: Editor | null; copies?: Copies | null; finish?: Finish; workspaceRepo?: WorkspaceForServer };
+export type ThisComputerParts = { models: LocalModels["thisComputer"]; tools: Tools; projects: WorkspaceProjects; server: YourServerLink; pastWork: PastWorkHere | null; shell: Shell; upkeep: Upkeep; editor?: Editor | null; copies?: Copies | null; finish?: Finish; setups?: Setups | null; workspaceRepo?: WorkspaceForServer };
 
 /**
  * What can answer chats from this computer, and the tools on it, for setup and Settings. Only the desktop app's own server has these, behind
  * its door, so whoever asks is the person at this computer.
  */
-export function thisComputerRoutes({ models, tools, projects, server, pastWork, shell, upkeep, editor, copies, finish, workspaceRepo }: ThisComputerParts, isOwner: (identity: Identity) => boolean) {
+export function thisComputerRoutes({ models, tools, projects, server, pastWork, shell, upkeep, editor, copies, finish, setups, workspaceRepo }: ThisComputerParts, isOwner: (identity: Identity) => boolean) {
   const invalid = (message: string) => ({ error: { code: "invalid_request", message } }) satisfies ApiError;
   const gone = (message: string) => ({ error: { code: "not_found", message } }) satisfies ApiError;
   const past = new Hono<{ Variables: AccessVariables }>()
@@ -55,6 +56,13 @@ export function thisComputerRoutes({ models, tools, projects, server, pastWork, 
   const code = new Hono<{ Variables: AccessVariables }>()
     .get("/", async (c) => (editor ? c.json<CodeEditor>(await editor.status()) : c.json(gone("There's nowhere to keep it here."), 404)))
     .post("/get", async (c) => (editor ? c.json<CodeEditor>(await editor.get()) : c.json(gone("There's nowhere to keep it here."), 404)))
+    .get("/setups", async (c) => c.json<EditorSetups>((await setups?.find()) ?? { setups: [], adding: null, missing: [] }))
+    .post("/setups", async (c) => {
+      const body = BringRequest.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json(invalid("Say which editor, and what to bring."), 400);
+      const brought = await setups?.bring(body.data.app, body.data.parts);
+      return brought ? c.json<EditorSetups>(await setups!.find()) : c.json(gone("That editor's setup isn't here."), 404);
+    })
     .get("/work", async (c) => {
       const repo = GitHubRepoName.safeParse(c.req.query("repo"));
       if (!repo.success) return c.json(invalid("Say which repo."), 400);

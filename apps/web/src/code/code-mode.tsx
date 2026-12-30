@@ -18,6 +18,7 @@ import { apiRequest } from "../chat/api";
 import { DesktopWindowControls, windowControls } from "../shell/desktop-window";
 import { modKey } from "../shell/keys";
 import { repoName } from "../tasks/repo-picker";
+import { OfferSetup } from "./bring-setup";
 import type { CodeAt } from "./code-button";
 import { CodeLink } from "./code-link";
 import "./code-mode.css";
@@ -220,6 +221,7 @@ export function CodeMode({ at: { remote, task, title }, shown, onLeave, onGone }
             <div className="relative h-full min-h-0">
               {url && task && at.is === "ready" ? <CodeLink frame={frame} origin={new URL(url).origin} taskId={task} /> : null}
               {url ? <iframe ref={frame} title={`${name} in VS Code`} src={url} allow="clipboard-read; clipboard-write" className={`absolute inset-0 size-full border-0 ${at.is === "ready" ? "" : "invisible"}`} /> : null}
+              {at.is === "ready" && shown ? <OfferSetup onBrought={again} /> : null}
               {at.is === "ready" ? null : (
                 <div className="absolute inset-0 grid place-items-center p-6">
                   {at.is === "getting" || at.is === "opening" ? (

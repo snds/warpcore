@@ -46,6 +46,18 @@ export type FolderWork = {
   /** The branch's open pull request. */
   pull: string | null;
 };
+/** Editors whose setup code mode can take over. Grok Build was Cursor. */
+export type SetupApp = "vscode" | "grok";
+export type SetupPart = "settings" | "shortcuts" | "snippets" | "extensions";
+/** GET /api/this-computer/editor/setups */
+export type EditorSetups = {
+  /** The last used first. `has`: how many of each it would bring. */
+  setups: { app: SetupApp; usedAt: string | null; has: Record<SetupPart, number> }[];
+  /** Extensions on their way, one by one. Null: none are. */
+  adding: { done: number; of: number } | null;
+  /** The ones that didn't come, last time. */
+  missing: string[];
+};
 /** POST /api/this-computer/editor/finish */
 export type FinishResponse = { url: string | null; work: FolderWork | null };
 

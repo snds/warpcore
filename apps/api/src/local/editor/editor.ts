@@ -144,6 +144,11 @@ export function createEditor({ folder, key, appOrigin, look, copies = null, fetc
       const { origin } = await (door ??= openEditorDoor({ key, appOrigin, look, copies, socket: () => running?.socket ?? null }));
       return `${origin}/?${new URLSearchParams({ folder: dir, look: dark ? "dark" : "light" })}`;
     },
+    /** Its program, once it's downloaded. */
+    async program(): Promise<string | null> {
+      await check();
+      return state === "ready" ? file : null;
+    },
     /** Whether it's running, so a window could be on it. */
     get active(): boolean {
       return running !== null || starting !== null;

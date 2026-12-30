@@ -26,6 +26,7 @@ import { createLessons } from "./learning/lessons";
 import { createCopies } from "./local/editor/copies";
 import { createEditor } from "./local/editor/editor";
 import { createFinish } from "./local/editor/finish";
+import { createSetups } from "./local/editor/setups";
 import { createLook } from "./local/editor/look";
 import { createHelper, noHelper } from "./local/models/helper";
 import { createLocalModels, OPENROUTER } from "./local/models/models";
@@ -414,7 +415,7 @@ const app = createApp(
   profiles,
   glance,
   engineForChanges,
-  localModels && tools && yourServer ? { models: localModels.thisComputer, tools, projects: createWorkspaceProjects({ store: projectStore, contexts: contextFolders, workspaceDir: config.workspaceDir, repos: tools.repos }), server: yourServer, pastWork, shell: createShell({ input: process.stdin, output: process.stdout }), upkeep: createUpkeep(), editor, copies, finish: createFinish({ tools }), workspaceRepo: workspaceForServer ?? undefined } : null,
+  localModels && tools && yourServer ? { models: localModels.thisComputer, tools, projects: createWorkspaceProjects({ store: projectStore, contexts: contextFolders, workspaceDir: config.workspaceDir, repos: tools.repos }), server: yourServer, pastWork, shell: createShell({ input: process.stdin, output: process.stdout }), upkeep: createUpkeep(), editor, copies, finish: createFinish({ tools }), setups: editor && createSetups({ folder: join(local!.folder!, "editor"), program: editor.program }), workspaceRepo: workspaceForServer ?? undefined } : null,
   push,
   tray,
   chatCopies,

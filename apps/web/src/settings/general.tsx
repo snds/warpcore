@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { FieldRow, NativeSelect, NativeSelectOption, RadioGroup, RadioGroupItem, SectionHeader, SegmentedToggle, SegmentedToggleItem, ToggleRow, useAppFrame } from "@unicron/ui";
 import { onTouch, readSendKey, saveSendKey, sendKeys, type SendKey } from "../chat/send-key";
 import { FINISH, readFinishWith, saveFinishWith, WAYS } from "../code/finish-with";
@@ -12,6 +12,8 @@ import { useToast } from "../shell/toasts";
 import { isTextSize, useTextSize, type TextSize } from "../text-size";
 import type { Theme } from "../theme";
 import { z } from "zod";
+
+const BringSetupRow = lazy(() => import("../code/bring-setup").then((m) => ({ default: m.BringSetupRow })));
 
 /**
  * The three choices, in the words people know (Sean, 2026-12-22; they were the grounds' names, Stone and
@@ -230,6 +232,9 @@ export function GeneralSettings({ theme, onTheme }: { theme: Theme; onTheme: (th
               ))}
             </NativeSelect>
           </FieldRow>
+          <Suspense>
+            <BringSetupRow />
+          </Suspense>
         </div>
       )}
       <div>
