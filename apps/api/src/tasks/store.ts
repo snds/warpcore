@@ -285,6 +285,12 @@ export function createTaskStore(db: Db) {
         .where(inArray(tasks.state, ["queued", "running"]));
     },
 
+    /** Every task that isn't over, whose copy of its repo is still wanted. */
+    async open(): Promise<string[]> {
+      const rows = await db.select({ id: tasks.id }).from(tasks).where(inArray(tasks.state, ["queued", "running", "paused", "needs_you"]));
+      return rows.map((row) => row.id);
+    },
+
     /** Held for a game, oldest first, to go on when it ends. */
     /** D12: tasks that hold a VM, paused ones included, which an update or reload waits for. Every owner's. */
     async holdingVms(): Promise<{ id: string; title: string }[]> {

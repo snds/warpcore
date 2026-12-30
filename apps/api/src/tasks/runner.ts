@@ -485,6 +485,11 @@ export function createTaskRunner(options: RunnerOptions) {
     return row;
   }
 
+  /** Once its work is sent, discarded or deleted, a task's copy of the repo goes. */
+  const tidy = async () => {
+    if (parts?.sandboxes.keepOnly) await parts.sandboxes.keepOnly(await store.open());
+  };
+
   const runner = {
     /** What a chat hears of the work asked for in it. */
     tellChats(ear: ChatEar) {
@@ -652,6 +657,7 @@ export function createTaskRunner(options: RunnerOptions) {
         const row = await store.load(id);
         if (row) await answerQuestion(row, { how: "timeout" }).catch(() => undefined);
       }
+      await tidy();
     },
 
     /** At start: a run that was under way when the API stopped can't be picked up, and says so. Queued ones go again. */

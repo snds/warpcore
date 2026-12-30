@@ -62,7 +62,7 @@ OpenRouter costs money, up to the budget cap, so it never steps in for a plan.
 | On one computer | |
 |---|---|
 | You need | Git, and Claude Code 2.1.345 or later, or one of the others (OpenRouter's paid plan). |
-| It works in | A new copy of the repo, from GitHub or your computer. Your own folder is never touched. Commits you haven't pushed may not be in it. |
+| It works in | A new copy of the repo, from GitHub or your computer. Your own folder is never touched. Commits you haven't pushed may not be in it. The copy stays until you send or discard the changes, so your next message carries on in it. |
 | It can't | Use your other files, or any site but npm's. The agent's sandbox holds less firmly than a virtual machine. |
 | Commands | On a Mac, and on Linux with `bubblewrap` and `socat`. Windows: only Claude Code works, with none. |
 | Approve | Always opens a pull request, with this computer's GitHub sign-in. |
