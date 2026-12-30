@@ -1,10 +1,11 @@
 import type { ApiError, Identity } from "@warpcore/contracts";
-import { AddWorkspaceProjectsRequest, ChangeUpkeepNetwork, type CodeEditor, HelperRequest, LinkGitHubRequest, NewRepoRequest, type NewRepoResponse, OpenAtLogin, OpenEditorRequest, type OpenEditorResponse, GitHubRepoName, type RepoBranches, type ReposHere, ServerSignInRequest, type ThisComputer, type ToolsHere, type UpkeepNetwork, type WorkspaceProjectsResponse, type YourServer } from "@warpcore/contracts/this-computer";
+import { AddWorkspaceProjectsRequest, ChangeUpkeepNetwork, type CodeEditor, type FinishResponse, type FolderWork, HelperRequest, LinkGitHubRequest, NewRepoRequest, type NewRepoResponse, OpenAtLogin, OpenEditorRequest, type OpenEditorResponse, GitHubRepoName, type RepoBranches, type ReposHere, ServerSignInRequest, type ThisComputer, type ToolsHere, type UpkeepNetwork, type WorkspaceProjectsResponse, type YourServer } from "@warpcore/contracts/this-computer";
 import { type ImportPreview, type ImportResponse, type PastWork, PastWorkRetry, PastWorkSettings, PastWorkSource } from "@warpcore/contracts";
 import { Hono } from "hono";
 import type { AccessVariables } from "../access";
 import type { Copies } from "./editor/copies";
 import type { Editor } from "./editor/editor";
+import { type Finish, FinishError, FinishRequest } from "./editor/finish";
 import type { NewRepoTrouble, Tools } from "./tools/tools";
 import type { PastWorkHere } from "./past-work/past-work";
 import type { Shell } from "./shell";
@@ -22,13 +23,13 @@ const NO_NEW_REPO: Record<NewRepoTrouble, [409 | 403 | 503, ApiError["error"]]> 
   unknown: [503, { code: "provider_unreachable", message: "GitHub didn't answer, so check there before trying again." }],
 };
 
-export type ThisComputerParts = { models: LocalModels["thisComputer"]; tools: Tools; projects: WorkspaceProjects; server: YourServerLink; pastWork: PastWorkHere | null; shell: Shell; upkeep: Upkeep; editor?: Editor | null; copies?: Copies | null; workspaceRepo?: WorkspaceForServer };
+export type ThisComputerParts = { models: LocalModels["thisComputer"]; tools: Tools; projects: WorkspaceProjects; server: YourServerLink; pastWork: PastWorkHere | null; shell: Shell; upkeep: Upkeep; editor?: Editor | null; copies?: Copies | null; finish?: Finish; workspaceRepo?: WorkspaceForServer };
 
 /**
  * What can answer chats from this computer, and the tools on it, for setup and Settings. Only the desktop app's own server has these, behind
  * its door, so whoever asks is the person at this computer.
  */
-export function thisComputerRoutes({ models, tools, projects, server, pastWork, shell, upkeep, editor, copies, workspaceRepo }: ThisComputerParts, isOwner: (identity: Identity) => boolean) {
+export function thisComputerRoutes({ models, tools, projects, server, pastWork, shell, upkeep, editor, copies, finish, workspaceRepo }: ThisComputerParts, isOwner: (identity: Identity) => boolean) {
   const invalid = (message: string) => ({ error: { code: "invalid_request", message } }) satisfies ApiError;
   const gone = (message: string) => ({ error: { code: "not_found", message } }) satisfies ApiError;
   const past = new Hono<{ Variables: AccessVariables }>()
@@ -54,6 +55,22 @@ export function thisComputerRoutes({ models, tools, projects, server, pastWork, 
   const code = new Hono<{ Variables: AccessVariables }>()
     .get("/", async (c) => (editor ? c.json<CodeEditor>(await editor.status()) : c.json(gone("There's nowhere to keep it here."), 404)))
     .post("/get", async (c) => (editor ? c.json<CodeEditor>(await editor.get()) : c.json(gone("There's nowhere to keep it here."), 404)))
+    .get("/work", async (c) => {
+      const repo = GitHubRepoName.safeParse(c.req.query("repo"));
+      if (!repo.success) return c.json(invalid("Say which repo."), 400);
+      const work = (await finish?.look(repo.data)) ?? null;
+      return work ? c.json<FolderWork>(work) : c.json(gone("That repo isn't on this computer."), 404);
+    })
+    .post("/finish", async (c) => {
+      const body = FinishRequest.safeParse(await c.req.json().catch(() => null));
+      if (!body.success || !finish) return c.json(invalid("Say which repo, and how to finish."), 400);
+      try {
+        return c.json<FinishResponse>(await finish.finish(body.data.repo, body.data.how));
+      } catch (error) {
+        if (error instanceof FinishError) return c.json<ApiError>({ error: { code: "conflict", message: error.message } }, 409);
+        throw error;
+      }
+    })
     .post("/open", async (c) => {
       const body = OpenEditorRequest.safeParse(await c.req.json().catch(() => null));
       if (!body.success) return c.json(invalid("Say which repo or work to open."), 400);

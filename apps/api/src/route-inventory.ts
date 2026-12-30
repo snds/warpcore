@@ -100,6 +100,8 @@ export const ROUTES: Record<string, RouteRule> = {
   "GET /api/this-computer/editor": owner,
   "POST /api/this-computer/editor/get": owner,
   "POST /api/this-computer/editor/open": owner,
+  "GET /api/this-computer/editor/work": owner,
+  "POST /api/this-computer/editor/finish": owner,
   "GET /api/this-computer/past-work": owner,
   "PUT /api/this-computer/past-work": owner,
   "POST /api/this-computer/past-work/preview": owner,

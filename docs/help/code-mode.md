@@ -36,7 +36,14 @@ within five minutes and your files are open as you left them.
 | A project's chat with nothing waiting | Your own folder for the project's repo |
 | A chat with changes waiting | The copy those changes are in, with the chat's name at the top |
 
-**Your own folder:** files you save are saved there, as in any editor.
+**Your own folder:** files you save are saved there, as in any editor. The button at the top right finishes your work
+with your own Git: **Open pull request**, **Commit**, or **Commit and push**. The first time, it asks which you like.
+Change it later in **Settings > General > Finish with**, or pick another one just once from the arrow.
+
+- If you're on the main branch, **Open pull request** makes a new branch first, so main stays as it was.
+- If you staged files, only those are committed. If you didn't, everything you changed is.
+- The commit's message is written from the names of the files.
+- Once a pull request is open, the button adds your new work to it, or opens it on GitHub when there's nothing to add.
 
 **A chat's copy:** what you save joins the chat's changes in a few seconds. **Changes** shows it, and the agent goes on from it. You can keep the window open while the agent works again. Once the work
 is sent or discarded, its copy closes and you're back in the chat.
