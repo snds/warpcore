@@ -1,16 +1,16 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Button, Icon, SectionHeader, type IconName } from "@unicron/ui";
-import type { MadeItem, Session, TaskView } from "@warpcore/contracts";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Badge, Icon, IconButton, SectionHeader, type IconName } from "@unicron/ui";
+import { isTaskEnded, type MadeItem, type Session, type TaskView } from "@warpcore/contracts";
 import { ArtifactFrame } from "../artifacts/artifact-frame";
 import { htmlBlocksIn } from "../artifacts/html-blocks";
 import { api } from "../chat/api";
 import { docPath, sessionPath } from "../chat/route";
+import { When } from "../shell/when";
 import { usePolling } from "../tasks/tasks-state";
+import "./made-here.css";
 
-/** How many the row shows before See all. */
-const FIRST = 8;
-/** As many as fit across the narrowest panel, so See all has more to show. */
-const FITS = 2;
+/** How many a thread shows under itself; the rest are in the row above the threads. */
+const PER_THREAD = 8;
 
 const ICONS: Record<MadeItem["kind"], IconName> = { canvas: "document", note: "notebook", page: "code" };
 const keyOf = (item: MadeItem) => (item.kind === "page" ? `${item.sessionId}:${item.seq}.${item.n}` : item.id);
@@ -22,22 +22,27 @@ export function madeHref(item: MadeItem): string {
 }
 
 /**
- * The newest thing each thread made. Several tasks can share one chat: the one that changed last has
- * the picture, so it isn't repeated down the list.
+ * What each thread made, newest first. Several tasks can share one chat: the open one that changed last
+ * has the pictures, so they aren't repeated down the list. A thread that's done shows none.
  */
 export function madeByThread(items: readonly MadeItem[], tasks: readonly TaskView[]) {
-  const byChat = new Map<string, MadeItem>();
-  for (const item of items) if (item.sessionId && !byChat.has(item.sessionId)) byChat.set(item.sessionId, item);
+  const byChat = new Map<string, MadeItem[]>();
+  for (const item of items) {
+    if (!item.sessionId) continue;
+    const had = byChat.get(item.sessionId);
+    if (!had) byChat.set(item.sessionId, [item]);
+    else if (had.length < PER_THREAD) had.push(item);
+  }
   const latest = new Map<string, TaskView>();
   for (const task of tasks) {
-    if (!task.sessionId) continue;
+    if (!task.sessionId || isTaskEnded(task.state)) continue;
     const had = latest.get(task.sessionId);
     if (!had || task.updatedAt > had.updatedAt) latest.set(task.sessionId, task);
   }
-  const byTask = new Map<string, MadeItem>();
+  const byTask = new Map<string, MadeItem[]>();
   for (const [chat, task] of latest) {
-    const item = byChat.get(chat);
-    if (item) byTask.set(task.id, item);
+    const made = byChat.get(chat);
+    if (made) byTask.set(task.id, made);
   }
   return { byTask, byChat };
 }
@@ -111,27 +116,33 @@ function useNear() {
 }
 
 /** A small picture of it: a page as it draws, in its sandbox; a canvas or note as a sheet with its first words. */
-function MadePicture({ item, size }: { item: MadeItem; size: "tile" | "row" }) {
+function MadePicture({ item, size }: { item: MadeItem; size: "card" | "thread" }) {
   const { ref, near } = useNear();
   const source = usePageSource(item, near);
-  const kind = (
-    <span className="absolute inset-0 grid place-items-center text-muted-foreground">
-      <Icon name={ICONS[item.kind]} size="sm" />
-    </span>
-  );
+  // Until it can be drawn: its kind, and its name where nothing else says it.
+  const instead =
+    size === "card" ? (
+      <span className="absolute inset-0 grid place-items-center text-muted-foreground">
+        <Icon name={ICONS[item.kind]} size="sm" />
+      </span>
+    ) : (
+      <span className="absolute inset-0 flex flex-col gap-1 p-2.5 type-caption text-text-secondary">
+        <Icon name={ICONS[item.kind]} size="sm" />
+        <span className="line-clamp-3">{item.title}</span>
+      </span>
+    );
   return (
-    <span ref={ref} aria-hidden="true" inert data-slot="made-picture" data-size={size} className="made-picture rounded-lg bg-background">
+    <span ref={ref} aria-hidden="true" inert data-slot="made-picture" data-size={size} className="made-picture bg-background">
       {item.kind !== "page" ? (
         <span data-sheet="" className="flex flex-col gap-3 p-6 text-text-body">
           <span className="type-title">{item.title}</span>
           <span className="type-body whitespace-pre-line">{item.text}</span>
         </span>
       ) : near && source ? (
-        <ArtifactPicture source={source} title={item.title} instead={kind} />
+        <ArtifactPicture source={source} title={item.title} instead={instead} />
       ) : (
-        kind
+        instead
       )}
-      <span className="absolute inset-0 rounded-lg rule-box" />
     </span>
   );
 }
@@ -148,54 +159,140 @@ function ArtifactPicture({ source, title, instead }: { source: string; title: st
   );
 }
 
-/** A picture that opens what it shows: a tile with its name, or alone at a thread row's end. */
-export function MadeLink({ item, size }: { item: MadeItem; size: "tile" | "row" }) {
-  const href = madeHref(item);
-  if (size === "row")
-    return (
-      <a href={href} data-made={keyOf(item)} className="hit-area relative inline-flex rounded-lg">
-        <span className="sr-only">Open {item.title}</span>
-        <MadePicture item={item} size="row" />
-      </a>
-    );
+const CARD = "group/made relative block shrink-0 overflow-hidden rounded-xl bg-surface-raised";
+/** The hairline and the hover wash, over the picture: under it, the page would cover them. */
+const EDGE = <span aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-xl rule-box group-hover/made:bg-state-hover group-active/made:bg-state-pressed" />;
+
+/** A picture that opens what it shows, with its name and when it was made inside the card. */
+function MadeCard({ item, fresh }: { item: MadeItem; fresh: boolean }) {
   return (
-    <a href={href} data-made={keyOf(item)} className="made-tile flex shrink-0 flex-col gap-1.5 rounded-lg hover:bg-state-hover active:bg-state-pressed">
-      <MadePicture item={item} size="tile" />
-      <span className="flex min-w-0 items-center gap-1.5 type-caption text-text-body">
-        <span className="flex shrink-0 text-muted-foreground">
-          <Icon name={ICONS[item.kind]} size="sm" />
-        </span>
-        <span className="truncate">{item.title}</span>
+    <a href={madeHref(item)} data-made={keyOf(item)} className={`made-card ${CARD}`}>
+      <span className="made-stage bg-surface-sunken">
+        <MadePicture item={item} size="card" />
       </span>
+      {fresh && (
+        <span className="absolute start-2 top-2 flex">
+          <Badge tone="live">New</Badge>
+        </span>
+      )}
+      <span className="flex items-baseline gap-2 px-3 py-2 type-caption">
+        <span className="min-w-0 flex-1 truncate text-text-body">{item.title}</span>{" "}
+        <span className="shrink-0 text-text-label">
+          <When at={item.at} />
+        </span>
+      </span>
+      {EDGE}
     </a>
   );
 }
 
-/** What the project made, newest first, above its threads. Nothing made, nothing here. */
-export function MadeHere({ items }: { items: MadeItem[] }) {
-  const [all, setAll] = useState(false);
-  const shown = useMemo(() => (all ? items : items.slice(0, FIRST)), [all, items]);
+/**
+ * One line of cards that runs on sideways. With a mouse, an arrow at the edge moves it along; a finger
+ * swipes it, and Tab brings each card into view, so the arrows are for the mouse alone.
+ */
+function Strip({ label, children }: { label: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [hidden, setHidden] = useState({ before: false, after: false });
+  const measure = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    const before = el.scrollLeft > 1;
+    const after = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+    setHidden((was) => (was.before === before && was.after === after ? was : { before, after }));
+  }, []);
+  useEffect(measure);
+  useEffect(() => {
+    if (!ref.current || typeof ResizeObserver === "undefined") return;
+    const sized = new ResizeObserver(measure);
+    sized.observe(ref.current);
+    return () => sized.disconnect();
+  }, [measure]);
+  const move = (by: 1 | -1) => {
+    const el = ref.current;
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el?.scrollBy({ left: by * el.clientWidth * 0.8, behavior: still ? "auto" : "smooth" });
+  };
+  return (
+    <div className="relative min-w-0">
+      <div ref={ref} role="list" aria-label={label} onScroll={measure} data-before={hidden.before ? "" : undefined} data-after={hidden.after ? "" : undefined} className="made-strip no-scrollbar flex gap-3 overflow-x-auto">
+        {children}
+      </div>
+      {hidden.before && (
+        <span aria-hidden="true" className="absolute inset-y-0 start-0 flex items-center pointer-coarse:hidden">
+          <IconButton icon="chevron--left" label="Back" size="icon-sm" tabIndex={-1} onClick={() => move(-1)} />
+        </span>
+      )}
+      {hidden.after && (
+        <span aria-hidden="true" className="absolute inset-y-0 end-0 flex items-center pointer-coarse:hidden">
+          <IconButton icon="chevron--right" label="More" size="icon-sm" tabIndex={-1} onClick={() => move(1)} />
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** What one thread made, under it: the pictures alone, since the thread says what they're for. */
+export function MadeInThread({ items, thread }: { items: readonly MadeItem[]; thread: string }) {
+  return (
+    <Strip label={`Made in ${thread}`}>
+      {items.map((item) => (
+        <div key={keyOf(item)} role="listitem" className="shrink-0">
+          <a href={madeHref(item)} data-made={keyOf(item)} className={CARD}>
+            <span className="sr-only">Open {item.title}</span>
+            <MadePicture item={item} size="thread" />
+            {EDGE}
+          </a>
+        </div>
+      ))}
+    </Strip>
+  );
+}
+
+const SEEN_KEY = "warpcore.madeSeen";
+
+function readSeen(): Record<string, string> {
+  try {
+    const kept: unknown = JSON.parse(localStorage.getItem(SEEN_KEY) ?? "{}");
+    return kept && typeof kept === "object" ? (kept as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** When the person last looked at this project's Threads on this device. On the first look, nothing is new. */
+function useLastLook(projectId: string): string {
+  const [last] = useState(() => readSeen()[projectId] ?? new Date().toISOString());
+  useEffect(() => {
+    const keep = () => {
+      try {
+        localStorage.setItem(SEEN_KEY, JSON.stringify({ ...readSeen(), [projectId]: new Date().toISOString() }));
+      } catch {
+        // Not kept: nothing is new next time.
+      }
+    };
+    keep();
+    return keep;
+  }, [projectId]);
+  return last;
+}
+
+/** What the project made, newest first, above its threads. Nothing made, nothing here. Give it the project as its key. */
+export function MadeHere({ projectId, items, open, onOpenChange }: { projectId: string; items: MadeItem[]; open: boolean; onOpenChange: (open: boolean) => void }) {
+  const last = useLastLook(projectId);
   if (items.length === 0) return null;
   return (
-    <section aria-label="Made here" data-slot="made-here" className="flex shrink-0 flex-col gap-1 pb-4 rule-b">
-      <SectionHeader
-        title="Made here"
-        level={3}
-        action={
-          items.length > FITS ? (
-            <Button variant="ghost" size="sm" aria-expanded={all} onClick={() => setAll((on) => !on)}>
-              {all ? "Show less" : "See all"}
-            </Button>
-          ) : undefined
-        }
-      />
-      <div role="list" aria-label="Made here" className={all ? "flex flex-wrap gap-3" : "flex gap-3 overflow-x-auto pointer-fine:pb-1"}>
-        {shown.map((item) => (
-          <div key={keyOf(item)} role="listitem" className="shrink-0">
-            <MadeLink item={item} size="tile" />
-          </div>
-        ))}
-      </div>
+    <section aria-label="Made here" data-slot="made-here" className="shrink-0">
+      <SectionHeader title="Made here" level={3} collapsible open={open} onOpenChange={onOpenChange}>
+        <div className="pt-1">
+          <Strip label="Made here">
+            {items.map((item) => (
+              <div key={keyOf(item)} role="listitem" className="shrink-0">
+                <MadeCard item={item} fresh={item.at > last} />
+              </div>
+            ))}
+          </Strip>
+        </div>
+      </SectionHeader>
     </section>
   );
 }
