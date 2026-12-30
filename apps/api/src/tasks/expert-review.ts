@@ -1,6 +1,7 @@
 import { EXPERTS, type ExpertId, type ExpertReview, filesInDiff } from "@warpcore/contracts";
 import type { ChatMessage, Gateway } from "../gateway";
 import { DATA_RULE, quoteData } from "../prompt/quote";
+import { polish, readFixes } from "./polish";
 
 /**
  * Whoever makes something never reviews it (agent roles canvas, approved by Sean 2026-12-29). When a thread's changes
@@ -66,6 +67,16 @@ const RULE = [
   "Begin with one line that is only PASS or only FIX. After PASS, add at most one short sentence, or nothing. After FIX, list each problem in a line of its own: the file, what's wrong, and what would put it right. Nothing else.",
 ].join(" ");
 
+/** To the Checker alone, and last: a small model leaves out what it was told earlier, and what it may leave out. */
+const POLISH = [
+  "Now review the changes. As the Checker you also fix small polish yourself, so after PASS always write a second line: either POLISH: none, or POLISH: and the mistake an added line has: a misspelled word, wrong grammar, or the wrong spacing or color. Read each added line letter by letter for this. A line with no mistake stays as it is, even if you'd say it differently. For each mistake, then write three lines like these:",
+  "CHANGE path/of/the/file\n- the whole line as it is\n+ the whole line as it should be",
+  "At most three. Fix only spacing, wording, or a color, never how it works, data, or security, and never a number or a link.",
+].join("\n");
+
+/** To the others, so a typo doesn't send work round again. */
+const LEAVE_POLISH = "Now review the changes. A misspelled word, or spacing or a color that's slightly off, is no reason to send them back: the Checker, who reads them after you, fixes those.";
+
 /** What a reviewer wrote. Null when it doesn't say either way: that's no review. */
 export function readReview(text: string): { passes: boolean; words: string } | null {
   const lines = text.trim().split("\n");
@@ -76,19 +87,23 @@ export function readReview(text: string): { passes: boolean; words: string } | n
   return verdict === "fix" && !words ? null : { passes: verdict === "pass", words };
 }
 
-export type Changes = { asked: string; summary: string; diff: string; maker: ExpertId; alias: string };
+export type Changes = { asked: string; summary: string; diff: string; maker: ExpertId; alias: string; /** Whether the Checker may fix small things in it. */ mayPolish?: boolean };
 
-async function ask(gateway: Gateway, by: Field | "checker", { asked, summary, diff, alias }: Changes, signal: AbortSignal): Promise<ExpertReview> {
+async function ask(gateway: Gateway, by: Field | "checker", { asked, summary, diff, alias, mayPolish }: Changes, signal: AbortSignal): Promise<ExpertReview> {
   try {
     const messages: ChatMessage[] = [
       { role: "system", content: `${LOOKS_FOR[by]}\n\n${RULE}\n\n${DATA_RULE}` },
-      { role: "user", content: [quoteData("what was asked", asked.slice(-20_000)), quoteData("what the maker says", summary.slice(0, WORDS_CHARS)), quoteData("the changes", diff)].join("\n\n") },
+      { role: "user", content: [quoteData("what was asked", asked.slice(-20_000)), quoteData("what the maker says", summary.slice(0, WORDS_CHARS)), quoteData("the changes", diff), mayPolish && (by === "checker" ? POLISH : LEAVE_POLISH)].filter(Boolean).join("\n\n") },
     ];
     const stream = await gateway.stream(alias, messages, signal);
     let text = "";
     for await (const chunk of stream.chunks) if ("text" in chunk) text += chunk.text;
     const read = readReview(text);
-    return read ? { by, ...read } : { by, passes: null, words: "" };
+    if (!read) return { by, passes: null, words: "" };
+    if (by !== "checker" || !read.passes) return { by, ...read };
+    const { words, fixes } = readFixes(read.words);
+    const { fixed } = polish(diff, mayPolish ? fixes : []);
+    return { by, passes: true, words, ...(fixed.length && { fixed }) };
   } catch {
     // Not reviewed is said as it is, and never holds the work up.
     return { by, passes: null, words: "" };
@@ -116,6 +131,7 @@ export function reviewText(reviews: ExpertReview[]): string {
   const names = (passes: boolean | null) => reviews.filter((it) => it.passes === passes).map((it) => nameOf(it.by)).join(" and ");
   return [
     names(true) && `Reviewed and passed by ${names(true)}.`,
+    ...reviews.flatMap((it) => (it.fixed ?? []).map(({ path, was, now }) => `${nameOf(it.by)} changed a line in ${path}, from "${was}" to "${now}".`)),
     ...reviews.filter((it) => it.passes === false).map((it) => `${nameOf(it.by)} still finds problems:\n${it.words}`),
     names(null) && `Not reviewed by ${names(null)}: the review didn't go through.`,
   ].filter(Boolean).join("\n");
