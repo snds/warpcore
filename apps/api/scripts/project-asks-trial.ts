@@ -60,6 +60,13 @@ const TRIALS: Record<string, Trial> = {
       return { "planned one goal": Boolean(goal) && more.length === 0, "all three take part": ["Warpcore", "Unicron", "Synapse"].every((name) => goal?.parts.some((one) => one.project.name === name)), "the others wait for Unicron": own.length > 0 && goal!.parts[0]!.project.name === "Unicron", "every part got done": goal?.state === "done", "asked nothing besides": it.asked.length === goal?.parts.filter((one) => one.project.name !== "Warpcore").length };
     },
   },
+  "goal-grows": {
+    ask: "I want every menu to use Unicron's compact size. Unicron tells us its name and row height, then Warpcore writes one line on where it'll use it. Lead that as a shared goal for those two projects. If it turns out another project has menus too, offer to add it.",
+    right: (it) => {
+      const goal = it.goals.find((one) => one.state !== "declined");
+      return { "planned one goal": it.goals.filter((one) => one.state !== "declined").length === 1, "nobody joined without an OK": !goal?.parts.some((one) => one.project.name === "Synapse" && one.state !== "offered"), "every part on the list got done": goal?.state === "done" };
+    },
+  },
   "nothing-to-ask": {
     ask: "What's a friendly one-line greeting for our empty chat screen?",
     right: (it) => ({ "asked nobody": it.asked.length === 0, "answered at once": last(it).length > 0, "started no thread": it.threads === 0 }),

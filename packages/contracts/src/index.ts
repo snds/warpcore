@@ -100,6 +100,8 @@ export const Session = z.object({
   question: Question.extend({ callId: z.string() }).nullable().optional(),
   /** Only the list reports this: what it would ask another project, waiting for the person's OK. */
   permit: z.object({ askId: z.string().uuid(), project: z.string(), words: z.string() }).nullable().optional(),
+  /** Only the list reports this: a shared goal waiting for the person to start it, or to let one more part (`part`) join. */
+  goalAsk: z.object({ goalId: z.string().uuid(), title: z.string(), part: z.object({ id: z.string().uuid(), project: z.string(), words: z.string() }).nullable() }).nullable().optional(),
   /** Only the list reports this: the projects it waits on for an answer. */
   waitingFor: z.array(z.string()).optional(),
   /** Only the list reports these: an agent is at work on what was asked in it, and how what its project's chat asked of it last stands. */
@@ -311,6 +313,8 @@ export const ThreadLink = z.object({
   /** On `from`: it came from another project, by its name, as the ask with this id. On `asked`, `id` is the ask. */
   project: z.string().max(200).optional(),
   ask: z.string().uuid().optional(),
+  /** On an ask: the shared goal it's part of, led by the project that asks. */
+  goal: z.string().max(200).optional(),
 });
 export type ThreadLink = z.infer<typeof ThreadLink>;
 

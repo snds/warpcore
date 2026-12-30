@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Goal, GoalPart } from "@warpcore/contracts/project-asks";
 import { withoutMarks } from "./reply-quote";
-import { SharedGoal } from "./shared-goal";
+import { AddToGoal, SharedGoal } from "./shared-goal";
 
 const setDraft = vi.hoisted(() => vi.fn());
 vi.mock("./conversation-state", () => ({ useConversation: () => ({ sessions: [], draft: "Hi", setDraft, refreshSessions: async () => {} }) }));
@@ -79,6 +79,21 @@ describe("a goal shared with other projects", () => {
     render(<SharedGoal call={call} sessionId={id(2)} />);
     expect(await screen.findByText("One date picker")).toBeInTheDocument();
     expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("asks before one more project joins, and keeps it off the list until then", async () => {
+    const offered = part(13, "Vale", "Use it in Vale", { state: "offered" });
+    const parts = [part(11, "Unicron", "Build it", { state: "done" }), offered];
+    await show(goal({ state: "working", parts }));
+    expect(screen.queryByText("Use it in Vale")).toBeNull();
+    cleanup();
+    after = goal({ state: "working", parts: [parts[0]!, { ...offered, state: "working" }] });
+    render(<AddToGoal call={{ ...call, name: "add_to_goal", arguments: JSON.stringify({ goal: id(1), part: id(13), project: "Vale" }) }} sessionId={id(2)} />);
+    expect(await screen.findByText("Add Vale to this goal?")).toBeInTheDocument();
+    served = [after];
+    fireEvent.click(screen.getByRole("button", { name: /^Add Vale/ }));
+    expect(await screen.findByText("Vale joined the goal")).toBeInTheDocument();
+    expect(posted).toEqual([`/api/goals/${id(1)}/parts/${id(13)}/add`]);
   });
 
   it("leaves out the marks a model needs around another project's words", () => {

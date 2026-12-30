@@ -26,12 +26,17 @@ export function goalRoutes(goals: Goals) {
     const list = id.success ? await goals.list(c.get("identity").sub, id.data) : null;
     return list ? c.json({ goals: list }) : notFound(c);
   });
+  app.get("/goals", async (c) => c.json({ goals: await goals.underWay(c.get("identity").sub) }));
   press("/goals/:id/start", (sub, id, c) => goals.start(sub, id, c.get("identity")));
   press("/goals/:id/decline", (sub, id) => goals.decline(sub, id));
   press("/goals/:id/stop", (sub, id) => goals.stop(sub, id));
-  press("/goals/:id/parts/:part/again", async (sub, id, c) => {
-    const part = Id.safeParse(c.req.param("part"));
-    return part.success ? goals.again(sub, id, part.data, c.get("identity")) : null;
-  });
+  const pressPart = (name: string, run: (ownerSub: string, id: string, part: string, c: C) => Promise<Goal | null | "gone">) =>
+    press(`/goals/:id/parts/:part/${name}`, async (sub, id, c) => {
+      const part = Id.safeParse(c.req.param("part"));
+      return part.success ? run(sub, id, part.data, c) : null;
+    });
+  pressPart("again", (sub, id, part, c) => goals.again(sub, id, part, c.get("identity")));
+  pressPart("add", (sub, id, part, c) => goals.add(sub, id, part, c.get("identity")));
+  pressPart("leave-out", (sub, id, part) => goals.leaveOut(sub, id, part));
   return app;
 }

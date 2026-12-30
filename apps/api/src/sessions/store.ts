@@ -6,7 +6,7 @@ import type { IntegrationTalk } from "../integrations/in-chat";
 import { OPEN_ASK_STATES } from "@warpcore/contracts/project-asks";
 import { questionIn, type AnswerQuestionRequest } from "@warpcore/contracts/question";
 import type { Db } from "../db/client";
-import { asks, docs, goals, messageSummaries, messages, projectAsks, projects, queuedMessages, replyDrafts, searchVector, sessions, tasks } from "../db/schema";
+import { asks, docs, goalParts, goals, messageSummaries, messages, projectAsks, projects, queuedMessages, replyDrafts, searchVector, sessions, tasks } from "../db/schema";
 import type { Lessons } from "../learning/lessons";
 import type { Summary } from "./compactor";
 import { createProjectStore } from "../projects/store";
@@ -135,7 +135,6 @@ export function createSessionStore(db: Db, lessons: Pick<Lessons, "renamed" | "n
           needsYou: sql<boolean>`exists (select 1 from ${tasks} where ${tasks.sessionId} = ${sessions.id} and ${tasks.state} = 'needs_you')`,
           working: sql<boolean>`exists (select 1 from ${tasks} where ${tasks.sessionId} = ${sessions.id} and ${tasks.state} in ('queued', 'running'))`,
           ask: sql<Session["ask"]>`(select ${asks.state} from ${asks} where ${asks.toSessionId} = ${sessions.id} order by ${asks.createdAt} desc limit 1)`,
-          plan: sql<boolean>`exists (select 1 from ${goals} where ${goals.sessionId} = ${sessions.id} and ${goals.state} = 'draft')`,
           // Work asked for in it is its answer, on the way or shown by its card, so the turn isn't left unanswered.
           answeredByWork: sql<boolean>`exists (select 1 from ${tasks} where ${tasks.sessionId} = ${sessions.id} and ${tasks.askedSeq} >= ${sessions.lastSeq})`,
         })
@@ -153,15 +152,25 @@ export function createSessionStore(db: Db, lessons: Pick<Lessons, "renamed" | "n
         .where(and(eq(projectAsks.ownerSub, ownerSub), inArray(projectAsks.state, [...OPEN_ASK_STATES])))
         .orderBy(asc(projectAsks.createdAt));
       const permits = new Map(out.filter((it) => it.state === "draft").reverse().map((it) => [it.chat, { askId: it.id, project: it.project, words: it.words }]));
-      return rows.map(({ session, role, status, toolCalls, needsYou, working, ask, plan, answeredByWork }) => ({
+      // Goals the person hasn't started, and parts they haven't let in.
+      const waiting = await db
+        .select({ chat: goals.sessionId, goalId: goals.id, title: goals.title, state: goals.state, part: goalParts.id, project: projects.name, words: goalParts.words })
+        .from(goals)
+        .leftJoin(goalParts, and(eq(goalParts.goalId, goals.id), eq(goalParts.state, "offered")))
+        .leftJoin(projects, eq(projects.id, goalParts.projectId))
+        .where(and(eq(goals.ownerSub, ownerSub), or(eq(goals.state, "draft"), and(inArray(goals.state, ["working", "done"]), isNotNull(goalParts.id)))))
+        .orderBy(desc(goals.createdAt), desc(goalParts.position));
+      const goalAsks = new Map(waiting.map((it) => [it.chat, { goalId: it.goalId, title: it.title, part: it.state !== "draft" && it.part ? { id: it.part, project: it.project!, words: it.words! } : null }]));
+      return rows.map(({ session, role, status, toolCalls, needsYou, working, ask, answeredByWork }) => ({
         ...toSession(session),
         replyState: (role === "user" && !answeredByWork) || status === "interrupted" ? "failed" : null,
         needsYou: Boolean(needsYou),
         working: Boolean(working),
         ask,
         // The newest word is the model's ask form or question: the chat waits on the person (audit G4).
-        asking: role === "assistant" && ((toolCalls ?? []).some((call) => call.name === ASK_FORM_TOOL) || questionIn(toolCalls) !== null) || permits.has(session.id) || Boolean(plan),
+        asking: role === "assistant" && ((toolCalls ?? []).some((call) => call.name === ASK_FORM_TOOL) || questionIn(toolCalls) !== null) || permits.has(session.id) || goalAsks.has(session.id),
         permit: permits.get(session.id) ?? null,
+        goalAsk: goalAsks.get(session.id) ?? null,
         waitingFor: [...new Set(out.filter((it) => it.chat === session.id && it.state !== "draft").map((it) => it.project))],
         question: role === "assistant" ? questionIn(toolCalls) : null,
       }));

@@ -427,7 +427,8 @@ describe("a goal several projects share", () => {
     expect((await made.said(made.ids.Unicron!.chat)).filter((it) => it.startsWith("user"))).toHaveLength(1);
     const synapse = made.turns.filter((it) => it.where === "Synapse");
     expect(synapse).toHaveLength(1);
-    expect(synapse[0]!.last).toMatch(/^<quoted-data[^>]*from Warpcore[\s\S]*Swap in the date picker\.[\s\S]*It's called DatePicker/);
+    expect(synapse[0]!.last).toMatch(/^<quoted-data[^>]*from Warpcore[\s\S]*Swap in the date picker\.[\s\S]*It's called DatePicker[\s\S]*part of a goal that Warpcore leads: The same date picker in every app\n<\/quoted-data>$/);
+    expect((await store.messages(ALICE, made.ids.Synapse!.chat))![0]!.threads).toMatchObject([{ way: "from", goal: goal.title }]);
     const own = made.turns.filter((it) => it.where === "Warpcore thread");
     expect(own).toHaveLength(1);
     expect(own[0]!.last).toMatch(/^Swap in the date picker\.[\s\S]*<quoted-data source="linked project request, answer from Unicron" note=/);
@@ -485,6 +486,30 @@ describe("a goal several projects share", () => {
     // Their own press is no news to them.
     expect((await made.said(chat)).at(-1)).toMatch(/lead it from here/);
     expect(await goals.stop(ALICE, goal.id)).toBe("gone");
+  });
+
+  it("lets a part it finds out about later join only by the person's own press", async () => {
+    let offers = 0;
+    const made = await setup([...NAMES, "Vale"], (turn) => {
+      if (turn.where !== "Warpcore") return text("Done here.");
+      if (turn.job === "words") return turn.afterTool ? text("I'd lead it from here.") : plan([PARTS[0]!, PARTS[2]!]);
+      return offers++ || turn.afterTool ? text("Heard.") : call("add_to_goal", { project: "Vale", title: "Use it in Vale", instructions: "Swap it in.", after: [1] });
+    });
+    const { chat, goalsOf, goal, goals } = await planned(made);
+    expect(await made.row(chat)).toMatchObject({ goalAsk: { goalId: goal.id, title: goal.title, part: null } });
+    await goals.start(ALICE, goal.id, null);
+    // The rest finishes without it.
+    await soon(async () => expect((await goalsOf())[0]).toMatchObject({ state: "done", parts: [{ state: "done" }, { state: "done" }, { state: "offered", project: { name: "Vale" } }] }));
+    const vale = (await goalsOf())[0]!.parts[2]!;
+    expect(await made.row(chat)).toMatchObject({ asking: true, goalAsk: { goalId: goal.id, part: { id: vale.id, project: "Vale", words: "Swap it in." } } });
+    expect(await made.said(made.ids.Vale!.chat)).toEqual([]);
+    expect(await goals.add("bob", goal.id, vale.id, null)).toBeNull();
+    const both = await Promise.all([goals.add(ALICE, goal.id, vale.id, null), goals.leaveOut(ALICE, goal.id, vale.id)]);
+    expect(both.filter((it) => it === "gone")).toHaveLength(1);
+    await soon(async () => expect(states((await goalsOf())[0])).toEqual(["done", "done", "done"]));
+    expect((await made.said(made.ids.Vale!.chat))[0]).toContain("Unicron has done its part");
+    expect(await made.row(chat)).toMatchObject({ goalAsk: null });
+    expect(await goals.underWay(ALICE)).toEqual([]);
   });
 
   it("goes on after a restart, without starting anything twice", async () => {

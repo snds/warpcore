@@ -12,6 +12,9 @@ export const crewCallsOf = (message: Message): ToolCall[] => (message.toolCalls 
 /** The call that planned a goal shared with other projects, `GOAL_TOOL` in the contracts. */
 export const goalCallOf = (message: Message): ToolCall | undefined => message.toolCalls?.find((call) => call.name === "propose_goal");
 
+/** The call that offered one more part for it, `GOAL_ADD_TOOL`. */
+export const goalAddCallOf = (message: Message): ToolCall | undefined => message.toolCalls?.find((call) => call.name === "add_to_goal");
+
 /** The call that asks whether a term meant an integration, `NEAR_MISS_CALL` in the contracts. */
 export const nearMissCallOf = (message: Message): ToolCall | undefined => message.toolCalls?.find((call) => call.name === "integration_near_miss");
 
