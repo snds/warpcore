@@ -492,6 +492,8 @@ export const factories = pgTable(
     name: text("name").notNull(),
     steps: jsonb("steps").$type<FactoryStep[]>().notNull(),
     state: text("state").$type<FactoryState>().notNull().default("draft"),
+    /** How long one run may work. Null: no limit. */
+    limitMinutes: integer("limit_minutes"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -555,6 +557,12 @@ export const factoryRuns = pgTable(
     state: text("state").$type<FactoryRunState>().notNull().default("working"),
     /** Times the Checker sent it back since the person last had a say. */
     sentBack: integer("sent_back").notNull().default(0),
+    /** What another project asked, when it's made for that. */
+    forAskId: uuid("for_ask_id"),
+    /** Stopped at its limit, not by the person. */
+    atLimit: boolean("at_limit").notNull().default(false),
+    /** How long its threads had worked when it last started, in ms: going on after a stop gives it the whole limit again. */
+    workedBefore: bigint("worked_before", { mode: "number" }).notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

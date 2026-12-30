@@ -9,8 +9,8 @@ vi.mock("./conversation-state", () => ({ useConversation: () => ({ sessions: [],
 const id = (n: number) => `00000000-0000-4000-8000-0000000000${String(n).padStart(2, "0")}`;
 const step = (n: number, who: string, title: string, over: Partial<FactoryRunStep> = {}): FactoryRunStep => ({ id: id(n), who, title, words: who === "you" ? "" : `${title}, in full.`, state: "waiting", asks: false, choices: [], result: null, threadId: null, ...over });
 const STEPS = [step(11, "design", "Draw it"), step(12, "you", "Choose the design"), step(13, "checker", "Check it")];
-const factory = (over: Partial<Factory> = {}): Factory => ({ id: id(1), projectId: id(3), name: "New screen", state: "draft", steps: STEPS.map(({ id: one, who, title, words }) => ({ id: one, who, title, words })), ...over });
-const run = (over: Partial<FactoryRun> = {}): FactoryRun => ({ id: id(5), factoryId: id(1), sessionId: id(2), name: "New screen", subject: "Export", state: "working", steps: STEPS, ...over });
+const factory = (over: Partial<Factory> = {}): Factory => ({ id: id(1), projectId: id(3), name: "New screen", state: "draft", steps: STEPS.map(({ id: one, who, title, words }) => ({ id: one, who, title, words })), limitMinutes: null, ...over });
+const run = (over: Partial<FactoryRun> = {}): FactoryRun => ({ id: id(5), factoryId: id(1), sessionId: id(2), name: "New screen", subject: "Export", state: "working", atLimit: false, steps: STEPS, ...over });
 const make = { id: "c", name: "make_factory", arguments: JSON.stringify({ factory: id(1), name: "New screen" }) };
 const runs = { id: "d", name: "run_factory", arguments: JSON.stringify({ run: id(5), name: "New screen" }) };
 
@@ -72,6 +72,9 @@ describe("a factory in a chat", () => {
     after = { run: run({ state: "stopped" }) };
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
     expect(await screen.findByRole("button", { name: "Go on" })).toBeInTheDocument();
+    after = { run: run({ state: "stopped", atLimit: true }) };
+    fireEvent.click(screen.getByRole("button", { name: "Go on" }));
+    expect(await screen.findByText("Time’s up")).toBeInTheDocument();
   });
 
   it("gives each of several a line that opens to its steps, and stops them all from the last", async () => {

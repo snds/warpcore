@@ -1,9 +1,9 @@
-import { and, asc, desc, eq, inArray, isNull, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
 import type { Identity, Message, Session, ThreadLink } from "@warpcore/contracts";
-import { OPEN_ASK_STATES, type AskEachOther, type ChangeLinkRequest, type ProjectLink, type ProjectAsk, type ProjectAskState } from "@warpcore/contracts/project-asks";
+import { OPEN_ASK_STATES, type AskEachOther, type ChangeLinkRequest, type FactoryStepState, type ProjectLink, type ProjectAsk, type ProjectAskState } from "@warpcore/contracts/project-asks";
 import { z } from "zod";
 import type { Db } from "../db/client";
-import { asks, projectAsks, projectLinks, projects, queuedMessages, sessions, tasks } from "../db/schema";
+import { asks, factoryRuns, projectAsks, projectLinks, projects, queuedMessages, sessions, tasks } from "../db/schema";
 import { QUOTED_SOURCES, quoteData } from "../prompt/quote";
 import { goalOf, partToCome } from "./goals";
 import type { ChatTool } from "./replies";
@@ -243,6 +243,12 @@ export function createProjectAsks(db: Db, store: SessionStore, chatOf: (ownerSub
   const rowsWithNames = (where: ReturnType<typeof and>) =>
     db.select({ ask: projectAsks, to: projects.name }).from(projectAsks).innerJoin(projects, eq(projects.id, projectAsks.toProjectId)).where(where).orderBy(asc(projectAsks.createdAt));
 
+  /** Runs made for an ask that wait their turn, or are at a step that stands like one of these. */
+  // Names in full: a query on one table writes its columns bare, and inside another they'd be the inner table's own.
+  const runFor = (ask: string | SQL, steps: FactoryStepState[]) =>
+    sql`"factory_runs"."for_ask_id" = ${ask} and ("factory_runs"."state" = 'waiting' or ("factory_runs"."state" = 'working' and exists (select 1 from "factory_run_steps" where "factory_run_steps"."run_id" = "factory_runs"."id" and "factory_run_steps"."state" in ${steps})))`;
+  let stopRuns: (ownerSub: string, askId: string) => Promise<void> = async () => undefined;
+
   /** The projects that were asked to answer this one, however deep, once each. */
   async function via(id: string, depth = 0): Promise<string[]> {
     if (depth > MAX_CHAIN) return [];
@@ -363,8 +369,12 @@ export function createProjectAsks(db: Db, store: SessionStore, chatOf: (ownerSub
       return viewOf(ownerSub, id);
     },
 
+    /** What else is under way for an ask, and stops with it. */
+    alsoStop: (stop: typeof stopRuns) => void (stopRuns = stop),
+
     /** Everything under way for an ask: its message if it still waits, the reply on it, its threads, and what they asked. */
     async stop(ownerSub: string, id: string, chatId: string | null): Promise<void> {
+      await stopRuns(ownerSub, id);
       if (chatId) await db.delete(queuedMessages).where(and(eq(queuedMessages.sessionId, chatId), sql`${queuedMessages.threads} @> ${JSON.stringify([{ ask: id }])}::jsonb`));
       const threads = await db
         .update(asks)
@@ -437,6 +447,12 @@ export function createProjectAsks(db: Db, store: SessionStore, chatOf: (ownerSub
         if (how.state === "done") {
           const [threads, further] = await Promise.all([db.$count(asks, and(eq(asks.forAskId, id), or(inArray(asks.state, ["working", "needs_you"]), isNull(asks.toldAt)))), db.$count(projectAsks, and(eq(projectAsks.parentId, id), or(open, isNull(projectAsks.toldAt))))]);
           if (threads + further > 0) continue;
+          // A factory's run for it: under way, or at a step that's the person's.
+          if (await db.$count(factoryRuns, runFor(id, ["working"]))) continue;
+          if (await db.$count(factoryRuns, runFor(id, ["needs_you", "not_passed"]))) {
+            await move(ownerSub, id, from, { state: "needs_you" });
+            continue;
+          }
         }
         const words = how.words?.trim().slice(0, WORDS_CHARS) || null;
         const moved = await move(ownerSub, id, from, how.state === "done" ? { state: "answered", answer: words } : { state: "cant", answer: how.state === "stopped" ? "You stopped it there." : "It couldn't finish." });
@@ -481,6 +497,7 @@ export function createProjectAsks(db: Db, store: SessionStore, chatOf: (ownerSub
             sql`greatest(${projectAsks.updatedAt}, coalesce(${projectAsks.checkedAt}, ${projectAsks.updatedAt})) < now() - make_interval(mins => ${SILENT_MIN})`,
             sql`not exists (select 1 from ${asks} where ${asks.forAskId} = "project_asks"."id" and ${asks.state} in ('working', 'needs_you'))`,
             sql`not exists (select 1 from ${projectAsks} child where child.parent_id = "project_asks"."id" and child.state in ('draft', 'sent', 'working', 'needs_you'))`,
+            sql`not exists (select 1 from ${factoryRuns} where ${runFor(sql`"project_asks"."id"`, ["working", "needs_you", "not_passed"])})`,
             sql`not exists (select 1 from ${tasks} where ${tasks.sessionId} = "project_asks"."to_session_id" and ${tasks.state} in ('queued', 'running', 'needs_you'))`,
           ),
         );
@@ -500,7 +517,7 @@ export function createProjectAsks(db: Db, store: SessionStore, chatOf: (ownerSub
       await db
         .update(projectAsks)
         .set({ state: "cant", answer: "Warpcore restarted before it finished.", updatedAt: sql`now()` })
-        .where(and(eq(projectAsks.state, "working"), sql`not exists (select 1 from ${asks} where ${asks.forAskId} = ${projectAsks.id} and (${asks.state} in ('working', 'needs_you') or ${asks.toldAt} is null))`, sql`not exists (select 1 from ${projectAsks} child where child.parent_id = ${projectAsks.id} and (child.state in ('draft', 'sent', 'working', 'needs_you') or child.told_at is null))`));
+        .where(and(eq(projectAsks.state, "working"), sql`not exists (select 1 from ${factoryRuns} where ${runFor(sql`"project_asks"."id"`, ["working", "needs_you", "not_passed"])})`, sql`not exists (select 1 from ${asks} where ${asks.forAskId} = ${projectAsks.id} and (${asks.state} in ('working', 'needs_you') or ${asks.toldAt} is null))`, sql`not exists (select 1 from ${projectAsks} child where child.parent_id = ${projectAsks.id} and (child.state in ('draft', 'sent', 'working', 'needs_you') or child.told_at is null))`));
       const tell = await db.selectDistinct({ ownerSub: projectAsks.ownerSub, chatId: projectAsks.fromSessionId }).from(projectAsks).where(and(isNull(projectAsks.toldAt), notInArray(projectAsks.state, [...OPEN_ASK_STATES])));
       return { tell, drain: queued.flatMap((it) => (it.chatId ? [{ ownerSub: it.ownerSub, chatId: it.chatId }] : [])) };
     },

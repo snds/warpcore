@@ -160,7 +160,7 @@ export function FactoryRunCard({ call, sessionId }: { call: ToolCall; sessionId:
   return (
     <Card
       title={only ? `${only.name}: ${only.subject}` : kept.name}
-      aside={only && ENDED[only.state]}
+      aside={only && endedOf(only)}
       problem={problem}
       foot={
         going.length > 0 ? (
@@ -205,12 +205,13 @@ export function FactoryRunCard({ call, sessionId }: { call: ToolCall; sessionId:
   );
 }
 const ENDED: Record<FactoryRun["state"], string | null> = { waiting: "Waiting", working: null, stopped: "Stopped", done: "Done" };
+const endedOf = (run: FactoryRun) => (run.atLimit ? "Time’s up" : ENDED[run.state]);
 const ORB: Record<FactoryRunStep["state"], StatusOrbState> = { waiting: "idle", working: "working", needs_you: "needs-you", not_passed: "needs-you", done: "done", failed: "failed", stopped: "stopped" };
 
 /** Where one of several is, in a word: at the step it's on. The marks beside it show which. */
 function standingOf(run: FactoryRun): string | null {
   const at = run.steps.find((it) => it.state !== "done");
-  if (run.state !== "working" || !at) return ENDED[run.state];
+  if (run.state !== "working" || !at) return endedOf(run);
   if (at.asks) return "Needs you";
   return { waiting: "Waiting", working: "Working", needs_you: "Needs you", not_passed: "Needs you", done: "Done", failed: "Couldn’t finish", stopped: "Stopped" }[at.state];
 }
