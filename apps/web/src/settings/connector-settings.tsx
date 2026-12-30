@@ -87,7 +87,7 @@ export function ConnectLinear({ manual = false, pick, onClose, onDone }: { manua
         open
         size="question"
         title="Linear didn't connect"
-        description={why ?? "The sign-in didn't finish."}
+        description={why}
         onOpenChange={(open) => !open && onClose()}
         footer={
           <>
