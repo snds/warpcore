@@ -25,7 +25,22 @@ const RUNNING = task(2, PLANS, "Chart the harbour", "Chart it", { state: "workin
 const DONE = task(3, PLANS, "Back up before each deploy", "Back up", { state: "done", projectId: HARBOUR, resultUrl: "https://github.com/snds/hello/pull/12" });
 const PROPOSAL = { id: "p1", itemId: null, projectId: HARBOUR, path: "deploy.md", before: "Deploys run straight from main.", after: "Deploys back up first.", diff: "-Deploys run straight from main.\n+Deploys back up first.", state: "waiting", createdAt: NOW };
 
-async function serve(page: Page, { chats = [OWN, PLANS, NOTES, ELSEWHERE], tasks = [QUESTION, RUNNING, DONE] }: { chats?: Chat[]; tasks?: Task[] } = {}) {
+// What the project made: a page and a note of the plans chat, a page of the project's own chat, and a canvas whose chat is gone.
+const PAGE = (title: string, body: string) => `Here it is.\n\n\`\`\`html\n<title>${title}</title>\n<style>body{padding:24px} .c{border:1px solid var(--line-rule);border-radius:12px;padding:16px;margin-top:12px} button{margin-top:16px;padding:10px 16px;border:0;border-radius:99px;background:var(--primary-fill);color:var(--primary-on-fill)}</style>\n<h1>${title}</h1>\n${body}\n\`\`\``;
+const REPLIES: Record<string, { seq: number; content: string }> = {
+  [PLANS.id]: { seq: 4, content: PAGE("Harbour map", '<div class="c">North pier, 14 berths</div><div class="c">South pier, 9 berths</div><button>Add a pier</button>') },
+  [OWN.id]: { seq: 2, content: PAGE("Tide table", '<div class="c">High 6:12 AM</div><div class="c">Low 12:31 PM</div>') },
+};
+const CANVAS = "55555555-5555-4555-8555-000000000001";
+const NOTE = "55555555-5555-4555-8555-000000000002";
+const MADE = [
+  { kind: "page", sessionId: PLANS.id, seq: 4, n: 1, title: "Harbour map", at: NOW },
+  { kind: "note", id: NOTE, sessionId: NOTES.id, title: "Notes per device", text: "Keep them on the device they were written on.\nShare one only when asked.", at: NOW },
+  { kind: "page", sessionId: OWN.id, seq: 2, n: 1, title: "Tide table", at: NOW },
+  { kind: "canvas", id: CANVAS, sessionId: null, title: "Berth plan for the whole of the winter", text: "Boats over 12 m stay on the north pier.\nSmaller ones move south by November.", at: NOW },
+];
+
+async function serve(page: Page, { chats = [OWN, PLANS, NOTES, ELSEWHERE], tasks = [QUESTION, RUNNING, DONE], made = [] }: { chats?: Chat[]; tasks?: Task[]; made?: typeof MADE } = {}) {
   const sent = ({ said: _said, ...row }: Chat) => row;
   const applied: string[] = [];
   await page.routeWebSocket("**/api/docs/sync", (ws) => void ws.close().catch(() => {}));
@@ -36,6 +51,7 @@ async function serve(page: Page, { chats = [OWN, PLANS, NOTES, ELSEWHERE], tasks
     if (path === "/me") return json({ identity: { email: "dana@example.com", sub: "u1" } });
     if (path === "/sessions") return json({ sessions: url.searchParams.get("archived") === "true" ? [] : chats.map(sent) });
     if (path === "/projects") return json({ projects: [PROJECT] });
+    if (path === `/projects/${HARBOUR}/made`) return json({ items: made });
     if (path === "/brain/notes") return json({ notes: [], proposals: applied.length ? [] : [PROPOSAL], asOf: NOW });
     if (path === "/brain/proposals/p1/apply") {
       applied.push("p1");
@@ -58,6 +74,9 @@ async function serve(page: Page, { chats = [OWN, PLANS, NOTES, ELSEWHERE], tasks
     const found = conversation && chats.find((c) => c.id === conversation[1]);
     if (found && conversation) {
       if (!conversation[2]) return json({ session: sent(found) });
+      const reply = REPLIES[found.id];
+      if (conversation[2].startsWith("/messages") && made.length > 0 && reply && url.searchParams.get("after") === String(reply.seq - 1))
+        return json({ messages: [{ id: found.id, sessionId: found.id, seq: reply.seq, role: "assistant", content: reply.content, status: "complete", toolCalls: null, toolCallId: null, alias: "general", model: null, routing: null, inputTokens: null, outputTokens: null, costUsd: null, createdAt: NOW }] });
       if (conversation[2].startsWith("/messages")) return json({ messages: [] });
       if (conversation[2] === "/replies/active") return json({ reply: null });
       if (conversation[2] === "/docs") return json({ docs: [] });
@@ -96,6 +115,34 @@ test.describe("on a laptop", () => {
     await expect(group(page, "Done")).toContainText("Back up before each deploy");
     await threads(page).getByRole("radio", { name: "All" }).click();
     await expect(threads(page).locator("[data-thread-group]")).toHaveCount(4);
+  });
+
+  test("Threads starts with what the project made, and each thread shows its own (Sean, 2026-12-30)", async ({ page }) => {
+    await serve(page, { made: MADE });
+    await page.goto(`/c/${OWN.id}`);
+    const here = threads(page).getByRole("region", { name: "Made here" });
+    await expect(here.getByRole("listitem")).toHaveText(["Harbour map", /Notes per device$/, "Tide table", /Berth plan for the whole of the winter$/]);
+    // A page is drawn by the artifact host, and can't be reached inside its picture.
+    await expect(here.locator("iframe").first().contentFrame().getByText("North pier, 14 berths")).toBeAttached();
+    await expect(here.locator("[inert] iframe").first()).toBeAttached();
+    // Two tasks share the plans chat: the one that changed last has the picture. The talk has its own.
+    await expect(group(page, "Working").getByRole("link", { name: "Open Harbour map" })).toBeVisible();
+    await expect(group(page, "Needs you").getByRole("link", { name: /^Open/ })).toHaveCount(0);
+    await expectNoBlockingViolations(page);
+    if (process.env.MADE_SHOTS) await page.waitForTimeout(800).then(() => page.screenshot({ path: `${process.env.MADE_SHOTS}/desktop.png` }));
+    await here.getByRole("button", { name: "See all" }).click();
+    await expect(here.getByRole("button", { name: "Show less" })).toHaveAttribute("aria-expanded", "true");
+    if (process.env.MADE_SHOTS) await page.waitForTimeout(800).then(() => page.screenshot({ path: `${process.env.MADE_SHOTS}/desktop-all.png` }));
+    await expect(here.getByRole("link", { name: /Berth plan/ })).toHaveAttribute("href", `/docs/${CANVAS}`);
+    await group(page, "Talk only").getByRole("link", { name: "Open Notes per device" }).click();
+    await expect(page).toHaveURL(new RegExp(`/c/${NOTES.id}\\?beside=note:${NOTE}`));
+  });
+
+  test("a project that has made nothing has no Made here", async ({ page }) => {
+    await serve(page);
+    await page.goto(`/c/${OWN.id}`);
+    await expect(group(page, "Working")).toBeVisible();
+    await expect(threads(page).getByRole("region", { name: "Made here" })).toHaveCount(0);
   });
 
   test("a task's thread opens its chat with the task beside it, marked current", async ({ page }) => {
@@ -144,6 +191,26 @@ test.describe("on a laptop", () => {
       await page.goto(`/c/${OWN.id}`);
       await expect(group(page, "Needs you")).toBeVisible();
       await expectNoBlockingViolations(page);
+    });
+  }
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  for (const theme of ["light", "dark"] as const) {
+    test(`the project's Threads starts with what it made, ${theme}`, async ({ page }) => {
+      await page.addInitScript((t) => localStorage.setItem("warpcore.theme", t), theme);
+      await serve(page, { made: MADE });
+      await page.goto(`/projects/${HARBOUR}`);
+      const here = threads(page).getByRole("region", { name: "Made here" });
+      await expect(here.locator("iframe").first().contentFrame().getByText("North pier, 14 berths")).toBeAttached();
+      await expectNoBlockingViolations(page);
+      if (process.env.MADE_SHOTS) await page.waitForTimeout(800).then(() => page.screenshot({ path: `${process.env.MADE_SHOTS}/phone-${theme}.png` }));
+      // The row runs on sideways; the page itself never does.
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+      await here.getByRole("link", { name: "Harbour map" }).click();
+      await expect(page).toHaveURL(new RegExp(`/c/${PLANS.id}\\?beside=page:4\\.1`));
     });
   }
 });

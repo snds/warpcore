@@ -275,6 +275,16 @@ export const ConnectLinearRequest = z.object({ clientId: z.string().trim().min(1
 
 /** GET /api/pages: `more` when there may be older ones, read with `before` the last one's time. */
 export const PagesResponse = z.object({ items: z.array(LibraryPage), more: z.boolean() });
+/** How much of a canvas or a note its picture is drawn from. */
+export const MADE_TEXT = 600;
+/** One thing a project made: a canvas or note with something in it, or a page a reply made. */
+export const MadeItem = z.discriminatedUnion("kind", [
+  z.object({ kind: z.enum(["canvas", "note"]), id: z.string(), sessionId: z.string().nullable(), title: z.string(), text: z.string(), at: z.string() }),
+  z.object({ kind: z.literal("page"), sessionId: z.string(), seq: z.number().int(), n: z.number().int(), title: z.string(), at: z.string() }),
+]);
+export type MadeItem = z.infer<typeof MadeItem>;
+/** GET /api/projects/:id/made: newest first, at most 100. */
+export const MadeResponse = z.object({ items: z.array(MadeItem) });
 export const PagesQuery = z.object({ before: z.string().datetime({ offset: true }).optional() });
 
 /** POST /api/sessions/:id/docs */
