@@ -122,6 +122,9 @@ export function traceOf(entries: TaskTraceEntry[], state: TaskRunState): { steps
       case "reviewed":
         for (const it of event.reviews) mark(seq, it.passes ? "checkmark" : it.passes === false ? "warning" : "information", reviewLine(it));
         break;
+      case "edited":
+        mark(seq, "edit", `You changed ${event.path.split("/").at(-1)}`);
+        break;
       case "rejected":
         mark(seq, "close", "Changes rejected");
         break;
@@ -207,6 +210,9 @@ export function activityOf(entries: TaskTraceEntry[]): ActivityLine[] {
         break;
       case "reviewed":
         line(event.reviews.map(reviewLine).join("\n"));
+        break;
+      case "edited":
+        line(`You changed ${event.path}`);
         break;
       case "rejected":
         line("Changes rejected");

@@ -1,6 +1,6 @@
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { AnswerTaskRequest, isTaskEnded, type ApiError, ApproveTaskRequest, StartTaskRequest, CreateTaskRequest, type Identity, type TaskRepo, type TaskResponse, type TasksResponse, TasksQuery, UpdateTaskRequest } from "@warpcore/contracts";
+import { AnswerTaskRequest, isTaskEnded, type ApiError, ApproveTaskRequest, StartTaskRequest, CreateTaskRequest, EditTaskRequest, type Identity, type TaskRepo, type TaskResponse, type TasksResponse, TasksQuery, UpdateTaskRequest } from "@warpcore/contracts";
 import type { LatestFix, RepoFiles, RepoFileText } from "@warpcore/contracts/repo-files";
 import type { AccessVariables } from "../access";
 import { latestFix } from "./latest-fix";
@@ -129,6 +129,14 @@ export function taskRoutes(
     if (!path.success) return invalid(c, "Say which file.");
     const from = id.success && mayRead(c) ? await store.startedFrom(c.get("identity").sub, id.data) : null;
     return from ? c.json<RepoFileText>({ text: await files!.reader.text(from.remote, from.branch, path.data, from.commit) }) : notFound(c);
+  });
+  app.post("/tasks/:id/edit", async (c) => {
+    const id = Id.safeParse(c.req.param("id"));
+    const body = EditTaskRequest.safeParse(await readBody(c));
+    if (!body.success || !Path.safeParse(body.data.path).success) return invalid(c, "Say which line, and what it should be.");
+    const from = id.success && mayRead(c) ? await store.startedFrom(c.get("identity").sub, id.data) : null;
+    if (!from) return notFound(c);
+    return act(c, (task) => runner.edit(task, body.data, (path) => files!.reader.text(from.remote, from.branch, path, from.commit)));
   });
   app.get("/tasks/:id/latest-fix", async (c) => {
     const id = Id.safeParse(c.req.param("id"));

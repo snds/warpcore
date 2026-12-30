@@ -259,6 +259,24 @@ export function createTaskStore(db: Db) {
       return mine.slice(0, spoke < 0 ? mine.length : spoke).filter((it) => it.type === "reviewed" && it.sentBack).length;
     },
 
+    /** Changes by hand, only while the ones they were made to still wait. */
+    async edit(id: string, was: string, change: Pick<TaskRow, "diff" | "waiting">): Promise<boolean> {
+      const rows = await db
+        .update(tasks)
+        .set({ ...change, updatedAt: sql`now()` })
+        .where(and(eq(tasks.id, id), eq(tasks.state, "needs_you"), eq(tasks.diff, was)))
+        .returning({ id: tasks.id });
+      return rows.length > 0;
+    },
+
+    /** Files the person changed themselves since they last said something. */
+    async editedByHand(id: string): Promise<string[]> {
+      const rows = await db.select({ event: taskEvents.event }).from(taskEvents).where(and(eq(taskEvents.taskId, id), inArray(sql`${taskEvents.event}->>'type'`, ["edited", "went_on"]))).orderBy(desc(taskEvents.seq)).limit(200);
+      const mine = rows.map((it) => it.event as TaskEvent);
+      const spoke = mine.findIndex((it) => it.type === "went_on");
+      return [...new Set(mine.slice(0, spoke < 0 ? mine.length : spoke).flatMap((it) => (it.type === "edited" ? [it.path] : [])))];
+    },
+
     async append(id: string, event: TaskEvent): Promise<void> {
       const [row] = await db
         .update(tasks)

@@ -13,7 +13,7 @@ import { useContextControls } from "../panel-state";
 import { useChatTasks, type Changes } from "./data";
 import { FileCounts, FileLine } from "./file-bits";
 import { JumpMenu, type FileOrder } from "./jump-menu";
-import { ReplyBox, SentCard, type SentNote } from "./line-notes";
+import { EditBox, ReplyBox, SentCard, type SentNote } from "./line-notes";
 import { lineFor, withSame } from "./same-lines";
 import { BelowBody, AboveBody, usePanelHead, usePanelSlots } from "./slots";
 
@@ -21,7 +21,7 @@ import { BelowBody, AboveBody, usePanelHead, usePanelSlots } from "./slots";
 const LINES_OPEN = 1_500;
 
 /** What someone did with a piece of work's changes. Kept while the app runs, so the panel can close, or fill the window, and lose none of it. */
-type Kept = { leftOut: ReadonlySet<string>; whole: boolean; split: boolean; order: FileOrder; since: "latest" | "all"; replying: { path: string; key: string } | null; words: string };
+type Kept = { leftOut: ReadonlySet<string>; whole: boolean; split: boolean; order: FileOrder; since: "latest" | "all"; replying: { path: string; key: string; edits?: boolean } | null; words: string };
 const kept = new Map<string, Kept>();
 const START: Kept = { leftOut: new Set(), whole: false, split: true, order: "size", since: "latest", replying: null, words: "" };
 
@@ -226,7 +226,7 @@ function AllChanges({ task, files, all, showLatest, hasLatest, latestPaths, left
             leftOut={leftOut}
             fileCount={all.length}
             keep={keep}
-            replyKey={replying?.path === file.path ? replying.key : null}
+            replyKey={replying?.path === file.path ? replying.key : null} edits={replying?.path === file.path && replying.edits === true}
             messages={messages}
             answer={answer}
           />
@@ -253,14 +253,17 @@ type FileProps = {
   leftOut: ReadonlySet<string>;
   fileCount: number;
   headless?: boolean;
-  /** The line being answered, by `diffLineKey`. */
+  /** The line being answered or edited, by `diffLineKey`. */
   replyKey: string | null;
+  /** It's being edited. */
+  edits: boolean;
 } & Pick<Parts, "keep" | "messages" | "answer">;
 
 const noteOf = (task: TaskView, path: string, line: DiffLine): LineNote => ({ taskId: task.id, path, line: (line.kind === "removed" ? line.oldNumber : line.newNumber) ?? 1, side: line.kind === "removed" ? "old" : "new", code: line.text.slice(0, 2_000) });
 
-const File = memo(function File({ task, file, open, onFold, whole, split, readable, onUnreadable, fixed, leftOut, fileCount, keep, replyKey, messages, answer, headless = false }: FileProps) {
+const File = memo(function File({ task, file, open, onFold, whole, split, readable, onUnreadable, fixed, leftOut, fileCount, keep, replyKey, edits, messages, answer, headless = false }: FileProps) {
   const toast = useToast();
+  const { put } = useChatTasks();
   const { form } = usePanelSlots();
   const [before, setBefore] = useState<string | null>(null);
   const [shown, setShown] = useState<ReadonlySet<number>>(new Set());
@@ -302,6 +305,21 @@ const File = memo(function File({ task, file, open, onFold, whole, split, readab
     return here;
   }, [file.path, fixed, lines, messages, task]);
 
+  // Only what waits to be sent can be changed by hand, and only by someone who may send it.
+  const canEdit = (line: DiffLine) => task.waiting?.kind === "proposal" && !task.waiting.applyBlocked && line.kind !== "removed" && line.newNumber != null;
+  const edit = (line: DiffLine) => keep({ replying: { path: file.path, key: diffLineKey(line), edits: true }, words: line.text });
+  const save = (line: DiffLine, text: string) =>
+    api.editTaskLine(task.id, { path: file.path, line: line.newNumber!, code: line.text, text }).then(
+      (next) => {
+        put(next);
+        keep({ replying: null, words: "" });
+        return true;
+      },
+      (err: unknown) => {
+        toast(wordsFor(err));
+        return false;
+      },
+    );
   const reply = (line: DiffLine) => keep({ replying: { path: file.path, key: diffLineKey(line) }, words: "" });
   const copy = (line: DiffLine) =>
     void navigator.clipboard?.writeText(line.text).then(
@@ -349,6 +367,7 @@ const File = memo(function File({ task, file, open, onFold, whole, split, readab
             : (line) => (
                 <>
                   {talks && <IconButton icon="reply" size="icon-sm" label="Reply" onClick={() => reply(line)} />}
+                  {canEdit(line) && <IconButton icon="edit" size="icon-sm" label="Edit line" onClick={() => edit(line)} />}
                   <IconButton icon="copy" size="icon-sm" label="Copy line" onClick={() => copy(line)} />
                 </>
               )
@@ -362,7 +381,8 @@ const File = memo(function File({ task, file, open, onFold, whole, split, readab
           return (
             <div className="flex flex-col gap-2">
               {said?.map((note) => <SentCard key={note.message.id} note={note} />)}
-              {key === replyKey && talks && (
+              {key === replyKey && edits && canEdit(line) && <EditBox line={line.newNumber!} start={kept.get(task.id)?.words ?? line.text} onChange={(next) => keep({ words: next }, true)} onCancel={() => keep({ replying: null, words: "" })} onSave={(next) => save(line, next)} />}
+              {key === replyKey && !edits && talks && (
                 <ReplyBox
                   line={noteOf(task, file.path, line).line}
                   start={kept.get(task.id)?.words ?? ""}
@@ -400,6 +420,18 @@ const File = memo(function File({ task, file, open, onFold, whole, split, readab
                     >
                       <Icon name="reply" data-icon="inline-start" />
                       Reply
+                    </Button>
+                  )}
+                  {canEdit(held) && (
+                    <Button
+                      variant="ghost"
+                      onClick={() => {
+                        edit(held);
+                        setHeld(null);
+                      }}
+                    >
+                      <Icon name="edit" data-icon="inline-start" />
+                      Edit line
                     </Button>
                   )}
                   <Button
@@ -445,7 +477,7 @@ function PhoneChanges({ task, files, all, showLatest, hasLatest, latestPaths, le
             <FileCounts file={file} />
           </span>
         </AboveBody>
-        <File key={file.path} task={task} file={file} open whole={whole && canRead && !showLatest} split={false} readable={canRead && !showLatest} onUnreadable={noText} fixed={latestPaths.includes(file.path)} leftOut={leftOut} fileCount={all.length} keep={keep} replyKey={replying?.path === file.path ? replying.key : null} messages={messages} answer={answer} headless />
+        <File key={file.path} task={task} file={file} open whole={whole && canRead && !showLatest} split={false} readable={canRead && !showLatest} onUnreadable={noText} fixed={latestPaths.includes(file.path)} leftOut={leftOut} fileCount={all.length} keep={keep} replyKey={replying?.path === file.path ? replying.key : null} edits={replying?.path === file.path && replying.edits === true} messages={messages} answer={answer} headless />
         <BelowBody>
           <span className="grid flex-1">
             <Button onClick={() => setPath(next?.path ?? null)}>{next ? "Next file" : "All files"}</Button>
