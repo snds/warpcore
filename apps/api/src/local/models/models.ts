@@ -98,6 +98,8 @@ export function createLocalModels({
   const planBy = (id: string) => plans.find((it) => it.id === id)?.plan;
   let apps: ModelApp[] = [];
   let appsAt = 0;
+  /** The first look, as the app opens. Each program takes a second or more to say if it's signed in. */
+  let looking = true;
   let view: View = { list: { providers: [], hidden: [] }, routes: {} };
 
   const planOf = (it: CloudProvider, state: ModelState): ProviderPlan => {
@@ -192,7 +194,7 @@ export function createLocalModels({
   /** Looks for what's on this computer again, if it has been a while. */
   const refresh = async (now = false) => {
     const stale = now || Date.now() - appsAt > APPS_STALE_MS;
-    await Promise.all([
+    const parts = [
       now ? claudeCode.look() : claudeCode.refresh(),
       ...plans.map(({ plan }) => (now ? plan.look() : plan.refresh())),
       stale &&
@@ -200,7 +202,9 @@ export function createLocalModels({
           apps = found;
           appsAt = Date.now();
         }),
-    ]);
+    ];
+    // As the app opens, whoever is ready can answer without waiting for the slowest.
+    await Promise.all(looking ? parts.map(async (part) => (await part, void (await rebuild()))) : parts);
     await rebuild();
   };
 
@@ -269,9 +273,11 @@ export function createLocalModels({
   };
 
   const gateway: Gateway = {
+    looking: () => looking,
     aliases(): AliasInfo[] {
       // Asked on every page: a model server started since shows within the minute.
-      void refresh().catch(() => undefined);
+      // The first look is already on its way.
+      if (!looking) void refresh().catch(() => undefined);
       return JOBS.flatMap(({ alias, description }) => {
         const routes = view.routes[alias] ?? [];
         const [first] = routes;
@@ -601,9 +607,13 @@ export function createLocalModels({
       /** OpenRouter's sign-in page, for the person's own browser. */
       openRouter: () => providers.startSignIn(signedInUrl),
     },
-    start: () => {
+    start: async () => {
       void helper.start();
-      return refresh(true);
+      try {
+        await refresh(true);
+      } finally {
+        looking = false;
+      }
     },
     stop: () => {
       claudeCode.stop();

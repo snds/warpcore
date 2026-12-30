@@ -517,6 +517,27 @@ describe("when things go wrong", () => {
     expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
   });
 
+  it("asks again while the app is still finding out who's signed in, and says so instead of asking to connect", async () => {
+    const answers = { "GET /api/aliases": { body: { aliases: [] as typeof ALIASES, looking: true } as { aliases: typeof ALIASES; looking?: boolean } } };
+    fakeApi(answers);
+    show();
+    expect(await screen.findByText("Checking your models…")).toBeVisible();
+    expect(screen.queryByText("Connect a model")).toBeNull();
+    answers["GET /api/aliases"].body = { aliases: ALIASES };
+    await waitFor(() => expect(screen.queryByText("Checking your models…")).toBeNull(), { timeout: 3_000 });
+    expect(screen.queryByText("Connect a model to send.")).toBeNull();
+  });
+
+  it("has a model connected since, on coming back to the app", async () => {
+    const answers = { "GET /api/aliases": { body: { aliases: [] as typeof ALIASES } } };
+    fakeApi(answers);
+    show();
+    expect(await screen.findByText("Connect a model to send.")).toBeVisible();
+    answers["GET /api/aliases"].body = { aliases: ALIASES };
+    window.dispatchEvent(new Event("focus"));
+    await waitFor(() => expect(screen.queryByText("Connect a model to send.")).toBeNull());
+  });
+
   it("says why Send is off with no model, in a line tied to it, and adds no second Connect", async () => {
     fakeApi({ "GET /api/aliases": { body: { aliases: [] } } });
     show();
