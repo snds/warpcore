@@ -174,7 +174,7 @@ export function ProjectThreads({ projectId, route, headless = false, inPanel = f
         {groups.length === 0 && <EmptyState size="sm" icon="chat" title="Nothing open" />}
         {groups.map((group) => (
           <div key={group.key} data-thread-group={group.key}>
-            <SectionHeader title={group.title} level={3} collapsible open={!folded.has(group.key)} onOpenChange={(open) => fold(group.key, open)}>
+            <SectionHeader title={group.title} count={(group.tasks ?? group.chats ?? []).length} level={3} collapsible open={!folded.has(group.key)} onOpenChange={(open) => fold(group.key, open)}>
               <div role="list" aria-label={group.title} className="-mx-3">
                 {group.tasks?.map((task) => {
                   const done = group.key === "done";

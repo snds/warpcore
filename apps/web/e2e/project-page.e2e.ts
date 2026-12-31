@@ -114,9 +114,9 @@ test.describe("on a laptop", () => {
 
     // Done starts folded, and what's folded is remembered.
     await expect(group(page, "Done")).toHaveCount(0);
-    await threads(page).getByRole("button", { name: "Done" }).click();
+    await threads(page).getByRole("button", { name: "Done 1" }).click();
     await expect(group(page, "Done")).toContainText("Back up before each deploy");
-    await threads(page).getByRole("button", { name: "Working" }).click();
+    await threads(page).getByRole("button", { name: "Working 1" }).click();
     await page.reload();
     await expect(group(page, "Done")).toContainText("Back up before each deploy");
     await expect(group(page, "Working")).toHaveCount(0);
