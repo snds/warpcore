@@ -1,5 +1,5 @@
 import { AliasesResponse, Message, Reply, SearchResult, Session, TaskView } from "@warpcore/contracts";
-import { ago, answer, DAY, HOUR, id, MINUTE, type Area } from "./kit";
+import { ago, answer, DAY, HOUR, id, MINUTE, withWork, type Area } from "./kit";
 
 /**
  * Chat's part of the stand-in: the conversations, their messages, the aliases, and searching them. The sample
@@ -182,7 +182,7 @@ const MESSAGES: Record<string, Message[]> = {
  * the background, made between two of the chat's messages. Laid over the tasks' world by the scenes that want it;
  * the tasks' own world is lane A's.
  */
-export const RUNNING_HERE = TaskView.parse({
+export const RUNNING_HERE = withWork(TaskView.parse({
   id: id(2, 21),
   sessionId: SESSION.opaque,
   sessionTitle: "OPAQUE login",
@@ -208,7 +208,7 @@ export const RUNNING_HERE = TaskView.parse({
   elapsedMs: 2 * MINUTE + 14_000,
   createdAt: ago(23 * MINUTE + 30_000),
   updatedAt: ago(10_000),
-});
+}));
 
 /**
  * The OPAQUE chat with one more question, still being answered (Warpcore U-07): the reply the server is writing,

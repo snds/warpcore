@@ -1,6 +1,6 @@
 import { MonitorAttention, TaskTraceEntry, TaskView } from "@warpcore/contracts";
 import { SESSION, SESSIONS, titleOf } from "./chat";
-import { ago, answer, HOUR, id, MINUTE, type Area } from "./kit";
+import { ago, answer, HOUR, id, MINUTE, withWork, type Area } from "./kit";
 
 /** Tasks' part of the stand-in: tasks in every state the app draws, their runs and diffs, and the Monitor's list. */
 
@@ -38,7 +38,7 @@ const CONTEXT = {
 
 const task = (taskId: string, sessionId: string, instructions: string, updated: number, fields: Partial<TaskView>) => {
   const [title = "", ...rest] = instructions.split("\n");
-  return TaskView.parse({
+  return withWork(TaskView.parse({
     id: taskId,
     sessionId,
     sessionTitle: titleOf(SESSIONS, sessionId),
@@ -65,7 +65,7 @@ const task = (taskId: string, sessionId: string, instructions: string, updated: 
     createdAt: ago(updated + 10 * MINUTE),
     updatedAt: ago(updated),
     ...fields,
-  });
+  }));
 };
 
 const OPAQUE_FILES = [

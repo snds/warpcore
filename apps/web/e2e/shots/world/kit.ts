@@ -1,3 +1,5 @@
+import { recapOf, STATE_LOOK, type TaskView, workStateOf } from "@warpcore/contracts";
+
 /**
  * What every area of the stand-in world shares: the fixed clock, the ids, and the shape of a handler. A leaf
  * module, so the area files can import it while index.ts imports them.
@@ -13,6 +15,12 @@ export const ago = (ms: number) => new Date(NOW - ms).toISOString();
 /** A UUID that says what it is when it turns up in an address: 1 a conversation, 2 a task, 3 a message, 4 a doc, 5 a download source, 6 a project. */
 export const id = (kind: 1 | 2 | 3 | 4 | 5 | 6, n: number) =>
   `${String(kind).repeat(8)}-${String(kind).repeat(4)}-4${String(kind).repeat(3)}-8${String(kind).repeat(3)}-${String(n).padStart(12, "0")}`;
+
+/** The task with its `work`, derived as the server derives it (apps/api/src/tasks/store.ts), and already opened: without it the Board has no groups, and rows no icon or recap. */
+export const withWork = (view: TaskView): TaskView => {
+  const state = workStateOf(view);
+  return { ...view, work: { state, group: STATE_LOOK[state].group, recap: recapOf(view), unread: false } };
+};
 
 /** A reply other than a 200 with JSON: `answer(201, { session })`, `answer(204)`, `answer(409, { error })`. */
 export class Answer {
