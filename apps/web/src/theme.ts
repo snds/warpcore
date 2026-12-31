@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useHeard } from "./follow/heard";
+import { matchDesktopWindow } from "./shell/desktop-window";
 
 export type Theme = "light" | "dark" | "system";
 const KEY = "warpcore.theme";
@@ -70,5 +71,6 @@ export function useTheme() {
     }
     return () => mq.removeEventListener("change", apply);
   }, [theme]);
+  useEffect(() => matchDesktopWindow(theme), [theme]);
   return [theme, setTheme] as const;
 }
