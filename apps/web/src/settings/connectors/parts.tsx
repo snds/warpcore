@@ -8,7 +8,7 @@ import { RowGroup } from "../../shell/row-group";
 import { useViewer } from "../../shell/status";
 import { WaitForSignIn } from "../connected-apps";
 import { Choice } from "../integrations/shared";
-import { openSignIn } from "../../shell/open-sign-in";
+import { openSignIn, signsInOutside } from "../../shell/open-sign-in";
 import { wordsFor } from "../models/words";
 import { changeAccount, choose, pickedIn, readApps, removeAccounts, usedIn, type App } from "./store";
 
@@ -46,7 +46,7 @@ export function useAccountSignIn(onAdded: (account: ConnectedAppView) => void, {
     try {
       const answer = again ? await apiRequest(AddAppResponse, `/connectors/apps/${again.id}/sign-in`, { project, chat }) : await apiRequest(AddAppResponse, "/connectors/apps", { url: app.url, another: true, project: app.accounts.length ? project : undefined, chat });
       if ("signIn" in answer) {
-        if (here || answer.code) setWait({ app, at: answer.signIn, code: answer.code, again: again !== undefined, before: new Map(app.accounts.map((it) => [it.id, it.changedAt])) });
+        if (here || answer.code || signsInOutside()) setWait({ app, at: answer.signIn, code: answer.code, again: again !== undefined, before: new Map(app.accounts.map((it) => [it.id, it.changedAt])) });
         // With a code to type, the page opens from the dialog, beside the code.
         if (!answer.opened && !answer.code) void openSignIn(answer.signIn);
       } else {
@@ -64,7 +64,7 @@ export function useAccountSignIn(onAdded: (account: ConnectedAppView) => void, {
     <WaitForSignIn
       name={wait.app.name}
       code={wait.code}
-      page={here ? undefined : wait.at}
+      page={here || !wait.code ? undefined : wait.at}
       done={async () => {
         const now = (await readApps()).find((it) => it.url === wait.app.url);
         came.current = now?.accounts.find((it) => it.state === "connected" && wait.before.get(it.id) !== it.changedAt);

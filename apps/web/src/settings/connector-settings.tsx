@@ -12,7 +12,7 @@ import { settingsPath, WORKSPACE_PATH } from "../chat/route";
 import { meta } from "../shell/format";
 import { connectorsChanged } from "../shell/ftu-setup";
 import { useFieldCheck } from "../layout/field-check";
-import { openSignIn } from "../shell/open-sign-in";
+import { openSignIn, signsInOutside } from "../shell/open-sign-in";
 import { navigate } from "../shell/navigation";
 import { onThisComputer } from "../shell/projects";
 import { RowChevron, RowGroup } from "../shell/row-group";
@@ -372,7 +372,7 @@ export function ConnectorSettings() {
   const swap = (app: ConnectedAppView) => setApps((all) => all?.map((one) => (one.id === app.id ? app : one.url === app.url ? { ...one, enabled: app.enabled } : one)) ?? null);
   // A desktop app hands the page to the person's browser and waits; a server's own page goes there and comes back.
   const signIn = (name: string, url: string, at: string) => {
-    if (here) setDoing({ at: "wait", name, url, signIn: at, before: (apps ?? []).filter((app) => app.url === url).map((app) => app.changedAt) });
+    if (here || signsInOutside()) setDoing({ at: "wait", name, url, signIn: at, before: (apps ?? []).filter((app) => app.url === url).map((app) => app.changedAt) });
     void openSignIn(at);
   };
   const reconnect = async (app: ConnectedAppView) => {
