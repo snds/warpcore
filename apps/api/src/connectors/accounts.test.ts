@@ -283,3 +283,21 @@ it("knows whose account it is only from an ability made for that, and one clear 
 it("leaves an app with no accounts here without an answer", () => {
   expect(pick([], [], "https://x.example.com/mcp", { id: CHAT!, projectId: null })).toEqual({ off: false, account: null, free: [], ask: [] });
 });
+
+it("an app put in a chat by hand is used there, whatever its project leaves out", () => {
+  const app = "https://x.example.com/mcp";
+  const one = (id: string, more: object = {}) => ({ id, account: id, usedBy: "agents" as const, kind: null, onlyProject: null, enabled: true, state: "connected" as const, ...more });
+  const [a, b] = [one(P1!), one(P2!, { usedBy: "me", kind: "work" })];
+  const off = [{ place: { in: "project" as const, id: P1! }, app, account: null }];
+  const added = [{ kind: "app" as const, id: app, name: "X", by: "you" as const, out: false }];
+  const where = { id: CHAT!, projectId: P1! };
+  expect(pick([a], off, app, where).off).toBe(true);
+  expect(pick([a], off, app, { ...where, added })).toMatchObject({ off: false, account: a });
+  // What an agent found opens nothing.
+  expect(pick([a], off, app, { ...where, added: [{ ...added[0]!, by: "agent" }] }).off).toBe(true);
+  // Its only account needs no second yes. One of several still does, and one turned off stays off.
+  expect(pick([b], [], app, { ...where, added })).toMatchObject({ account: b, ask: [] });
+  expect(pick([a, b], [], app, { ...where, added })).toMatchObject({ account: a, ask: [b] });
+  expect(pick([one(P1!, { onlyProject: P2 })], [], app, { ...where, added }).account).not.toBeNull();
+  expect(pick([one(P1!, { enabled: false })], [], app, { ...where, added }).account).toBeNull();
+});

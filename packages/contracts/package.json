@@ -9,6 +9,7 @@
     ".": "./src/index.ts",
     "./ask-form": "./src/ask-form.ts",
     "./budgets": "./src/budgets.ts",
+    "./chat-integration": "./src/chat-integration.ts",
     "./connected-apps": "./src/connected-apps.ts",
     "./html-blocks": "./src/html-blocks.ts",
     "./near-miss": "./src/near-miss.ts",

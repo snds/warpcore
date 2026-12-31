@@ -154,7 +154,7 @@ describe("in a chat", () => {
     const part = (allowed: string) => ({ id: "c", kind: "connection", name: "c", on: true, group: "sends", allowed, paused: false, licence: "MIT", url: app.url });
     const one = (allowed: string, more: object = {}) => ({ on: true, projects: "all", chats: true, parts: [part(allowed)], ...more }) as unknown as Integration;
     let list = [one("always")];
-    const offered = async (session = chat) => (await appTools(apps, "ann", session, true, async (s) => connectionRules(list, s.projectId))).filter((t) => !t.ends);
+    const offered = async (session = chat) => (await appTools(apps, "ann", session, true, async (s) => connectionRules(list, s.projectId, s.added))).filter((t) => !t.ends);
     const go = { ownerSub: "ann", sessionId: "s", identity: null };
     const [find] = await offered();
     expect(find!.ask).toBeUndefined();
@@ -170,6 +170,11 @@ describe("in a chat", () => {
     list = [one("always", { projects: ["p1"], chats: false })];
     expect(await offered({ ...chat, projectId: null } as Session)).toEqual([]);
     expect(await offered({ ...chat, projectId: "p1" } as Session)).toHaveLength(2);
+    // Put in this chat by hand, it's here, under the same rule.
+    const byHand = { ...chat, projectId: null, added: [{ kind: "app", id: app.url, name: "Example Tools", by: "you", out: false }] } as Session;
+    expect((await offered(byHand)).map((t) => t.byHand)).toEqual([true, true]);
+    list = [one("never")];
+    expect(await offered(byHand)).toEqual([]);
   });
 
   it("gives a work chat none, and an unattended one only what never asks", async () => {

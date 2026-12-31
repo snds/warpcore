@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, gt, gte, inArray, lt, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { expertOf, searchWords, type ChatIntegration, type MessageSource, type CreateSessionRequest, type LineNote, type Message, type QueuedMessage, type SearchResult, type Session, type ThreadLink, type ToolCall, type UpdateSessionRequest } from "@warpcore/contracts";
+import { ADDED_MAX, type AddedTool } from "@warpcore/contracts/chat-integration";
 import { ASK_FORM_TOOL } from "@warpcore/contracts/ask-form";
 import { NEAR_MISS_CALL, type NearMiss, type NearMissAnswer, readNearMiss } from "@warpcore/contracts/near-miss";
 import type { IntegrationTalk } from "../integrations/in-chat";
@@ -33,6 +34,8 @@ export type NewMessage = {
   threads?: ThreadLink[] | null;
 };
 
+const same = (a: Pick<AddedTool, "kind" | "id">, b: Pick<AddedTool, "kind" | "id">) => a.kind === b.kind && a.id === b.id;
+
 const toSession = (row: typeof sessions.$inferSelect): Session => ({
   id: row.id,
   title: row.title,
@@ -54,6 +57,7 @@ const toSession = (row: typeof sessions.$inferSelect): Session => ({
   asking: false,
   checklist: row.checklist ?? null,
   integrations: row.integrations ?? null,
+  added: row.added,
   imported: row.importSource ? { source: row.importSource, url: row.importUrl } : null,
   hasBrief: Boolean(row.importBrief),
   repo: row.repoRemote && row.repoBaseRef ? { remote: row.repoRemote, baseRef: row.repoBaseRef } : null,
@@ -220,7 +224,7 @@ export function createSessionStore(db: Db, lessons: Pick<Lessons, "renamed" | "n
 
     /** Leaves `updatedAt` alone: this isn't anything new being said. */
     async update(ownerSub: string, id: string, change: UpdateSessionRequest): Promise<Session | null> {
-      const [before] = await db.select({ projectId: sessions.projectId, title: sessions.title, namedBy: sessions.namedBy, project: sessions.projectTag, integrations: sessions.integrations, talk: sessions.integrationTalk }).from(sessions).where(owned(ownerSub, id));
+      const [before] = await db.select({ projectId: sessions.projectId, title: sessions.title, namedBy: sessions.namedBy, project: sessions.projectTag, integrations: sessions.integrations, added: sessions.added, talk: sessions.integrationTalk }).from(sessions).where(owned(ownerSub, id));
       if (!before) return null;
       if (change.expert && !expertOf(change.expert)) {
         const [own] = await db.select({ id: experts.id }).from(experts).where(and(eq(experts.id, change.expert), eq(experts.ownerSub, ownerSub), isNull(experts.removedAt)));
@@ -246,7 +250,19 @@ export function createSessionStore(db: Db, lessons: Pick<Lessons, "renamed" | "n
         await db.update(tasks).set({ projectId: to }).where(and(eq(tasks.sessionId, id), eq(tasks.ownerSub, ownerSub), eq(tasks.projectId, from)));
         await db.update(docs).set({ projectId: to }).where(and(eq(docs.sessionId, id), eq(docs.ownerSub, ownerSub), eq(docs.projectId, from)));
       }
-      const { integration } = change;
+      const { add, takeOut } = change;
+      let integration = change.integration;
+      let added = before.added;
+      if (takeOut) {
+        const it = added.find((one) => same(one, takeOut));
+        // What the agent found stays out. Taking out what the person added only undoes that.
+        added = it?.by === "agent" ? added.map((one) => (one === it ? { ...one, out: true } : one)) : added.filter((one) => one !== it);
+      }
+      if (add) {
+        added = [...added.filter((one) => !same(one, add)), { ...add, by: "you" as const, out: false }].slice(-ADDED_MAX);
+        // One left out before is wanted again.
+        if (add.kind === "integration") integration ??= { id: add.id, out: false };
+      }
       const [row] = await db
         .update(sessions)
         .set({
@@ -254,6 +270,7 @@ export function createSessionStore(db: Db, lessons: Pick<Lessons, "renamed" | "n
           ...(change.title !== undefined && { title: change.title, namedBy: "person" as const }),
           ...(moving && { projectTag: project?.name ?? null, projectId: project?.id ?? null }),
           ...(change.repo !== undefined && { repoRemote: change.repo?.remote ?? null, repoBaseRef: change.repo?.baseRef ?? null }),
+          ...((add || takeOut) && { added }),
           ...(integration && { integrations: before.integrations?.map((it) => (it.id === integration.id ? { ...it, out: integration.out } : it)) ?? null }),
           // Brought back by hand, it counts again for every phrase.
           ...(integration && !integration.out && before.talk && { integrationTalk: { ...before.talk, setAside: before.talk.setAside.filter(([it]) => it !== integration.id) } }),
@@ -511,6 +528,15 @@ export function createSessionStore(db: Db, lessons: Pick<Lessons, "renamed" | "n
       const list = [...had.map((it) => used.find((u) => u.id === it.id) ?? it), ...used.filter((u) => !had.some((it) => it.id === u.id))];
       await db.update(sessions).set({ integrations: list }).where(owned(ownerSub, sessionId));
       return list;
+    },
+
+    /** A skill the agent opened joins the chat's list, unless the person put it there or took it out. Null: nothing changed. */
+    async foundSkill(ownerSub: string, sessionId: string, name: string): Promise<AddedTool[] | null> {
+      const [row] = await db.select({ added: sessions.added, projectId: sessions.projectId }).from(sessions).where(owned(ownerSub, sessionId));
+      if (!row || row.added.length >= ADDED_MAX || row.added.some((it) => same(it, { kind: "skill", id: name }))) return null;
+      const added: AddedTool[] = [...row.added, { kind: "skill", id: name, name, by: "agent", out: false }];
+      await db.update(sessions).set({ added }).where(owned(ownerSub, sessionId));
+      return added;
     },
 
     async integrationTalk(sessionId: string): Promise<IntegrationTalk | null> {

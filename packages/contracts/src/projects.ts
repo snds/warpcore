@@ -85,6 +85,8 @@ export const Project = z.object({
   linear: z.boolean().optional(),
   /** What it tells the person about (Project Settings, Notifications). */
   notify: ProjectNotify.optional(),
+  /** Skills the person gave it, by name. Every agent in it knows of them. */
+  skills: z.array(z.string()).optional(),
   /** Where its context lives (Project Settings, Context). */
   context: ProjectContext.optional(),
 });
@@ -92,6 +94,13 @@ export type Project = z.infer<typeof Project>;
 
 /** At most this many repos on one project. */
 export const PROJECT_REPOS_MAX = 20;
+export const PROJECT_SKILLS_MAX = 30;
+
+/** A skill's name, as its folder has it. */
+export const SkillName = z.string().regex(/^[\w.-]{1,80}$/);
+/** GET /api/skills: the skills in the person's workspace, to add one by hand. */
+export const SkillsResponse = z.object({ skills: z.array(z.object({ name: SkillName, about: z.string() })) });
+export type SkillsResponse = z.infer<typeof SkillsResponse>;
 
 /** The kinds of link between two projects (T7 uses them). */
 export const ProjectLinkKind = z.enum(["uses", "feeds", "shares_repo", "related"]);
@@ -131,6 +140,7 @@ export const UpdateProjectRequest = z
     defaultRepo: z.string().max(2048).nullable().optional(),
     linear: z.boolean().optional(),
     notify: ProjectNotify.optional(),
+    skills: z.array(SkillName).max(PROJECT_SKILLS_MAX).optional(),
     context: ProjectContextSetting.optional(),
     /** The person answered the "use this context folder?" ask, whichever way: it isn't asked again. */
     contextConfirmed: z.literal(true).optional(),

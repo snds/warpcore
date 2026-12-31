@@ -43,6 +43,12 @@ describe("the tools of connected apps", () => {
     expect(names(createToolbox(all, "Go on", new Set(["notion_list_people", "gone_since"])).now())).toEqual([FIND_TOOLS_TOOL, "notion_list_people"]);
   });
 
+  it("has an app the person put in the chat from the start, whatever they say", () => {
+    const byHand = all.map((it) => (it.of === "Notion" ? { ...it, byHand: true as const } : it));
+    expect(names(createToolbox(byHand, "Go on", new Set()).now())).toEqual([FIND_TOOLS_TOOL, ...names(notion.slice(0, 8))]);
+    expect(names(createToolbox(byHand, "Upload a file", new Set()).now())).toContain("notion_upload_a_file");
+  });
+
   it("gives one by its name to an agent that remembers it, and never one that isn't there", () => {
     const box = createToolbox(all, "", new Set());
     expect(box.get("sentry_find_errors")?.of).toBe("Sentry");

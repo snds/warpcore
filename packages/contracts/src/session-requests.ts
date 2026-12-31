@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AddedKind } from "./chat-integration";
 import { EXPERTS } from "./experts";
 import { LineNote, storableText } from "./index";
 import { TaskRepo } from "./tasks";
@@ -22,6 +23,9 @@ export const UpdateSessionRequest = z
     expert: z.union([z.enum(EXPERTS.map((it) => it.id)), z.string().uuid()]).nullable().optional(),
     /** Leaves an integration out of this chat, or takes it back in. */
     integration: z.object({ id: z.string().min(1).max(64), out: z.boolean() }).strict().optional(),
+    /** Puts a tool or skill in this chat, or takes it out again. */
+    add: z.object({ kind: AddedKind, id: z.string().min(1).max(2048), name: storableText(200) }).strict().optional(),
+    takeOut: z.object({ kind: AddedKind, id: z.string().min(1).max(2048) }).strict().optional(),
   })
   .strict()
   .refine((v) => Object.keys(v).length > 0, "nothing to change");
