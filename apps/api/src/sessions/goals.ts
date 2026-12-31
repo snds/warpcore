@@ -198,7 +198,6 @@ export function createGoals(db: Db, store: SessionStore, between: Pick<ProjectAs
       required: PART_NEEDS,
     },
     allowed: (session) => session.kind === "project_chat" && session.projectId !== null,
-    written: true,
     keepCall: (text) => argsIn(AddArgs, text) !== null,
     async run(text, call) {
       const args = argsIn(AddArgs, text);
@@ -251,7 +250,6 @@ export function createGoals(db: Db, store: SessionStore, between: Pick<ProjectAs
       required: ["title", "parts"],
     },
     allowed: (session) => session.kind === "project_chat" && session.projectId !== null,
-    written: true,
     keepCall: (text) => argsIn(Args, text) !== null,
     async run(text, call) {
       const args = argsIn(Args, text);

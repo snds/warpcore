@@ -58,7 +58,6 @@ export function bringInTool(store: Pick<SessionStore, "get" | "messages" | "proj
       required: ["people"],
     },
     allowed: mayBringIn,
-    written: true,
     keepCall: (args) => crewIn(args) !== null,
     keepAs: (args) => keptAs((crewIn(args) ?? []).map(asked)),
     async run(args, { ownerSub, sessionId, signal, reply }) {

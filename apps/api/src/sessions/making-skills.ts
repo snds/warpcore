@@ -69,7 +69,6 @@ export function createSkillMaking(db: Db, store: SessionStore, { skills, mayUse,
       },
       required: ["field", "covers", "how_often"],
     },
-    written: true,
     ends: true,
     keepCall: (args) => read(args) !== null,
     async run(args, { ownerSub, sessionId, reply }) {

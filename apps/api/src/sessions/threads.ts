@@ -197,7 +197,6 @@ export function createThreads(db: Db, store: SessionStore, chatOf: (ownerSub: st
       required: ["title", "instructions", "expert", ...(skills ? ["field"] : [])],
     },
     allowed: inProjectChat,
-    written: true,
     async run(text, call) {
       const args = parsed(StartArgs, text);
       if (!args) return refused("A thread needs a title and instructions.");
@@ -237,7 +236,6 @@ export function createThreads(db: Db, store: SessionStore, chatOf: (ownerSub: st
       required: ["thread", "message"],
     },
     allowed: inProjectChat,
-    written: true,
     async run(text, call) {
       const args = parsed(SendArgs, text);
       if (!args) return refused("Give the thread's id and a message.");

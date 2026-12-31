@@ -56,8 +56,6 @@ export type ChatTool = ToolDefinition & {
   ask?: { app: string; action: string };
   /** The same, when it depends on the call. Null: this call needs no asking. */
   askFor?: (args: string) => Promise<{ app: string; action: string } | null>;
-  /** An agent on its own plan, which can call nothing, may ask for it in writing. */
-  written?: true;
   /** A call that was kept is the reply's last word: the person speaks next. */
   ends?: true;
   /** `reply`: the one that called it: what it uses, and how a thread is tied to the message it writes. */
@@ -487,14 +485,13 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       for (let round = 0; ; round++) {
         const offered = round < rounds ? tools : [];
         const plain = (list: ChatTool[]) => list.map(({ name, description, parameters }) => ({ name, description, parameters }));
-        const written = plain(offered.filter((it) => it.written));
-        const options = { localOnly: reply.localOnly, ...(offered.length ? { tools: plain(offered) } : {}), ...(written.length ? { written } : {}) };
+        const options = { localOnly: reply.localOnly, ...(offered.length ? { tools: plain(offered) } : {}) };
         let stream;
         emit(reply, { type: "phase", phase: "model" });
         try {
           stream = await within(reply).stream(reply.alias, history, reply.abort.signal, options);
         } catch (err) {
-          // A model that can't take tools refuses the whole request. It still answers, without them.
+          // One that can't take tools was told of them in words (written-tools.ts). Refused that too, it still answers, without them.
           if (!(offered.length && err instanceof GatewayError && err.code === "gateway_error")) throw err;
           tools = [];
           history = history.filter((it) => it.role !== "tool" && !(it.role === "assistant" && it.toolCalls));
