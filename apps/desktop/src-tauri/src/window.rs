@@ -7,15 +7,16 @@
 use crate::bar;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use tauri::ipc::CapabilityBuilder;
-use tauri::webview::PageLoadEvent;
+use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{AppHandle, Manager, Theme, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use url::Url;
 
-/// What the page reads before it draws, so its first draw already has the room.
+/// What the page reads before it draws, so its first draw already has the room. The second says that a page opened in
+/// a new window goes to the person's browser (apps/web/src/shell/open-sign-in.ts).
 #[cfg(target_os = "macos")]
-const NAMED: &str = "window.__WARPCORE_WINDOW__ = 'mac';";
+const NAMED: &str = "window.__WARPCORE_WINDOW__ = 'mac'; window.__WARPCORE_BROWSER__ = true;";
 #[cfg(not(target_os = "macos"))]
-const NAMED: &str = "window.__WARPCORE_WINDOW__ = 'windows';";
+const NAMED: &str = "window.__WARPCORE_WINDOW__ = 'windows'; window.__WARPCORE_BROWSER__ = true;";
 
 /// A Mac's buttons: 14 in, as the sidebar's rows are, and centred in the 48 row. `y` is the room over and under a
 /// button in the bar AppKit draws them in, not their top edge.
@@ -131,7 +132,7 @@ fn follow_color(window: &WebviewWindow, turn: u64) {
 
 /// Opens the app's window at `url`. It starts with no bar: nearly always the page is Warpcore's, and nothing moves.
 pub fn build(app: &AppHandle, label: &'static str, url: Url) -> tauri::Result<()> {
-    let shell = app.clone();
+    let (shell, opener) = (app.clone(), app.clone());
     let window = WebviewWindowBuilder::new(app, label, WebviewUrl::External(url))
         .title("Warpcore")
         .inner_size(1440.0, 900.0)
@@ -147,6 +148,16 @@ pub fn build(app: &AppHandle, label: &'static str, url: Url) -> tauri::Result<()
                 }
             }
             crate::links::follow(&shell, label, url)
+        })
+        // Nothing gets a second window here. Without this a Mac drops the link and Windows opens a bare window.
+        .on_new_window(move |url, _| {
+            let ours = page(&opener).is_home(&url);
+            if !ours {
+                crate::links::outside(&opener, &url);
+            } else if let Some(window) = opener.get_webview_window(label) {
+                let _ = window.navigate(url);
+            }
+            NewWindowResponse::Deny
         })
         .on_page_load(|window, load| {
             let app = window.app_handle();

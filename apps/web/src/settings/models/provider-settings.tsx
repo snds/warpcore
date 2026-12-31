@@ -12,6 +12,7 @@ import { HELPER_PAGE, settingsPath } from "../../chat/route";
 import { DetailChrome } from "../../shell/detail-chrome";
 import { goBack, navigate, useRoute } from "../../shell/navigation";
 import { useToast } from "../../shell/toasts";
+import { openSignIn } from "../../shell/open-sign-in";
 import { takeSignInOutcome } from "../open-settings";
 import { AddEndpoint } from "./add-endpoint";
 import { AddProvider, type EndpointKind } from "./add-provider";
@@ -198,7 +199,7 @@ export function ProviderSettings() {
   const signInAgain = async () => {
     setSignInError(null);
     try {
-      window.location.assign(await api.startOpenRouterSignIn());
+      await openSignIn(await api.startOpenRouterSignIn());
     } catch (err) {
       setSignInError(wordsFor(err));
     }

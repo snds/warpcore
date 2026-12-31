@@ -5,7 +5,7 @@ import type { Integration, IntegrationPart } from "@warpcore/contracts/integrati
 import { z } from "zod";
 import { apiRequest } from "../../chat/api";
 import { settingsPath } from "../../chat/route";
-import { openSignIn } from "../../shell/open-sign-in";
+import { openSignIn, signsInOutside } from "../../shell/open-sign-in";
 import { navigate } from "../../shell/navigation";
 import { onThisComputer } from "../../shell/projects";
 import { RowGroup } from "../../shell/row-group";
@@ -84,7 +84,7 @@ export function useSignIn(i: Integration | undefined, chat?: string) {
     try {
       const answer = await apiRequest(AddAppResponse, "/connectors/apps", { url: part.url, integration: i?.id, chat });
       if ("signIn" in answer) {
-        if (here) setWait({ part, at: answer.signIn, before: (accounts?.apps ?? []).filter((a) => a.url === part.url).map((a) => a.changedAt) });
+        if (here || signsInOutside()) setWait({ part, at: answer.signIn, before: (accounts?.apps ?? []).filter((a) => a.url === part.url).map((a) => a.changedAt) });
         void openSignIn(answer.signIn);
       } else await read();
     } catch (err) {

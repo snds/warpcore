@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { openSignIn } from "./open-sign-in";
+import { openSignIn, signsInOutside } from "./open-sign-in";
 
 const PAGE = "https://linear.app/oauth/authorize?state=a";
 const assign = vi.fn();
@@ -30,4 +30,16 @@ it("goes there itself on a server, or when the browser didn't open", async () =>
   fetched.mockResolvedValue({ ok: false });
   expect(await openSignIn(PAGE)).toBe(false);
   expect(assign).toHaveBeenCalledTimes(2);
+});
+
+it("pointed at a server elsewhere, has the desktop app open the person's browser", async () => {
+  at("warpcore.example.com");
+  const open = vi.fn();
+  vi.stubGlobal("open", open);
+  expect(signsInOutside()).toBe(false);
+  vi.stubGlobal("__WARPCORE_BROWSER__", true);
+  expect(signsInOutside()).toBe(true);
+  expect(await openSignIn(PAGE)).toBe(true);
+  expect(open).toHaveBeenCalledWith(PAGE, "_blank", "noopener");
+  expect(assign).not.toHaveBeenCalled();
 });
