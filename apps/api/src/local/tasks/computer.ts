@@ -14,10 +14,11 @@ import { ALONE, GROK_EFFORT } from "../models/grok";
 import { type GrokHome, grokEnv, grokHome, prepareGrok } from "../models/grok-session";
 import { ask, environment, findProgram } from "../models/programs";
 import { NO_AGENT, type Worker } from "./agents";
-import { HELD, judgeArgs, profileFlags, readable, tryArgs, workArgs } from "./codex-limits";
-import { commandsHold, createCommandDoor, type Place, runIn } from "./commands";
+import { APPS_PASS, HELD, judgeArgs, profileFlags, readable, tryArgs, workArgs } from "./codex-limits";
+import { commandsHold, createCommandDoor, type Place, runIn, SERVER } from "./commands";
 import { COPILOT_TOOLS, type CopilotJob, limitsHold, sandboxFor, through } from "./copilot-run";
-import { type Commands, GROK_SANDBOX, type GrokJob, grokHolds, handOver, repoArgs, repoEnv, OURS_NOTE, throughGrok } from "./grok-run";
+import { type Commands, GROK_SANDBOX, type GrokJob, grokHolds, handOver, kitNote, repoArgs, repoEnv, OURS_NOTE, throughGrok } from "./grok-run";
+import type { KitFor, WorkKit } from "../../tasks/work-tools";
 import { type Running, start } from "./run";
 
 /**
@@ -59,7 +60,7 @@ export const isNewEnough = (said: string | null): boolean => {
 /** Where version managers keep programs a repo's commands use. They hold no sign-ins, so the sandbox may read them. */
 const TOOLCHAINS = [".nvm", ".volta", ".fnm", ".bun", ".asdf", ".pyenv", ".rbenv", ".rustup", ".cargo/bin", ".deno", ".local/bin", ".local/share/fnm", ".local/share/mise", ".local/share/uv", ".local/share/pnpm", "Library/pnpm", "go/bin"];
 
-export const settingsFor = ({ sandboxed, scratch }: { sandboxed: boolean; scratch: string }) => ({
+export const settingsFor = ({ sandboxed, scratch, hidden = [] }: { sandboxed: boolean; scratch: string; /** Kept from commands. */ hidden?: string[] }) => ({
   permissions: {
     blockReadsOutsideWorkingDirectories: true,
     blockWritesOutsideWorkingDirectories: true,
@@ -72,7 +73,7 @@ export const settingsFor = ({ sandboxed, scratch }: { sandboxed: boolean; scratc
       autoAllowBashIfSandboxed: true,
       allowUnsandboxedCommands: false,
       // Ports stay closed on a Mac: the setting that opens them also reaches every other program listening here.
-      filesystem: { allowWrite: [scratch], allowRead: TOOLCHAINS.map((it) => `~/${it}`) },
+      filesystem: { allowWrite: [scratch], denyRead: hidden, allowRead: TOOLCHAINS.map((it) => `~/${it}`) },
       network: { allowedDomains: ["registry.npmjs.org"], strictAllowlist: true },
     },
   }),
@@ -172,14 +173,18 @@ export type ComputerParts = {
   find?: typeof findProgram;
   ask?: typeof ask;
   platform?: NodeJS.Platform;
+  /** `equip` will be called, with where a task's connected apps and skills come from. */
+  withApps?: boolean;
   /** For tests: settings the task's Claude Code gets on top. */
   env?: Record<string, string>;
 };
 
+/** Where an agent reaches the person's connected apps and skills, the names of the tools for it, and what it's told. */
+export type Apps = { url: string; pass: string; names: string[]; note: string };
 type Codex = { file: string; home: string; /** Kept from commands, and there to try that with. */ secret: string; model: (alias: string) => string[]; env: Record<string, string> };
 export type OnComputer = { place: EnginePlace; blocked: Worker["blocked"] };
 
-export function createComputer(root: string, { claude, chatGpt = async () => null, copilot = async () => null, grok = async () => null, openRouter, repoDir = async () => null, signIn = async () => null, find = findProgram, ask: said = ask, platform = process.platform, env: more = {} }: ComputerParts): { sandboxes: SandboxClient; claude: OnComputer; chatGpt: OnComputer; copilot: OnComputer; grok: OnComputer; openRouter: OnComputer; stop: () => void } {
+export function createComputer(root: string, { claude, chatGpt = async () => null, copilot = async () => null, grok = async () => null, openRouter, repoDir = async () => null, signIn = async () => null, find = findProgram, ask: said = ask, platform = process.platform, withApps = false, env: more = {} }: ComputerParts): { sandboxes: SandboxClient; claude: OnComputer; chatGpt: OnComputer; copilot: OnComputer; grok: OnComputer; openRouter: OnComputer; equip: (kitFor: KitFor) => void; stop: () => void } {
   const open = new Map<string, { stop: () => Promise<void>; kill: () => void }>();
   /** Tasks whose copy is in use now. */
   const inUse = new Set<string>();
@@ -205,10 +210,33 @@ export function createComputer(root: string, { claude, chatGpt = async () => nul
   /** Each task's Codex, by its folder, from when it was last looked for: a command can't wait to be told. */
   const codexOf = new Map<string, Codex>();
   const copilotOf = new Map<string, CopilotHome>();
-  const grokOf = new Map<string, GrokHome & { commands: Commands | null; end: () => void }>();
+  const grokOf = new Map<string, GrokHome & { commands: Commands | null; end: () => void; give: (kit: WorkKit | null) => void }>();
   /** Keeps what Warpcore runs for a task's agent, so it ends with the task. */
   const trackOf = new Map<string, (it: Running) => Running>();
   const door = createCommandDoor();
+  /** The task a copy is for, by its folder. */
+  const taskOf = new Map<string, string>();
+  let equip: (kitFor: KitFor) => void = () => undefined;
+  /** Work left from before a restart can start before the rest of the app has. It waits for this, rather than go without. */
+  const equipped = withApps ? new Promise<KitFor>((resolve) => (equip = resolve)) : null;
+  /** The person's connected apps and skills, for this task's agent. The work can go on without them. */
+  const kitOf = async (sandbox: Pick<SandboxHandle, "workdir">): Promise<WorkKit | null> => {
+    const task = taskOf.get(sandbox.workdir);
+    return task && equipped ? (await equipped)(task).catch((err: unknown) => (console.error(`a task's apps couldn't be read: ${err instanceof Error ? err.name : "unknown"}`), null)) : null;
+  };
+  /** Ends the pass a task's agent has now. */
+  const passOf = new Map<string, () => void>();
+  /** The same, behind the door on this computer, for an agent whose own program calls it. */
+  const appsOf = async (sandbox: Pick<SandboxHandle, "workdir">): Promise<Apps | null> => {
+    passOf.get(sandbox.workdir)?.();
+    passOf.delete(sandbox.workdir);
+    const kit = await kitOf(sandbox);
+    if (!kit) return null;
+    const url = `http://127.0.0.1:${await door.port()}/`;
+    const { pass, end } = door.let(null, kit);
+    passOf.set(sandbox.workdir, end);
+    return { url, pass, names: kit.tools.map((it) => it.name), note: `\n\n${kit.note}` };
+  };
 
   const folderOf = (sandbox: Pick<SandboxHandle, "workdir">) => dirname(sandbox.workdir);
 
@@ -353,6 +381,9 @@ export function createComputer(root: string, { claude, chatGpt = async () => nul
         kill();
         open.delete(id);
         codexOf.delete(workdir);
+        passOf.get(workdir)?.();
+        passOf.delete(workdir);
+        taskOf.delete(workdir);
         copilotOf.delete(workdir);
         grokOf.get(workdir)?.end();
         grokOf.delete(workdir);
@@ -379,6 +410,7 @@ export function createComputer(root: string, { claude, chatGpt = async () => nul
         return track(it);
       });
       open.set(id, { stop, kill });
+      if (keep !== undefined) taskOf.set(workdir, keep);
 
       try {
         const must = async (args: string[], words: string | null = null) => {
@@ -475,12 +507,24 @@ export function createComputer(root: string, { claude, chatGpt = async () => nul
     async work(sandbox, alias, prompt) {
       const folder = folderOf(sandbox);
       const tools = await readFile(join(folder, "tools"), "utf8");
+      const apps = await appsOf(sandbox);
+      const servers = join(folder, "apps.json");
+      if (apps) {
+        // In a file only this person's programs can read: a command line shows to everyone on the computer.
+        await writeFile(servers, JSON.stringify({ mcpServers: { [SERVER]: { type: "http", url: apps.url, headers: { Authorization: `Bearer ${apps.pass}` }, alwaysLoad: true } } }), { mode: 0o600 });
+        const sandboxed = tools.split(",").includes("Bash");
+        // The pass in it opens nothing for a command, which can't reach this computer's ports. It isn't there to read either.
+        await writeFile(join(folder, "settings.json"), JSON.stringify(settingsFor({ sandboxed, scratch: join(folder, "scratch"), hidden: [servers] })), { mode: 0o600 });
+        await writeFile(join(folder, "note.md"), noteFor(sandboxed) + apps.note, { mode: 0o600 });
+      }
       return {
         command: [
           ...["claude", "-p", "--output-format", "stream-json", "--verbose", "--model", claudeModelFor(alias)],
           // Restricted: none of the person's or the repo's settings, hooks or add-ons, and file tools stay in the folder.
           ...["--restricted", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence"],
           ...["--permission-mode", "acceptEdits", "--settings", join(folder, "settings.json"), "--append-system-prompt-file", join(folder, "note.md"), "--tools", tools],
+          // Warpcore keeps the rules for these itself, at each use.
+          ...(apps ? ["--mcp-config", servers, "--allowedTools", apps.names.map((it) => `mcp__${SERVER}__${it}`).join(",")] : []),
         ],
         options: { cwd: sandbox.workdir, input: prompt },
       };
@@ -511,7 +555,11 @@ export function createComputer(root: string, { claude, chatGpt = async () => nul
       place: {
         async work(sandbox, alias, prompt) {
           const { codex, limits } = await held(sandbox);
-          return { command: ["codex", ...workArgs({ limits, note: noteFor(true), effort: EFFORT[alias] ?? "medium", model: codex.model(alias) })], options: { cwd: sandbox.workdir, input: prompt } };
+          const apps = await appsOf(sandbox);
+          return {
+            command: ["codex", ...workArgs({ limits, note: noteFor(true) + (apps?.note ?? ""), effort: EFFORT[alias] ?? "medium", model: codex.model(alias), apps })],
+            options: { cwd: sandbox.workdir, input: prompt, ...(apps && { env: { [APPS_PASS]: apps.pass } }) },
+          };
         },
         async judge(sandbox, alias, prompt, system) {
           const { codex, limits, scratch } = await held(sandbox);
@@ -544,7 +592,10 @@ export function createComputer(root: string, { claude, chatGpt = async () => nul
   const asCopilot = (job: CopilotJob) => ({ command: ["copilot"], options: { cwd: job.cwd, input: JSON.stringify(job) } });
   const withCopilot: OnComputer = {
     place: {
-      work: async (sandbox, _alias, prompt) => asCopilot({ cwd: sandbox.workdir, prompt, system: { mode: "append", content: noteFor(true) }, tools: COPILOT_TOOLS, sandbox: await copilotLimits(sandbox) }),
+      async work(sandbox, _alias, prompt) {
+        const [apps, limits] = [await appsOf(sandbox), await copilotLimits(sandbox)];
+        return asCopilot({ cwd: sandbox.workdir, prompt, system: { mode: "append", content: noteFor(true) + (apps?.note ?? "") }, tools: COPILOT_TOOLS, sandbox: limits, ...(apps && { apps }) });
+      },
       judge: async (sandbox, _alias, prompt, system) => asCopilot({ cwd: join(folderOf(sandbox), "scratch"), prompt, system: { mode: "replace", content: system }, plain: true }),
       patch: claudePlace.patch,
     },
@@ -575,7 +626,7 @@ export function createComputer(root: string, { claude, chatGpt = async () => nul
     return build;
   };
   /** Tools for a task's Grok, once their limits have been tried. Null where nothing would hold them. */
-  const commandsFor = async (sandbox: Pick<SandboxHandle, "workdir">, build: GrokHome): Promise<{ commands: Commands; end: () => void } | null> => {
+  const commandsFor = async (sandbox: Pick<SandboxHandle, "workdir">, build: GrokHome): Promise<{ commands: Commands; end: () => void; give: (kit: WorkKit | null) => void } | null> => {
     const track = trackOf.get(sandbox.workdir);
     if (!track || !(await canSandbox())) return null;
     try {
@@ -584,8 +635,8 @@ export function createComputer(root: string, { claude, chatGpt = async () => nul
       const run: Parameters<typeof door.let>[0] = (command, signal, input) => runIn(place, command, signal, input, track);
       const port = await door.port();
       if (!(await commandsHold({ run, place, secret: join(grokHome(build.folder), `try-${randomUUID()}`), outside: join(folderOf(sandbox), "outside"), port }))) return null;
-      const { pass, end } = door.let(run);
-      return { commands: { url: `http://127.0.0.1:${port}/`, pass }, end };
+      const { pass, end, give } = door.let(run);
+      return { commands: { url: `http://127.0.0.1:${port}/`, pass }, end, give };
     } catch {
       return null;
     }
@@ -594,12 +645,15 @@ export function createComputer(root: string, { claude, chatGpt = async () => nul
   const withGrok: OnComputer = {
     place: {
       async work(sandbox, alias, prompt) {
-        const { folder, commands } = grokHere(sandbox);
+        const { folder, commands, give } = grokHere(sandbox);
+        // Without the sandbox its commands need, it has no way to this either.
+        const kit = commands && (await kitOf(sandbox));
+        give(kit);
         await prepareGrok(folder, GROK_SANDBOX);
         const files = await handOver(folder, [prompt]);
         const job: GrokJob = { folder, files, ours: commands !== null };
         return {
-          command: ["grok", "--prompt-file", files[0]!, "--rules", commands ? `${noteFor(true)}\n\n${OURS_NOTE}` : noteFor(false), "--reasoning-effort", GROK_EFFORT[alias] ?? "medium", ...LINES, ...(await repoArgs(grokHome(folder), commands))],
+          command: ["grok", "--prompt-file", files[0]!, "--rules", commands ? [noteFor(true), OURS_NOTE, ...(kit ? [kitNote(kit)] : [])].join("\n\n") : noteFor(false), "--reasoning-effort", GROK_EFFORT[alias] ?? "medium", ...LINES, ...(await repoArgs(grokHome(folder), commands, kit?.tools.map((it) => it.name)))],
           options: { cwd: sandbox.workdir, env: repoEnv(grokHome(folder), commands), input: JSON.stringify(job) },
         };
       },
@@ -620,7 +674,7 @@ export function createComputer(root: string, { claude, chatGpt = async () => nul
         grokOf.get(sandbox.workdir)?.end();
         const it = await commandsFor(sandbox, build);
         const holds = async (commands: Commands | null) => {
-          grokOf.set(sandbox.workdir, { ...build, commands, end: it?.end ?? (() => undefined) });
+          grokOf.set(sandbox.workdir, { ...build, commands, end: it?.end ?? (() => undefined), give: it?.give ?? (() => undefined) });
           const run = (home: string, args: string[]) => sandbox.exec(["grok", ...args], { cwd: sandbox.workdir, env: { GROK_HOME: home, ...repoEnv(home, commands) }, input: JSON.stringify({ folder: dirname(home), files: [], ours: commands !== null } satisfies GrokJob) });
           return grokHolds({ run, work: sandbox.workdir, home: grokHome(join(folderOf(sandbox), "try")), commands });
         };
@@ -634,6 +688,7 @@ export function createComputer(root: string, { claude, chatGpt = async () => nul
 
   return {
     sandboxes,
+    equip,
     copilot: withCopilot,
     grok: withGrok,
     claude: {

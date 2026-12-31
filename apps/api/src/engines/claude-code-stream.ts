@@ -110,6 +110,16 @@ export function parseClaudeLine(raw: string): ClaudeLine[] {
   );
 }
 
+/** A step with one of Warpcore's own tools (tasks/work-tools.ts), under whatever name an agent's program gives it. */
+export function ourStep(name: string, input: Record<string, unknown>): string | null {
+  const said = typeof input.name === "string" ? input.name.replace(/[_\s]+/g, " ").trim() : "";
+  if (name.endsWith("find_tools")) return "Look in connected apps";
+  if (name.endsWith("find_skills")) return "Look for a skill";
+  if (name.endsWith("read_skill")) return `Read the skill ${said}`.trim();
+  // Grok Build has a tool of the same name, which only passes on the one it names.
+  return name.endsWith("use_tool") && said ? `Use ${said}` : null;
+}
+
 /** A short name for a step, from what it's about to do. */
 export function stepTitle(turn: Extract<ClaudeLine, { kind: "turn" }>): string {
   const tool = turn.tools[0];
@@ -117,7 +127,7 @@ export function stepTitle(turn: Extract<ClaudeLine, { kind: "turn" }>): string {
     const field = (name: string) => (typeof tool.input[name] === "string" ? (tool.input[name] as string) : "");
     if (tool.name === "Bash") return `Run ${field("description") || field("command")}`.trim();
     if (["Edit", "Write", "MultiEdit", "NotebookEdit", "Read"].includes(tool.name)) return `${tool.name} ${field("file_path") || field("notebook_path")}`.trim();
-    return tool.name;
+    return ourStep(tool.name, tool.input) ?? tool.name;
   }
   return turn.text.trim().split("\n", 1)[0] || "Thinking";
 }

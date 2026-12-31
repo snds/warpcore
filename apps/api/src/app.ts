@@ -1,5 +1,7 @@
 import { connectedAppRoutes } from "./connectors/app-routes";
 import { appTools } from "./connectors/app-tools";
+import { LOCAL_IDENTITY } from "./local/door";
+import { createKits } from "./tasks/work-tools";
 import type { ConnectedApps } from "./connectors/apps";
 import { connectorRoutes } from "./connectors/routes";
 import { type GlancePort, glanceRoutes } from "./workspace/glance";
@@ -228,6 +230,24 @@ export function createApp(
   const fits = integrations && integrationsInChat(integrations, isOwner, store, connectedApps?.available ? async (sub) => new Set((await connectedApps.list(sub)).filter((it) => it.state === "connected").map((it) => it.url)) : null);
   if (integrations) threads?.skills?.also(integrationSkills(integrations));
   const replies = createReplies(store, gateway, brains, chatTools, connectedApps && ((ownerSub, session, attended) => appTools(connectedApps, ownerSub, session, attended, connections)), budgets, work, threads, fits);
+  if (tasks) {
+    // The same apps and skills for an agent at work in a repo, under the same rules.
+    const kitFor = createKits({
+      load: (id) => tasks.store.load(id),
+      session: (ownerSub, id) => store.get(ownerSub, id),
+      apps: connectedApps?.available
+        ? {
+            abilities: (ownerSub, session) => appTools(connectedApps, ownerSub, session, true, connections),
+            unused: async (ownerSub, session) => (await connectedApps.here(ownerSub, session)).filter((it) => it.off).map((it) => it.app),
+          }
+        : null,
+      allowances: (ownerSub, projectTag) => tasks.store.allowances(ownerSub, projectTag),
+      yes: (id) => tasks.store.lastYes(id),
+      // Work has no request with an identity in it. On one computer there's one person, and it runs nowhere else yet.
+      skills: async (ownerSub, session) => (thisComputer && ownerSub === LOCAL_IDENTITY.sub ? ((await threads?.skills?.forWork(ownerSub, LOCAL_IDENTITY, session)) ?? null) : null),
+    });
+    tasks.runner.equip(kitFor);
+  }
   // Listening first: work goes on by itself after a restart, and may stop at once.
   void replies.catchUp().catch((error: unknown) => console.error(`telling chats about their threads failed: ${error instanceof Error ? error.name : "unknown"}`));
   if (threads) {

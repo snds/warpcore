@@ -128,6 +128,12 @@ export function createExpertSkills({ skills, mayUse }: WorkspaceSkills, experts:
       };
     },
 
+    /** What an agent at work in a repo gets: the skills to look in, and no say over who works here. */
+    async forWork(ownerSub: string, identity: Identity, session: Session): Promise<SkillKit | null> {
+      const kit = await this.kit(ownerSub, identity, { ...session, kind: "conversation", expert: null });
+      return kit && { ...kit, rule: `${SKILL_RULE} ${ANYONE_RULE}` };
+    },
+
     /** Someone was named that isn't here. When there are skills for it, says so instead of starting, once. */
     async instead(identity: Identity | null, chatId: string, said: string, title: string, canMake = false): Promise<string | null> {
       if (!said || !identity || !mayUse(identity) || pointed.has(`${chatId} ${said.toLowerCase()}`)) return null;

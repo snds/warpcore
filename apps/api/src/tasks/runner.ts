@@ -14,6 +14,7 @@ import { changedBetween, editLine, type LineEdit, NOTHING_LEFT } from "./edit-li
 import { type GamingMove, type GamingSignal, gamingMove, type Lanes } from "./gaming";
 import type { TaskRow, TaskStore } from "./store";
 import { errorType, type Span, tracer } from "../telemetry";
+import { isAppQuestion, type KitFor, sameQuestion } from "./work-tools";
 
 export { filesInDiff };
 
@@ -67,8 +68,6 @@ const ANSWERS: Record<Exclude<AnswerTaskRequest["how"], "reply"> | "timeout", st
 const MAX_INSTRUCTIONS = 100_000;
 /** Of those, for an expert's own skills. */
 const MAX_SKILL_CHARS = 40_000;
-
-const sameQuestion = (a: string, b: string) => a.trim().toLowerCase().replace(/\s+/g, " ") === b.trim().toLowerCase().replace(/\s+/g, " ");
 
 /**
  * What the engine is given. The person's words come first and are the only instructions. Anything a model wrote, such
@@ -466,7 +465,9 @@ export function createTaskRunner(options: RunnerOptions) {
       await end(id, ["running"], "failed", "It asked a question, and lost its place in the work.", after);
       return;
     }
-    const answered = isPermissionQuestion(question) && (row.autonomy === "auto" || allowed.some((allowance) => sameQuestion(allowance, question)));
+    // An app the person set to ask first asks them, whatever the work was started with.
+    const goesOn = isPermissionQuestion(question) && row.autonomy === "auto" && !isAppQuestion(question);
+    const answered = goesOn || (isPermissionQuestion(question) && allowed.some((allowance) => sameQuestion(allowance, question)));
     if (!answered) await tell(row, parseAsk(question).question);
     const waitingRow = await store.transition(id, ["running"], {
       state: "needs_you",
@@ -480,7 +481,7 @@ export function createTaskRunner(options: RunnerOptions) {
     if (!waitingRow) return;
     if (isPermissionQuestion(question) && allowed.some((allowance) => sameQuestion(allowance, question))) {
       await answerQuestion(waitingRow, { how: "always" }, true);
-    } else if (isPermissionQuestion(question) && waitingRow.autonomy === "auto") {
+    } else if (goesOn) {
       // Started as "don't ask": yes, this once, and the trace says so. Review still gates what lands.
       await answerQuestion(waitingRow, { how: "once" }, "auto");
     }
@@ -621,6 +622,11 @@ export function createTaskRunner(options: RunnerOptions) {
     },
 
     bringIn,
+
+    /** Where an agent at work in a repo gets the person's connected apps and skills. */
+    equip(kitFor: KitFor) {
+      parts?.equip?.(kitFor);
+    },
 
     /** The folder with a task's changes, for the person to work in. Null where copies aren't kept, or its agent is at work. */
     async openCopy(ownerSub: string, id: string): Promise<string | null> {

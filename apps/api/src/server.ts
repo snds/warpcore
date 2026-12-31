@@ -189,7 +189,7 @@ const copiesIn = local?.folder ? process.env.WARPCORE_TASKS_DIR || tasksFolder(l
 // On one computer there's no VM and no key service: the person's own agents work in a copy of the repo.
 const computer =
   local?.folder && localModels && tools && door
-    ? createComputer(copiesIn!, { claude: localModels.claudeProgram, chatGpt: localModels.codexProgram, copilot: localModels.copilotProgram, grok: localModels.grokProgram, openRouter: { codex: localModels.codex, url: door.url, blocked: () => (localModels.trains(OPENROUTER) ? TRAINS : null) }, repoDir: tools.folderOf, signIn: tools.signInFor })
+    ? createComputer(copiesIn!, { claude: localModels.claudeProgram, chatGpt: localModels.codexProgram, copilot: localModels.copilotProgram, grok: localModels.grokProgram, openRouter: { codex: localModels.codex, url: door.url, blocked: () => (localModels.trains(OPENROUTER) ? TRAINS : null) }, repoDir: tools.folderOf, signIn: tools.signInFor, withApps: true })
     : null;
 const usedBy = (provider: string) => (used: ModelUse[]) => used.forEach((it) => usage.add({ provider, ...it, model: it.model === "auto" ? `${provider}/auto` : it.model }));
 const REPO_AGENTS = [CLAUDE_CODE, CHATGPT, COPILOT, GROK, OPENROUTER];
@@ -212,6 +212,7 @@ const taskParts =
           agentsForWork({ budgets, tasks: taskStore, sessions: sessionStore, order: localModels.order }),
         ),
         sandboxes: computer.sandboxes,
+        equip: computer.equip,
         // A plan pays for its own agent. OpenRouter's models are asked through the door, which holds the task to its cap.
         keys: door.keys,
         spendOf: door.spendOf,

@@ -144,12 +144,15 @@ export type Question = {
   /** None: it can only answer. */
   tools?: string[];
   sandbox?: object;
+  /** Where it reaches the person's connected apps and skills, and the tools for it. */
+  apps?: { url: string; pass: string; names: string[] };
   /** Another place to ask than GitHub: only for trying the limits, which costs nothing that way. */
   pretend?: string;
 };
 
+const SERVER = "warpcore";
 /** Everything is said, not left to its defaults: a default can change, and most of them are on. */
-const sessionFor = (sessionId: string, { cwd, system, tools = [], sandbox = { enabled: true, allowBypass: false }, pretend }: Question) => ({
+const sessionFor = (sessionId: string, { cwd, system, tools = [], sandbox = { enabled: true, allowBypass: false }, apps, pretend }: Question) => ({
   sessionId,
   clientName: "warpcore",
   // GitHub picks the model, which it also bills for less than one that's named.
@@ -157,7 +160,7 @@ const sessionFor = (sessionId: string, { cwd, system, tools = [], sandbox = { en
   systemMessage: system,
   workingDirectory: cwd,
   enableConfigDiscovery: false,
-  tools: { availableTools: tools },
+  tools: { availableTools: [...tools, ...(apps?.names.map((it) => `${SERVER}-${it}`) ?? [])] },
   events: { streaming: true },
   // It asks for nothing, since nobody is there. The sandbox is what holds it, and that applies all the same.
   permissions: { request: false, mode: tools.length ? "allow-all" : "manual", sandbox },
@@ -165,7 +168,7 @@ const sessionFor = (sessionId: string, { cwd, system, tools = [], sandbox = { en
   skills: { enabled: false },
   hooks: { enableHostHooks: false, enableRepositoryHooks: false },
   extensions: { enabled: false },
-  mcp: { servers: {} },
+  mcp: { servers: apps ? { [SERVER]: { type: "http", url: apps.url, headers: { Authorization: `Bearer ${apps.pass}` }, tools: apps.names } } : {} },
   github: { telemetryEnabled: false },
   git: { enableHostGitOperations: false, coauthorEnabled: false },
   // In a repo, the task carries its guide (engines/repo-guide.ts), the same for every engine.

@@ -30,7 +30,7 @@ afterEach(() => {
   for (const stop of stops.splice(0)) stop();
 });
 
-function setUp(env: Record<string, string> = {}, { sandbox = true } = {}) {
+function setUp(env: Record<string, string> = {}, { sandbox = true, withApps = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "computer-"));
   const claude = join(dir, "claude");
   writeFileSync(claude, CLAUDE);
@@ -50,6 +50,7 @@ function setUp(env: Record<string, string> = {}, { sandbox = true } = {}) {
     repoDir: async (repo) => (repo === "a/b" ? mine : null),
     find: async (name) => (name === "git" ? "git" : sandbox ? `/usr/bin/${name}` : null),
     platform: "linux",
+    withApps,
     env: { SEEN: seen, ...env },
   });
   stops.push(computer.stop);
@@ -120,6 +121,33 @@ describe.runIf(posix)("a task on this computer", () => {
     // Beside the task's folder, where each of them would have left its mark.
     expect(readdirSync(t.root)).toEqual([expect.stringMatching(/^kept-/)]);
     expect(readdirSync(join(t.root, readdirSync(t.root)[0]!)).sort()).toEqual(["review.git", "whole.json", "work"]);
+  });
+
+  it("reaches the person's apps with a pass that commands can't read and that ends with the work", async () => {
+    const t = setUp({ DO: "cp ../apps.json ../../apps-seen.json; cp ../settings.json ../../settings-seen.json; cp ../note.md ../../note-seen.md" }, { withApps: true });
+    const asked = vi.fn(async () => ({ note: "Apps are here.", tools: [{ name: "find_tools", description: "Finds.", inputSchema: { type: "object" }, use: async () => ({ text: "found" }) }] }));
+    t.computer.equip(asked);
+    await t.run(LOCAL);
+    expect(asked).toHaveBeenCalledWith("0f8fad5b-d9cb-469f-a165-70867728950e");
+    const { args, env } = t.heard();
+    const seen = (name: string) => readFileSync(join(t.root, `${name}-seen.${name === "note" ? "md" : "json"}`), "utf8");
+    const { url, headers } = (JSON.parse(seen("apps")) as { mcpServers: { warpcore: { url: string; headers: { Authorization: string } } } }).mcpServers.warpcore;
+    const file = args[args.indexOf("--mcp-config") + 1]!;
+    expect(args[args.indexOf("--allowedTools") + 1]).toBe("mcp__warpcore__find_tools");
+    expect(args).toContain("--strict-mcp-config");
+    expect((JSON.parse(seen("settings")) as ReturnType<typeof settingsFor>).sandbox!.filesystem.denyRead).toEqual([file]);
+    expect(seen("note")).toContain("Apps are here.");
+    expect(JSON.stringify([args, env])).not.toContain(headers.Authorization.slice(7));
+    expect((await fetch(url, { method: "POST", headers, body: "{}" })).status).toBe(403);
+    expect(existsSync(file)).toBe(false);
+  });
+
+  it("goes on without them when they can't be read", async () => {
+    const t = setUp({}, { withApps: true });
+    t.computer.equip(async () => Promise.reject(new Error("no")));
+    vi.spyOn(console, "error").mockImplementationOnce(() => undefined);
+    expect((await t.run(LOCAL)).at(-1)!.type).not.toBe("failed");
+    expect(t.heard().args).not.toContain("--mcp-config");
   });
 
   it("works in an empty folder when the task has no repo", async () => {
