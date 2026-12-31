@@ -4,7 +4,7 @@ import type { AbilityRule } from "@warpcore/contracts/connected-apps";
 import { CONNECT_TOOL } from "@warpcore/contracts/question";
 import { QUOTED_SOURCES, quoteData } from "../prompt/quote";
 import type { ChatTool } from "../sessions/replies";
-import { accountTools } from "./account-tools";
+import { accountTools, type Elsewhere } from "./account-tools";
 import type { ConnectedApps } from "./apps";
 
 const safe = (text: string) => text.toLowerCase().replace(/[^a-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "");
@@ -22,9 +22,9 @@ export function toolName(app: string, tool: string, taken: Set<string>): string 
  * What a chat's model may do in the person's other apps. A work chat gets none, since it stays on this server
  * (dec-08). With nobody there to ask, only what never asks.
  */
-export async function appTools(apps: ConnectedApps, ownerSub: string, session: Session, attended: boolean, connections: ((session: Session) => Promise<ReadonlyMap<string, AbilityRule>>) | null = null): Promise<ChatTool[]> {
+export async function appTools(apps: ConnectedApps, ownerSub: string, session: Session, attended: boolean, connections: ((session: Session) => Promise<ReadonlyMap<string, AbilityRule>>) | null = null, elsewhere: Elsewhere | null = null): Promise<ChatTool[]> {
   if (session.partition === "work") return [];
-  const [all, accounts] = [await apps.usable(ownerSub, session), await accountTools(apps, ownerSub, session, attended)];
+  const [all, accounts] = [await apps.usable(ownerSub, session), await accountTools(apps, ownerSub, session, attended, elsewhere)];
   if (all.length === 0) return accounts;
   const rules = (await connections?.(session)) ?? new Map<string, AbilityRule>();
   const taken = new Set<string>();

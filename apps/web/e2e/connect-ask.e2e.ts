@@ -18,10 +18,10 @@ const another = { app: NOTION, name: "Notion", why: "None of your accounts can o
 type Choice = { app: string; place: { in: string; id?: string }; account?: string | null };
 
 async function open(page: Page, needs: object[], apps: ReturnType<typeof account>[], { project = null as string | null, choices = [] as Choice[], here = true, at = "" } = {}) {
-  const call = { id: "c1", name: "ask_to_connect", arguments: JSON.stringify({ needs, project }) };
+  const call = { id: "c1", name: "ask_to_connect", arguments: JSON.stringify({ needs, project, thread: true }) };
   const said = [message(1, "user", "Fix the menu, and close its issue."), message(2, "assistant", "I know where the menu goes wrong.", { toolCalls: [call] })];
-  const session = { id: ID, title: "Shop menu", projectTag: null, projectId: project, partition: "personal", lastSeq: 2, createdAt: NOW, updatedAt: NOW, integrations: null };
-  const world = { apps, choices, answers: [] as unknown[], sent: [] as { method: string; path: string; body: unknown }[] };
+  const session = { id: ID, title: "Shop menu", projectTag: null, projectId: project, partition: "personal", lastSeq: 2, createdAt: NOW, updatedAt: NOW, integrations: null, added: [] as object[] };
+  const world = { apps, choices, answers: [] as unknown[], changes: [] as unknown[], sent: [] as { method: string; path: string; body: unknown }[] };
   await page.route(/mcp\.(notion\.com|sentry\.dev)/, (r) => r.abort("aborted"));
   await page.route("**/api/**", (r) => {
     const path = new URL(r.request().url()).pathname.replace("/api", "");
@@ -32,7 +32,13 @@ async function open(page: Page, needs: object[], apps: ReturnType<typeof account
     if (path === "/aliases") return json({ aliases: [{ alias: "draft", description: "Everyday", model: "ollama_chat/a", fallback: "anthropic/b" }] });
     if (path === "/sessions") return json({ sessions: [session] });
     if (path === "/projects") return json({ projects: [{ id: GARDEN, name: "Garden", folder: "garden", partition: "personal", archived: false, unsorted: false, createdAt: NOW, updatedAt: NOW }] });
-    if (path === `/sessions/${ID}`) return json({ session });
+    if (path === `/sessions/${ID}`) {
+      if (method === "PATCH") {
+        world.changes.push(body);
+        session.added = [{ ...(body as { add: object }).add, by: "you", out: false }];
+      }
+      return json({ session });
+    }
     if (path === `/sessions/${ID}/messages`) return json({ messages: said });
     if (path === `/sessions/${ID}/replies/active`) return json({ reply: null });
     if (path === `/sessions/${ID}/answers`) {
@@ -118,6 +124,18 @@ test("one the project leaves out is only used here", async ({ page }) => {
   await expect.poll(() => world.answers).toEqual([{ callId: "c1", choice: "Connected" }]);
   expect(world.sent).toEqual([{ method: "PUT", path: "/choices", body: { app: NOTION, place: { in: "project", id: GARDEN } } }]);
 });
+
+for (const [press, answer] of [["Use it", { sent: [{ method: "PUT", path: "/choices", body: { app: NOTION, place: { in: "project", id: GARDEN } } }], changes: [] }], ["Only in this thread", { sent: [], changes: [{ add: { kind: "app", id: NOTION, name: "Notion" } }] }]] as const)
+  test(`asks to use what the project doesn't have: ${press}`, async ({ page }) => {
+    const world = await open(page, [{ ...another, had: [], why: "The launch plan is there", outOf: "Garden" }], [account()], { project: GARDEN, choices: [{ app: NOTION, place: { in: "project", id: GARDEN }, account: null }] });
+    await expect(page.getByText("Use Notion in Garden?")).toBeVisible();
+    await expect(page.locator("[data-question]").getByRole("button")).toHaveText(["Use it", "Only in this thread", "Not now"]);
+    await clean(page);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/ask.png` });
+    await page.getByRole("button", { name: press, exact: true }).click();
+    await expect.poll(() => world.answers).toEqual([{ callId: "c1", choice: press }]);
+    expect({ sent: world.sent, changes: world.changes }).toEqual(answer);
+  });
 
 test("goes on without them, or not now", async ({ page }) => {
   const world = await open(page, [signedOut, errors], [{ ...out }]);

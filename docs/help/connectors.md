@@ -31,6 +31,9 @@ project**. Taking an app out of a project never signs you out.
 When a chat needs an app or an account that isn't there, it asks for everything missing in one card. Connect it from
 the card, and the chat goes on by itself. You can also let it start without, or say **Not now**.
 
+When you have it already and the project doesn't, the card asks to use it there. **Use it** is for the whole project, and
+**Only in this thread** is for that one thread.
+
 In the desktop app, work in a repo can use your apps too. It asks before anything you set to **Ask first**. **Allow** is
 for that one time, and **Always** is for the project.
 

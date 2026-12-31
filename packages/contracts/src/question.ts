@@ -22,12 +22,16 @@ const signInQuestion = ({ integration, name, why }: SignInAsk): Question => ({ q
 /** The app's own question, when work needs accounts that aren't there. Everything missing is asked for at once. */
 export const CONNECT_TOOL = "ask_to_connect";
 export const CONNECTED = "Connected";
+/** The person has it and the project doesn't: give it to the project, or to this chat alone. */
+export const USE_IT = "Use it";
+export const onlyHere = (thread: boolean | undefined) => (thread ? "Only in this thread" : "Only in this chat");
 export const GO_ON = "Start with what it can reach";
 const COUNT = ["", "One", "Two", "Three", "Four"];
-export const connectVerb = ({ account, had }: Pick<ConnectAsk["needs"][number], "account" | "had">) => (account ? "Reconnect" : had.length ? "Add account" : "Connect");
+export const connectVerb = ({ account, had, outOf }: Pick<ConnectAsk["needs"][number], "account" | "had" | "outOf">) => (outOf ? USE_IT : account ? "Reconnect" : had.length ? "Add account" : "Connect");
 function connectQuestion(ask: ConnectAsk): Question {
   const [first] = ask.needs;
   const one = ask.needs.length === 1;
+  if (one && first!.outOf) return { question: `Use ${first!.name} in ${first!.outOf}?`, choices: [{ label: USE_IT }, { label: onlyHere(ask.thread) }, { label: NOT_NOW }], recommended: USE_IT, connect: ask };
   const question = !one ? `${COUNT[ask.needs.length]} connections are missing for this` : first!.account ? `Reconnect ${first!.name}?` : first!.had.length ? `Add another ${first!.name} account?` : `Connect ${first!.name}?`;
   return { question, choices: [{ label: CONNECTED }, ...(one ? [] : [{ label: GO_ON }]), { label: NOT_NOW }], connect: ask };
 }

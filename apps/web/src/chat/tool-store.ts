@@ -26,7 +26,7 @@ function useSkills() {
 }
 
 export const appIsHere = (app: App, choices: readonly AccountChoice[], projectId: string | null) => pickAccount(app.accounts, choices, app.url, { id: "", projectId });
-const integrationIsHere = (it: Integration, projectId: string | null) => (projectId === null ? it.chats : it.projects === "all" || (Array.isArray(it.projects) && it.projects.includes(projectId)));
+export const integrationIsHere = (it: Integration, projectId: string | null) => (projectId === null ? it.chats : it.projects === "all" || (Array.isArray(it.projects) && it.projects.includes(projectId)));
 
 /** Null until the first answers are in. A part that can't be read is left out. */
 export function useTools(project: InProject | null, partition: Partition): Tool[] | null {
