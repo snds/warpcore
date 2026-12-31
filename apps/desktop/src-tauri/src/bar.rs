@@ -103,13 +103,9 @@ mod mac {
 
             // SAFETY: the bar has the method named, and outlives the button inside it.
             let button = unsafe { NSButton::buttonWithTitle_target_action(&NSString::from_str(BACK), Some(&bar), Some(sel!(backToWarpcore:)), main) };
-            if let Some(arrow) = NSImage::initWithData(NSImage::alloc(), &NSData::with_bytes(include_bytes!("bar/arrow-back.svg"))) {
-                // Drawn in the words' colour.
-                arrow.setTemplate(true);
-                button.setImage(Some(&arrow));
-                button.setImagePosition(NSCellImagePosition::ImageLeading);
-                button.setImageHugsTitle(true);
-            }
+            button.setImage(arrow("#808080").as_deref());
+            button.setImagePosition(NSCellImagePosition::ImageLeading);
+            button.setImageHugsTitle(true);
             button.setBezelStyle(NSBezelStyle::AccessoryBarAction);
             button.setShowsBorderOnlyWhileMouseInside(true);
             // ⌘[, a Mac's own key for going back.
@@ -122,6 +118,12 @@ mod mac {
             let _ = bar.ivars().button.set(button);
             bar
         }
+    }
+
+    /// The arrow, drawn in this colour. This kind of button takes no notice of a tint, and dims an image it colours itself.
+    fn arrow(ink: &str) -> Option<Retained<NSImage>> {
+        let drawing = include_str!("bar/arrow-back.svg").replacen("<path", &format!("<path fill=\"{ink}\""), 1);
+        NSImage::initWithData(NSImage::alloc(), &NSData::with_bytes(drawing.as_bytes()))
     }
 
     /// Runs `then` with the web view and the view it's in, on the main thread.
@@ -177,12 +179,12 @@ mod mac {
             bar.setAppearance(NSAppearance::appearanceNamed(name).as_deref());
             if let Some(button) = bar.ivars().button.get() {
                 // The system's own words are see-through, too faint on a strong colour. Black or white never is.
-                let words = if is_dark(color) { NSColor::whiteColor() } else { NSColor::blackColor() };
+                let (words, ink) = if is_dark(color) { (NSColor::whiteColor(), "#fff") } else { (NSColor::blackColor(), "#000") };
                 let title = NSMutableAttributedString::from_attributed_nsstring(&button.attributedTitle());
                 // SAFETY: a colour is what this name takes, and the range is the whole title.
                 unsafe { title.addAttribute_value_range(NSForegroundColorAttributeName, &words, NSRange::new(0, title.length())) };
                 button.setAttributedTitle(&title);
-                button.setContentTintColor(Some(&words));
+                button.setImage(arrow(ink).as_deref());
             }
         })
     }
