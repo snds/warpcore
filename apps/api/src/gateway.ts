@@ -1,4 +1,5 @@
 import { spendState, type AliasInfo, type AliasSpend, type Spend } from "@warpcore/contracts";
+import { withAnyTools } from "./prompt/written-tools";
 import { errorType, SpanKind, tracer, type Tracer } from "./telemetry";
 
 /** A call the model asked for: its name and its arguments, as the JSON text it wrote. */
@@ -43,10 +44,11 @@ export type StreamOptions = {
   agents?: string[];
   /** The ones of them that may go on past the plan, where the person pays. */
   pastPlan?: string[];
-  /** Tools the model may call. Its calls come back as one `toolCalls` chunk, once the stream ends. */
+  /**
+   * Tools the model may call. Its calls come back as one `toolCalls` chunk, once the stream ends. One that takes none is
+   * told of them in words, and writes its calls down (./prompt/written-tools.ts), so every agent gets the same ones.
+   */
   tools?: ToolDefinition[];
-  /** The ones of `tools` that an agent on its own plan, which takes none, may call by writing it down (./local/models/written-tools.ts). */
-  written?: ToolDefinition[];
 };
 
 export type Gateway = {
@@ -175,36 +177,38 @@ export function createGateway(
     async stream(alias, messages, signal, options) {
       const key = config.keys[alias];
       if (!key) throw new GatewayError("gateway_error");
-      let response: Response;
-      try {
-        response = await fetchFn(`${config.url}/v1/chat/completions`, {
-          method: "POST",
-          headers: authorized(key),
-          signal,
-          body: JSON.stringify({
-            model: alias,
-            messages: wireMessages(messages),
-            stream: true,
-            stream_options: { include_usage: true },
-            max_tokens: MAX_REPLY_TOKENS,
-            ...(options?.localOnly && { disable_fallbacks: true }),
-            ...(options?.thinking === false && { reasoning_effort: "none" }),
-            ...(options?.tools?.length && { tools: options.tools.map((tool) => ({ type: "function", function: tool })) }),
-          }),
-        });
-      } catch (err) {
-        // A stop is a stop. Anything else before an answer means the gateway itself can't be reached (T1.8).
-        if (signal.aborted) throw err;
-        throw new GatewayError("unreachable");
-      }
-      if (!response.ok || !response.body) throw await toError(response);
-      const model = response.headers.get("x-litellm-model-name") ?? alias;
-      heard(model, response.headers);
-      return {
-        model,
-        routing: Number(response.headers.get("x-litellm-attempted-fallbacks") ?? 0) > 0 ? "fallback" : "primary",
-        chunks: readStream(response.body),
-      };
+      return withAnyTools(messages, options?.tools, async (messages, tools) => {
+        let response: Response;
+        try {
+          response = await fetchFn(`${config.url}/v1/chat/completions`, {
+            method: "POST",
+            headers: authorized(key),
+            signal,
+            body: JSON.stringify({
+              model: alias,
+              messages: wireMessages(messages),
+              stream: true,
+              stream_options: { include_usage: true },
+              max_tokens: MAX_REPLY_TOKENS,
+              ...(options?.localOnly && { disable_fallbacks: true }),
+              ...(options?.thinking === false && { reasoning_effort: "none" }),
+              ...(tools?.length && { tools: tools.map((tool) => ({ type: "function", function: tool })) }),
+            }),
+          });
+        } catch (err) {
+          // A stop is a stop. Anything else before an answer means the gateway itself can't be reached (T1.8).
+          if (signal.aborted) throw err;
+          throw new GatewayError("unreachable");
+        }
+        if (!response.ok || !response.body) throw await toError(response);
+        const model = response.headers.get("x-litellm-model-name") ?? alias;
+        heard(model, response.headers);
+        return {
+          model,
+          routing: Number(response.headers.get("x-litellm-attempted-fallbacks") ?? 0) > 0 ? "fallback" : "primary",
+          chunks: readStream(response.body),
+        };
+      });
     },
 
     /** T1.8: LiteLLM's own liveness check, asked at most every 10 s. */

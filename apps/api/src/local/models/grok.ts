@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { z } from "zod";
 import { GatewayError, type ChatMessage, type GatewayChunk, type GatewayStream } from "../../gateway";
+import { NO_TOOLS_OF_ITS_OWN } from "../../prompt/written-tools";
 import { fromGrok, type Reading } from "../../usage/limits";
 import { asPrompt, readLine } from "./claude-code";
 import { downloadGrok, ownGrok } from "./grok-program";
@@ -88,7 +89,7 @@ export function createGrok({ folder, fetchFn = fetch, parts = { own: ownGrok, do
       // Its own folder for each reply, so what's kept of it can go without touching another's.
       const own = await mkdtemp(join(tmpdir(), "warpcore-chat-"));
       const [instructions, question] = [join(own, "instructions.md"), join(own, "question.md")];
-      await Promise.all([writeFile(instructions, `${system || "Answer the person."}\n\nYou can't run code, read files or use tools here. Answer in text.`, { mode: 0o600 }), writeFile(question, prompt, { mode: 0o600 })]);
+      await Promise.all([writeFile(instructions, `${system || "Answer the person."}\n\n${NO_TOOLS_OF_ITS_OWN}`, { mode: 0o600 }), writeFile(question, prompt, { mode: 0o600 })]);
       const effort = quick ? "low" : (GROK_EFFORT[alias] ?? GROK_EFFORT.general!);
       const child = await startGrok(it, ["--prompt-file", question, "--verbatim", "--system-prompt-file", instructions, "--output-format", "streaming-messages-json", "--include-partial-messages", "--reasoning-effort", effort, ...ALONE], own).catch(() => null);
       if (!child) {

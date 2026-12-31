@@ -188,7 +188,6 @@ export function createProjectAsks(db: Db, store: SessionStore, chatOf: (ownerSub
       required: ["project", "message"],
     },
     allowed: inProject,
-    written: true,
     async run(text, call) {
       const args = parsed(AskArgs, text);
       if (!args) return refused("Name a project, and say what you need from it.");
@@ -228,7 +227,6 @@ export function createProjectAsks(db: Db, store: SessionStore, chatOf: (ownerSub
       required: ["ask", "done", "answer"],
     },
     allowed: (session) => session.kind === "project_chat" && session.projectId !== null,
-    written: true,
     async run(text, call) {
       const args = parsed(AnswerArgs, text);
       const ask = args && (await find(call.ownerSub, args.ask));
