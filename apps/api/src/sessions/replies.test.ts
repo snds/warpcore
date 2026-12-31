@@ -965,6 +965,29 @@ describe("tools", () => {
     expect(fake.offered).toEqual([["start_task"], ["start_task"], ["start_task"], undefined]);
   });
 
+  it("finds an app's tool in the middle of a job, uses it next, and has it in the next reply", async () => {
+    const fake = fakeGateway();
+    const calls: string[] = [];
+    const does = ["find pages", "read a page", "make a page", "move a page", "list people", "add a comment", "list databases", "upload a file"];
+    const apps = does.map((it): ChatTool => ({ name: `notion_${it.replace(/ /g, "_")}`, of: "Notion", description: `In Notion: ${it}`, parameters: { type: "object" }, run: async () => (calls.push(it), "Ann, Bo") }));
+    const replies = createReplies(store, fake.gateway, null, [], async () => apps);
+    const session = await store.create(ALICE, { title: "x", partition: "personal" });
+    await store.append(ALICE, session.id, { role: "user", content: "Who should review this?" });
+    await replies.start(ALICE, session.id, "draft");
+    fake.feed({ toolCalls: [{ id: "c1", name: "find_tools", arguments: '{"need":"list people"}' }] }, "end", { toolCalls: [{ id: "c2", name: "notion_list_people", arguments: "{}" }] }, "end", { text: "Ann." }, "end");
+    const [message] = await answered(session.id);
+    expect(message!.content).toBe("Ann.");
+    expect(calls).toEqual(["list people"]);
+    expect(fake.offered[0]).toEqual(["find_tools"]);
+    expect(fake.offered[1]).toContain("notion_list_people");
+    expect(fake.offered[1]).not.toContain("notion_upload_a_file");
+    await store.append(ALICE, session.id, { role: "user", content: "Anyone else?" });
+    await replies.start(ALICE, session.id, "draft");
+    fake.feed({ text: "Bo." }, "end");
+    await expect.poll(async () => (await store.messages(ALICE, session.id))!.at(-1)!.content).toBe("Bo.");
+    expect(fake.offered.at(-1)).toEqual(["find_tools", "notion_list_people"]);
+  });
+
   describe("that ask first (another app's)", () => {
     const ask = async (answer: (replies: ReturnType<typeof createReplies>, sessionId: string, replyId: string) => void) => {
       const fake = fakeGateway();

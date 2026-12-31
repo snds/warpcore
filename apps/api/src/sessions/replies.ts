@@ -1,3 +1,4 @@
+import { createToolbox, type Toolbox } from "./toolbox";
 import { randomUUID } from "node:crypto";
 import type { ChatWork } from "../tasks/chat-work";
 import { starterOf } from "@warpcore/contracts/starters";
@@ -56,16 +57,20 @@ export type ChatTool = ToolDefinition & {
   ask?: { app: string; action: string };
   /** The same, when it depends on the call. Null: this call needs no asking. */
   askFor?: (args: string) => Promise<{ app: string; action: string } | null>;
+  /** The connected app it's from. Past a handful, those are found when they're needed (toolbox.ts). */
+  of?: string;
+  /** Nothing about it needs the person or changes their chat, so someone brought in may use it too. */
+  quiet?: true;
   /** A call that was kept is the reply's last word: the person speaks next. */
   ends?: true;
   /** `reply`: the one that called it: what it uses, and how a thread is tied to the message it writes. */
-  run(args: string, call: { ownerSub: string; sessionId: string; identity: Identity | null; signal?: AbortSignal; reply?: { alias: string; link: (thread: ThreadLink) => void; /** Has the same model answer something on the side, within the reply's limits and counted with it. */ think?: (messages: ChatMessage[], signal: AbortSignal) => Promise<string>; /** Changes what's kept of this call, and shows it at once. */ keep?: (args: string) => void; /** Keeps nothing of this call after all, so a reply it would have ended goes on. */ drop?: () => void; /** What another project asked that this turn is about. */ forAsk?: string | null; /** Nobody asked for this turn: it only tells the person what ended. The threads it tells of. */ telling?: string[] } }): Promise<string>;
+  run(args: string, call: { ownerSub: string; sessionId: string; identity: Identity | null; signal?: AbortSignal; reply?: { alias: string; link: (thread: ThreadLink) => void; /** Has the same model answer something on the side, within the reply's limits and counted with it. It gets what needs nobody's yes: the person's skills, and what their apps may always do. */ think?: (messages: ChatMessage[], signal: AbortSignal) => Promise<string>; /** Changes what's kept of this call, and shows it at once. */ keep?: (args: string) => void; /** Keeps nothing of this call after all, so a reply it would have ended goes on. */ drop?: () => void; /** What another project asked that this turn is about. */ forAsk?: string | null; /** Nobody asked for this turn: it only tells the person what ended. The threads it tells of. */ telling?: string[] } }): Promise<string>;
 };
 
 /** Rounds of tool calls in one reply. Enough to start a task and say so; a model that keeps calling is stopped. */
 const MAX_TOOL_ROUNDS = 3;
 /** With other apps connected: looking something up often takes a search, a read or two, and a change. */
-const MAX_APP_ROUNDS = 8;
+const MAX_APP_ROUNDS = 10;
 /** How long a reply waits to be allowed something. After that it carries on without. */
 const ASK_MS = 10 * 60 * 1000;
 
@@ -145,6 +150,8 @@ export const projectInstructionsText = (instructions: string) => `The person's i
 /** A queued message as the person's turn, its quote still a link. */
 const queuedTurn = (item: Queued) => ({ role: "user" as const, threads: item.threads ?? null, content: item.content, alias: item.alias, replyToId: item.replyTo?.id ?? null, replyExcerpt: item.replyTo?.excerpt ?? null });
 
+const plain = (list: ChatTool[]) => list.map(({ name, description, parameters }) => ({ name, description, parameters }));
+
 const publicReply = ({ id, sessionId, alias, state }: Running): Reply => ({ id, sessionId, alias, state });
 
 /** What a model is given: finished turns only, newest first until the budget runs out, oldest first in the result. */
@@ -184,6 +191,8 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
   const nextStepsWriting = new Map<string, Promise<string[]>>();
   /** Stopped before a word came, which leaves nothing stored to say it wasn't a failure. A restart forgets these. */
   const stoppedEarly = new Set<string>();
+  /** The apps' tools each chat used, so its next reply has them from the start. A restart forgets these, and they're found again. */
+  const toolsUsed = new Map<string, Set<string>>();
   /** Chats a message of the person's is being answered in from this moment, before its reply exists. */
   const answering = new Set<string>();
   /** Project chats being told about their threads. */
@@ -461,30 +470,56 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       const sum = (a: number | null | undefined, b: number | null) => (a === null || a === undefined ? b : b === null ? a : a + b);
       usage = { inputTokens: sum(usage?.inputTokens, more.inputTokens), outputTokens: sum(usage?.outputTokens, more.outputTokens), costUsd: sum(usage?.costUsd, more.costUsd) };
     };
-    const think = async (messages: ChatMessage[], signal: AbortSignal) => {
-      const stream = await within(reply).stream(reply.alias, messages, signal, { localOnly: reply.localOnly });
-      let text = "";
-      for await (const chunk of stream.chunks) {
-        if ("text" in chunk) text += chunk.text;
-        else if ("usage" in chunk) add(chunk.usage);
-      }
-      return text;
-    };
     let tools = reply.tools;
     let rounds = reply.rounds;
+    let box: Toolbox = createToolbox([], "", new Set());
+    let abilities: ChatTool[] = [];
+    let last: ChatTool[] = [];
+    const think = async (messages: ChatMessage[], signal: AbortSignal) => {
+      const quiet = tools.filter((it) => it.quiet);
+      // Its own, so what one of them looks for isn't handed to the rest.
+      const its = createToolbox(abilities.filter((it) => !it.ask && !it.askFor), messages.at(-1)?.content ?? "", new Set());
+      let turns = messages;
+      let text = "";
+      for (let round = 0; ; round++) {
+        const offered = round < MAX_APP_ROUNDS ? [...quiet, ...its.now()] : [];
+        const stream = await within(reply).stream(reply.alias, turns, signal, { localOnly: reply.localOnly, ...(offered.length ? { tools: plain(offered) } : {}) });
+        let said = "";
+        let calls: ModelToolCall[] = [];
+        for await (const chunk of stream.chunks) {
+          if ("text" in chunk) said += chunk.text;
+          else if ("usage" in chunk) add(chunk.usage);
+          else if (offered.length) calls = chunk.toolCalls;
+        }
+        // Its last words are the finished piece. What it said while looking things up isn't part of it.
+        text = said.trim() ? said : text;
+        if (!calls.length) return text;
+        turns = [...turns, { role: "assistant", content: said, toolCalls: calls }];
+        for (const call of calls) {
+          const tool = quiet.find((it) => it.name === call.name) ?? offered.find((it) => it.name === call.name) ?? its.get(call.name);
+          const content = tool ? await tool.run(call.arguments, { ownerSub: reply.ownerSub, sessionId: reply.sessionId, identity: reply.identity, signal }) : JSON.stringify({ error: `There's no tool called ${call.name}.` });
+          turns.push({ role: "tool", toolCallId: call.id, content });
+        }
+      }
+    };
 
     try {
       // Read now, not when the server started: the person may have just added one.
       const session = appTools ? await store.get(reply.ownerSub, reply.sessionId) : null;
       const more = session ? await appTools!(reply.ownerSub, session, reply.identity !== null).catch(() => []) : [];
       if (more.length) {
-        tools = [...tools, ...more];
+        abilities = more.filter((it) => it.of);
+        const used = toolsUsed.get(reply.sessionId) ?? new Set();
+        toolsUsed.set(reply.sessionId, used);
+        box = createToolbox(abilities, asked.filter((it) => it.role === "user").at(-1)?.content ?? "", used);
+        // Asking the person comes last, after what it can do by itself.
+        tools = [...tools, ...more.filter((it) => !it.of && !it.ends)];
+        last = more.filter((it) => !it.of && it.ends);
         // Only asking for an app takes no more rounds than usual.
         if (more.some((it) => !it.ends)) rounds = MAX_APP_ROUNDS;
       }
       for (let round = 0; ; round++) {
-        const offered = round < rounds ? tools : [];
-        const plain = (list: ChatTool[]) => list.map(({ name, description, parameters }) => ({ name, description, parameters }));
+        const offered = round < rounds ? [...tools, ...box.now(), ...last] : [];
         const options = { localOnly: reply.localOnly, ...(offered.length ? { tools: plain(offered) } : {}) };
         let stream;
         emit(reply, { type: "phase", phase: "model" });
@@ -493,7 +528,8 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
         } catch (err) {
           // One that can't take tools was told of them in words (written-tools.ts). Refused that too, it still answers, without them.
           if (!(offered.length && err instanceof GatewayError && err.code === "gateway_error")) throw err;
-          tools = [];
+          tools = last = [];
+          box = createToolbox([], "", new Set());
           history = history.filter((it) => it.role !== "tool" && !(it.role === "assistant" && it.toolCalls));
           // It can't open a thread, so in a project's chat with a repo the agent takes the work on right here.
           if (reply.chat?.repo && !reply.telling && work?.takes(reply.chat)) {
@@ -528,7 +564,8 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
         for (const call of calls) {
           const id = call.id || randomUUID();
           emit(reply, { type: "tool_call", call: { id, name: call.name, arguments: call.arguments } });
-          const tool = offered.find((t) => t.name === call.name);
+          const tool = offered.find((t) => t.name === call.name) ?? box.get(call.name);
+          if (tool?.of) toolsUsed.get(reply.sessionId)?.add(tool.name);
           if (tool?.keepCall?.(call.arguments)) kept.push({ id, name: call.name, arguments: tool.keepAs?.(call.arguments) ?? call.arguments });
           const keep = (args: string) => {
             const its = kept.find((it) => it.id === id);

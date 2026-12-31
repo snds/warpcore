@@ -2,8 +2,21 @@ import { describe, expect, it, vi } from "vitest";
 import type { Identity, Session } from "@warpcore/contracts";
 import type { Integration } from "@warpcore/contracts/integrations";
 import type { IntegrationFit } from "@warpcore/contracts/integration-fit";
-import { forChat, type IntegrationTalk, integrationsInChat, nearMissAnswers, signInTool } from "./in-chat";
+import { forChat, type IntegrationTalk, integrationSkills, integrationsInChat, nearMissAnswers, signInTool } from "./in-chat";
 import type { IntegrationsPort } from "./integrations";
+
+it("offers the skills of what's on here, and only those", async () => {
+  const its = (over: object, more: object = {}) => ({ id: "ui", name: "UI", on: true, chats: true, projects: ["p1"], description: "Screens", phrases: [{ text: "design" }], parts: [{ id: "skill-ui", kind: "skill", name: "ui", on: true, allowed: "always", ...over }, { id: "tool", kind: "tool", name: "t", on: true, allowed: "always" }], ...more });
+  const files = async (_id: string, _part: string, file?: string) => ({ hash: "h", files: ["a.md", "SKILL.md"], file: file ?? null, text: file ? `words of ${file}` : null });
+  const of = (one: object, where: Partial<Session> = {}) => integrationSkills({ recent: async () => [one], part: files } as unknown as IntegrationsPort)({ ...session, ...where } as Session);
+  const [found] = await of(its({}));
+  expect(found).toMatchObject({ name: "ui:skill-ui", about: "ui, from UI. Screens design" });
+  expect([await found!.read(), await found!.read("a.md")]).toEqual(["words of SKILL.md", "words of a.md"]);
+  expect(await of(its({}), { projectId: "p1" })).toHaveLength(1);
+  expect(await of(its({}), { projectId: "p2" })).toEqual([]);
+  expect(await of(its({}), { integrations: [{ id: "ui", name: "UI", kinds: ["skill"], out: true }] })).toEqual([]);
+  for (const off of [its({ on: false }), its({ allowed: "never" }), its({ held: "quarantined" }), its({}, { on: false }), its({}, { chats: false })]) expect(await of(off)).toEqual([]);
+});
 
 const skill = (text: string | null, id = "openui:skill-ui") => ({ id, name: "ui", kind: "skill" as const, text });
 const fit = (...parts: IntegrationFit["parts"]): IntegrationFit => ({ leads: [], parts, ask: null });

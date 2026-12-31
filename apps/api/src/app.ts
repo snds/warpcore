@@ -50,7 +50,7 @@ import type { Continue } from "./projects/continue";
 import { continueRoutes } from "./projects/continue-routes";
 import { sourceRoutes } from "./sources/routes";
 import { connectionRules } from "./integrations/connections";
-import { integrationsInChat, nearMissAnswers } from "./integrations/in-chat";
+import { integrationSkills, integrationsInChat, nearMissAnswers } from "./integrations/in-chat";
 import { IntegrationsPort } from "./integrations/integrations";
 import type { Checks } from "./integrations/checks";
 import { integrationRoutes } from "./integrations/routes";
@@ -226,6 +226,7 @@ export function createApp(
   const connections = integrations && (async (session: Session) => connectionRules(await integrations.recent(), session.projectId));
   // They live in the server owner's workspace, so only the owner's chats use them.
   const fits = integrations && integrationsInChat(integrations, isOwner, store, connectedApps?.available ? async (sub) => new Set((await connectedApps.list(sub)).filter((it) => it.state === "connected").map((it) => it.url)) : null);
+  if (integrations) threads?.skills?.also(integrationSkills(integrations));
   const replies = createReplies(store, gateway, brains, chatTools, connectedApps && ((ownerSub, session, attended) => appTools(connectedApps, ownerSub, session, attended, connections)), budgets, work, threads, fits);
   // Listening first: work goes on by itself after a restart, and may stop at once.
   void replies.catchUp().catch((error: unknown) => console.error(`telling chats about their threads failed: ${error instanceof Error ? error.name : "unknown"}`));

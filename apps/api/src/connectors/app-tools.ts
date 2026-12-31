@@ -37,6 +37,7 @@ export async function appTools(apps: ConnectedApps, ownerSub: string, session: S
       // An app's own words, so they're held to a line that says whose they are.
       description: `In ${app}: ${tool.description || tool.title}`,
       parameters: tool.parameters,
+      of: app,
       ...(ask ? { ask: { app, action: tool.title } } : {}),
       async run(args, call) {
         let input: unknown;
