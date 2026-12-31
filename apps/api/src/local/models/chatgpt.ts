@@ -5,6 +5,7 @@ import { createInterface } from "node:readline";
 import type { ChatGptState, ThisComputer } from "@warpcore/contracts/this-computer";
 import { z } from "zod";
 import { GatewayError, type ChatMessage, type GatewayChunk, type GatewayStream } from "../../gateway";
+import { NO_TOOLS_OF_ITS_OWN } from "../../prompt/written-tools";
 import { fromChatGpt, type Reading } from "../../usage/limits";
 import { asPrompt } from "./claude-code";
 import { downloadCodex, ownCodex } from "./codex-program";
@@ -48,7 +49,6 @@ enabled = false
 [features]
 ${[...OFF, ...RUNNERS].map((it) => `${it} = false`).join("\n")}
 `;
-const NO_TOOLS = "You can't run code, read files or use tools here. Answer in text.";
 /** If one of these ever starts, the settings above no longer hold, so the reply stops there. */
 const RUNS = new Set(["commandExecution", "fileChange", "mcpToolCall", "dynamicToolCall", "collabAgentToolCall"]);
 
@@ -352,7 +352,7 @@ export function createChatGpt({ folder, fetchFn = fetch, parts = { find: () => f
       let first: string | null;
       try {
         const { system, prompt } = asPrompt(messages);
-        const thread = Thread.parse(await codex.call("thread/start", { ephemeral: true, cwd: empty, sandbox: "read-only", approvalPolicy: "never", baseInstructions: `${system || "Answer the person."}\n\n${NO_TOOLS}` }));
+        const thread = Thread.parse(await codex.call("thread/start", { ephemeral: true, cwd: empty, sandbox: "read-only", approvalPolicy: "never", baseInstructions: `${system || "Answer the person."}\n\n${NO_TOOLS_OF_ITS_OWN}` }));
         model = thread.model ?? model;
         await codex.call("turn/start", { threadId: thread.thread.id, effort: quick ? "low" : (EFFORT[alias] ?? "medium"), input: [{ type: "text", text: prompt, text_elements: [] }] });
         first = await next();

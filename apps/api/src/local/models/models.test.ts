@@ -17,6 +17,7 @@ import { createLocalModels } from "./models";
 import type { AgentsThere } from "./server-agents";
 import { createOnline } from "./online";
 import { ask, command, environment } from "./programs";
+import { NO_TOOLS_OF_ITS_OWN } from "../../prompt/written-tools";
 
 const secret = Buffer.alloc(32, 7).toString("base64");
 const never = new AbortController().signal;
@@ -26,7 +27,7 @@ beforeEach(async () => void (dir = await mkdtemp(join(tmpdir(), "warpcore-models
 afterEach(() => rm(dir, { recursive: true, force: true }));
 
 /** A stand-in for the real program: signed in once `signed-in` exists, and it answers with what it was given. */
-async function program(answer: "ok" | "limit" | "slow" | "pays" = "ok") {
+async function program(answer: "ok" | "limit" | "slow" | "pays" | "calls" = "ok") {
   const file = join(dir, "claude");
   await writeFile(
     file,
@@ -52,7 +53,8 @@ else {
     say({ type: "stream_event", event: { type: "message_start", message: { model: "claude-sonnet-test" } } });
     const text = (text) => say({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text } } });
     if (${JSON.stringify(answer)} === "pays") say({ type: "rate_limit_event", rate_limit_info: { status: "allowed", rateLimitType: "five_hour", overageStatus: "allowed", isUsingOverage: true } });
-    text(system + "|" + prompt + "|" + args[args.indexOf("--model") + 1]);
+    if (${JSON.stringify(answer)} === "calls") text("On it." + system.match(/<warpcore-call key="\\w+"/)[0] + ' name="linear_get-issue_2">{"id":"SEA-1"}</warpcore-call>' + (system.includes("find_skills") ? "" : "missing"));
+    else text(system + "|" + prompt + "|" + args[args.indexOf("--model") + 1]);
     if (${JSON.stringify(answer)} === "slow") setInterval(() => text("."), 20);
     else say({ type: "result", subtype: "success", is_error: false, total_cost_usd: 1, usage: { input_tokens: 2, cache_read_input_tokens: 3, output_tokens: 4 } });
   }
@@ -237,8 +239,18 @@ describe("Claude Code on this computer", () => {
     const it = await models({ claude: await claude() });
     const stream = await it.gateway.stream("strongest", hi, never);
     expect([stream.model, stream.routing]).toEqual(["claude-code/claude-sonnet-test", "primary"]);
-    expect(await read(stream)).toEqual({ text: "Be brief.|Hi|opus", usage: { inputTokens: 5, outputTokens: 4, costUsd: null, estimatedUsd: 1 } });
+    expect(await read(stream)).toEqual({ text: `Be brief.\n\n${NO_TOOLS_OF_ITS_OWN}|Hi|opus`, usage: { inputTokens: 5, outputTokens: 4, costUsd: null, estimatedUsd: 1 } });
     expect((await read(await it.gateway.stream("general", hi, never, { thinking: false }))).text).toMatch(/\|haiku$/);
+  });
+
+  it("gives the plan's agent every tool a chat has, and turns what it writes into calls", async () => {
+    await signIn();
+    const it = await models({ claude: await claude("calls") });
+    const tools = ["linear_get-issue_2", "find_skills"].map((name) => ({ name, description: `Does ${name}.`, parameters: { type: "object" } }));
+    const got = [];
+    for await (const chunk of (await it.gateway.stream("strongest", hi, never, { tools })).chunks) got.push(chunk);
+    expect(got.map((it) => ("text" in it ? it.text : "")).join("")).toBe("On it.");
+    expect(got.flatMap((it) => ("toolCalls" in it ? it.toolCalls : []))).toEqual([{ id: expect.any(String), name: "linear_get-issue_2", arguments: '{"id":"SEA-1"}' }]);
   });
 
   it("stops where Claude Code would go on past the plan at the person's cost, unless a budget covers that", async () => {
@@ -247,7 +259,7 @@ describe("Claude Code on this computer", () => {
     const ask = async (pastPlan?: string[]) => (await read(await it.gateway.stream("strongest", hi, never, { pastPlan }))).text;
     await expect(ask()).rejects.toThrow();
     await expect(ask(["chatgpt"])).rejects.toThrow();
-    expect(await ask(["claude-code"])).toBe("Be brief.|Hi|opus");
+    expect(await ask(["claude-code"])).toBe(`Be brief.\n\n${NO_TOOLS_OF_ITS_OWN}|Hi|opus`);
   });
 
   it("says what's left of the plan without asking a model, and fails when it no longer answers that", async () => {

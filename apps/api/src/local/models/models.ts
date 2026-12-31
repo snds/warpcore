@@ -9,7 +9,7 @@ import { jobsFor, lookForApps, type ModelApp } from "./apps";
 import { CLOUD, JOBS, wireModel, type CloudProvider } from "./catalog";
 import { CHATGPT, chatGptModels, type ChatGpt } from "./chatgpt";
 import { CLAUDE_CODE, claudeModels, type ClaudeCode } from "./claude-code";
-import { withWrittenTools } from "./written-tools";
+import { withAnyTools, withWrittenTools } from "../../prompt/written-tools";
 import { COPILOT, copilotModels, type CopilotPlan } from "./copilot";
 import { GROK, grokModels, type GrokPlan } from "./grok";
 import { type AgentsThere, askServer } from "./server-agents";
@@ -214,7 +214,9 @@ export function createLocalModels({
     return view.list;
   };
 
-  const askHttp = async (http: NonNullable<Route["http"]>, route: Route, messages: Parameters<Gateway["stream"]>[1], signal: AbortSignal, options?: StreamOptions): Promise<GatewayStream> => {
+  const askHttp = (http: NonNullable<Route["http"]>, route: Route, messages: Parameters<Gateway["stream"]>[1], signal: AbortSignal, options?: StreamOptions): Promise<GatewayStream> =>
+    withAnyTools(messages, options?.tools, (messages, tools) => askOnce(http, route, messages, signal, { ...options, tools }));
+  const askOnce = async (http: NonNullable<Route["http"]>, route: Route, messages: Parameters<Gateway["stream"]>[1], signal: AbortSignal, options: Omit<StreamOptions, "tools"> & { tools: StreamOptions["tools"] | undefined }): Promise<GatewayStream> => {
     let response: Response;
     try {
       response = await fetchFn(`${http.baseUrl}/chat/completions`, {
@@ -229,8 +231,8 @@ export function createLocalModels({
           stream_options: { include_usage: true },
           // A free plan counts the room asked for against its limit, so only a paid one gets a ceiling on what a reply can cost.
           ...(http.plan === "paid" && { max_tokens: MAX_REPLY_TOKENS }),
-          ...(route.provider === "ollama" && options?.thinking === false && { reasoning_effort: "none" }),
-          ...(options?.tools?.length && { tools: options.tools.map((tool) => ({ type: "function", function: tool })) }),
+          ...(route.provider === "ollama" && options.thinking === false && { reasoning_effort: "none" }),
+          ...(options.tools?.length && { tools: options.tools.map((tool) => ({ type: "function", function: tool })) }),
         }),
       });
     } catch (err) {
@@ -239,7 +241,7 @@ export function createLocalModels({
     }
     if (!response.ok || !response.body) {
       await response.body?.cancel().catch(() => undefined);
-      throw new GatewayError("gateway_error");
+      throw new GatewayError("gateway_error", response.status);
     }
     const { price } = http;
     // Free, unless it's an address the person added: nobody knows what that costs.
@@ -303,7 +305,7 @@ export function createLocalModels({
       for (const route of routes) {
         try {
           const there = route.onServer ? server() : null;
-          const opened = there ? await askServer(there, route.provider, alias, messages, signal, options) : route.http ? await askHttp(route.http, route, messages, signal, options) : await withWrittenTools(messages, options?.written, (words) => (planBy(route.provider) ?? claudeCode).stream(alias, words, signal, { quick: options?.thinking === false, mayPay: options?.pastPlan?.includes(route.provider) ?? false }));
+          const opened = there ? await askServer(there, route.provider, alias, messages, signal, options) : route.http ? await askHttp(route.http, route, messages, signal, options) : await withWrittenTools(messages, options?.tools, (words) => (planBy(route.provider) ?? claudeCode).stream(alias, words, signal, { quick: options?.thinking === false, mayPay: options?.pastPlan?.includes(route.provider) ?? false }));
           return route === asked[0] ? opened : { ...opened, routing: "fallback" };
         } catch (err) {
           if (signal.aborted || !(err instanceof GatewayError)) throw err;

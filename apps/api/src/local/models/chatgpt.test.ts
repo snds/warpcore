@@ -97,7 +97,7 @@ describe("a ChatGPT plan on this computer", () => {
     const reply = await it.stream("strongest", hi, never, { quick: false });
     expect(reply.model).toBe("chatgpt/gpt-test");
     expect(await read(reply)).toEqual({
-      text: "Be brief.\n\nYou can't run code, read files or use tools here. Answer in text.|Hi|high|read-only|never\n\nTwo",
+      text: "Be brief.\n\nYou have no tools of your own here: you can't run code, open files or search. Answer in text.|Hi|high|read-only|never\n\nTwo",
       usage: { inputTokens: 5, outputTokens: 2, costUsd: null },
     });
     const settings = await readFile(join(dir, "own", "home", "config.toml"), "utf8");

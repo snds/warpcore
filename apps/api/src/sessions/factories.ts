@@ -320,7 +320,6 @@ export function createFactories(db: Db, store: SessionStore, threads: OwnThreads
       required: ["name", "steps"],
     },
     allowed: inProjectChat,
-    written: true,
     keepCall: (text) => argsIn(MakeArgs, text) !== null,
     async run(text, call) {
       const args = argsIn(MakeArgs, text);
@@ -383,7 +382,6 @@ export function createFactories(db: Db, store: SessionStore, threads: OwnThreads
       required: ["factory", "things"],
     },
     allowed: inProjectChat,
-    written: true,
     keepCall: (text) => argsIn(RunArgs, text) !== null,
     async run(text, call) {
       const args = argsIn(RunArgs, text);

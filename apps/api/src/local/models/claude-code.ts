@@ -7,6 +7,7 @@ import { createInterface } from "node:readline";
 import type { ClaudeCodeState, ThisComputer } from "@warpcore/contracts/this-computer";
 import { z } from "zod";
 import { GatewayError, type ChatMessage, type GatewayChunk, type GatewayStream } from "../../gateway";
+import { NO_TOOLS_OF_ITS_OWN } from "../../prompt/written-tools";
 import { fromClaude, type Reading } from "../../usage/limits";
 import { ask, command, environment, findProgram } from "./programs";
 
@@ -247,7 +248,7 @@ export function createClaudeCode({ folder, parts = { find: () => findProgram("cl
       // In a file, since other programs can read a command line, and Windows cuts a long one.
       const own = await mkdtemp(join(tmpdir(), "warpcore-chat-"));
       const instructions = join(own, "instructions.md");
-      await writeFile(instructions, system || "Answer the person.", { mode: 0o600 });
+      await writeFile(instructions, `${system || "Answer the person."}\n\n${NO_TOOLS_OF_ITS_OWN}`, { mode: 0o600 });
       const child = start(
         file,
         ["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--model", model, "--system-prompt-file", instructions, "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands", "--no-session-persistence"],

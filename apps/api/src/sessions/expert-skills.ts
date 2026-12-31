@@ -82,7 +82,6 @@ export function createExpertSkills({ skills, mayUse }: WorkspaceSkills, experts:
       },
       required: ["name", "covers", "skills"],
     },
-    written: true,
     keepCall: (args) => read(AddArgs, args) !== null,
     async run(args, { ownerSub, sessionId, reply }) {
       const asked = read(AddArgs, args);
