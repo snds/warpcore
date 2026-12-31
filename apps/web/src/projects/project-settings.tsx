@@ -89,7 +89,7 @@ const ABOUT: Record<
   },
   connectors: {
     icon: "plug",
-    description: "The apps its work uses.",
+    description: "The tools and skills its work uses.",
   },
   notifications: {
     icon: "notification",

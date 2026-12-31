@@ -15,8 +15,8 @@ import { repoPath } from "../tasks/task-words";
 import { useAllTasks } from "../tasks/tasks-state";
 import { Fact, Line, Part } from "./about-parts";
 import { ContextAsk } from "./context-ask";
-import { ProjectAccounts } from "./project-accounts";
 import { ProjectLimits } from "./project-limits";
+import { ProjectTools } from "./project-tools";
 
 /** `warpcore 36`, from a pull request's address, or null when it isn't one. */
 export function prName(url: string): string | null {
@@ -150,7 +150,7 @@ export function AboutProject({ projectId }: { projectId: string }) {
         )}
         </dl>
       </Part>
-      {project && !project.unsorted && <ProjectAccounts project={project} />}
+      {project && !project.unsorted && <ProjectTools project={project} />}
       <Part
         title="What it knows"
         action={

@@ -24,9 +24,10 @@ A work account always asks first, unless you picked it for that project.
 **Which one to use** sets the account for your agents' work. **Change** beside the projects gives a project another
 account, or **None**. If the account a project uses is signed out, work there waits. It never moves to another one.
 
-You can do the same from a project: its **About** tab and its settings list the accounts it uses. Press one to change
-it, add another, or stop using the app there. An account added there is for that project, unless you pick **Every
-project**. Taking an app out of a project never signs you out.
+You can do the same from a project. **Tools and skills**, on its **About** tab and in its settings, lists its apps,
+integrations, and skills. **+** adds one you already have, for every chat and thread in the project. Press an app's
+account to change it, add another, or stop using the app there. An account added there is for that project, unless you
+pick **Every project**. Taking something out of a project never signs you out.
 
 When a chat needs an app or an account that isn't there, it asks for everything missing in one card. Connect it from
 the card, and the chat goes on by itself. You can also let it start without, or say **Not now**.

@@ -28,7 +28,7 @@ export function Fact({ label, action, children }: { label: string; action?: Reac
 }
 
 /** A quiet line that leads somewhere, or only names something: its icon, what it is, and one more word about it. */
-export function Line({ icon, mark, name, detail, href, onClick }: { icon?: IconName; mark?: ReactNode; name: string; detail?: ReactNode; href?: string; onClick?: (event: React.MouseEvent) => void }) {
+export function Line({ icon, mark, name, detail, action, href, onClick }: { icon?: IconName; mark?: ReactNode; name: string; detail?: ReactNode; /** A control at the end of the line. */ action?: ReactNode; href?: string; onClick?: (event: React.MouseEvent) => void }) {
   const body = (
     <>
       {mark ?? (icon && <Icon name={icon} size="sm" />)}
@@ -36,9 +36,9 @@ export function Line({ icon, mark, name, detail, href, onClick }: { icon?: IconN
       {detail && <span className="shrink-0 type-caption text-text-secondary">{detail}</span>}
     </>
   );
-  const look = "flex min-h-8 min-w-0 items-center gap-2 pointer-coarse:min-h-11";
+  const look = "flex min-h-8 min-w-0 flex-1 items-center gap-2 pointer-coarse:min-h-11";
   return (
-    <li>
+    <li className="flex items-center gap-2">
       {href ? (
         <a href={href} onClick={onClick} className={`${look} -mx-2 rounded-md px-2 hover:bg-state-hover active:bg-state-pressed`} {...(/^https?:/.test(href) ? { target: "_blank", rel: "noreferrer" } : undefined)}>
           {body}
@@ -46,6 +46,7 @@ export function Line({ icon, mark, name, detail, href, onClick }: { icon?: IconN
       ) : (
         <span className={look}>{body}</span>
       )}
+      {action}
     </li>
   );
 }
