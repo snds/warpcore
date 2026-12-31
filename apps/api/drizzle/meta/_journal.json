@@ -470,6 +470,13 @@
       "when": 1798625152431,
       "tag": "0066_factory_limit",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1798683144623,
+      "tag": "0067_wealthy_bullseye",
+      "breakpoints": true
     }
   ]
 }

@@ -1,3 +1,4 @@
+import type { Opened } from "./expert-skills";
 import { createToolbox, type Toolbox } from "./toolbox";
 import { randomUUID } from "node:crypto";
 import type { ChatWork } from "../tasks/chat-work";
@@ -59,6 +60,8 @@ export type ChatTool = ToolDefinition & {
   askFor?: (args: string) => Promise<{ app: string; action: string } | null>;
   /** The connected app it's from. Past a handful, those are found when they're needed (toolbox.ts). */
   of?: string;
+  /** The person put that app in this chat themselves, so it isn't left to be found. */
+  byHand?: true;
   /** Nothing about it needs the person or changes their chat, so someone brought in may use it too. */
   quiet?: true;
   /** A call that was kept is the reply's last word: the person speaks next. */
@@ -374,7 +377,18 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       }
     }
     // A thread's expert opens the person's skills as it needs them. A project's chat adds an expert from them.
-    const kit = reply.telling || reply.check ? null : await threads?.skills?.kit(reply.ownerSub, reply.identity, reply.session).catch(() => null);
+    // One it opens shows in the chat, where the person can take it out.
+    const opened: Opened = async ({ name, from }) => {
+      if (from) {
+        if (reply.session.integrations?.some((it) => it.id === from.id && !it.out)) return;
+        const items = await store.usedIntegrations(reply.ownerSub, reply.sessionId, [{ ...from, kinds: ["skill"], out: false }]);
+        if (items) emit(reply, { type: "integrations", items });
+      } else {
+        const items = await store.foundSkill(reply.ownerSub, reply.sessionId, name);
+        if (items) emit(reply, { type: "added", items });
+      }
+    };
+    const kit = reply.telling || reply.check ? null : await threads?.skills?.kit(reply.ownerSub, reply.identity, reply.session, opened).catch(() => null);
     if (kit) {
       head.push({ role: "system", content: kit.rule });
       if (kit.text) prompt.splice(Math.max(0, prompt.length - 1), 0, { role: "user", content: kit.text });

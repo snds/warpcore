@@ -8,7 +8,7 @@ import { createFactories, stepToCome } from "./factories";
 import { createGoals, partToCome, type OwnThreads } from "./goals";
 import { createProjectAsks } from "./project-asks";
 import { EXPERT_ARG, expertCalled, expertName, expertRule } from "./experts";
-import { createExpertSkills, type WorkspaceSkills } from "./expert-skills";
+import { createExpertSkills, type Opened, type WorkspaceSkills } from "./expert-skills";
 import { createSkillMaking, OFFER_RULE } from "./making-skills";
 import { createOwnExperts } from "./own-experts";
 import type { MadeCall } from "./compactor";
@@ -108,7 +108,7 @@ export function createThreads(db: Db, store: SessionStore, chatOf: (ownerSub: st
   const between = createProjectAsks(db, store, chatOf);
   const experts = createOwnExperts(db);
   const lastSpoke = async (chatId: string) => (await db.select({ at: messages.createdAt }).from(messages).where(and(eq(messages.sessionId, chatId), eq(messages.role, "user"))).orderBy(desc(messages.createdAt)).limit(1))[0]?.at ?? new Date(0);
-  const skills = workspace && createExpertSkills(workspace, experts, lastSpoke);
+  const skills = workspace && createExpertSkills(workspace, experts, lastSpoke, async (ownerSub, id) => (await projectOf(ownerSub, id))?.skills ?? []);
   let starter: Starter | null = null;
 
   const projectOf = async (ownerSub: string, id: string | null) => (id ? (await db.select().from(projects).where(and(eq(projects.id, id), eq(projects.ownerSub, ownerSub))))[0] : undefined);
@@ -264,8 +264,8 @@ export function createThreads(db: Db, store: SessionStore, chatOf: (ownerSub: st
     /** What experts have from the person's workspace. Null: there's no workspace here. */
     skills: skills && {
       ...skills,
-      async kit(ownerSub: string, identity: Identity | null, session: Session) {
-        const kit = await skills.kit(ownerSub, identity, session);
+      async kit(ownerSub: string, identity: Identity | null, session: Session, opened?: Opened) {
+        const kit = await skills.kit(ownerSub, identity, session, opened);
         const more = (kit && (await making?.tools(session).catch(() => []))) || [];
         return kit && more.length ? { ...kit, rule: `${kit.rule} ${OFFER_RULE}`, tools: [...kit.tools, ...more] } : kit;
       },

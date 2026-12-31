@@ -6,6 +6,7 @@ import type { Budgets } from "@warpcore/contracts/budgets";
 import type { AskEachOther, FactoryRunState, FactoryState, FactoryStepState, GoalPartState, GoalState, ProjectAskState } from "@warpcore/contracts/project-asks";
 import type { CommentPlace } from "@warpcore/contracts/session-requests";
 import type { Answered, ExpertReview, ChatIntegration, MessageSource, LineNote, Session, TaskRepo, ThreadLink, Schedule, TaskAutonomy, TaskPolicy, ToolCall } from "@warpcore/contracts";
+import type { AddedTool } from "@warpcore/contracts/chat-integration";
 import type { AbilityRules, AccountKind, AccountUse, AppAbility } from "@warpcore/contracts/connected-apps";
 import type { NotificationAction, NotificationKind, NotificationTone } from "@warpcore/contracts/notifications";
 
@@ -50,6 +51,8 @@ export const projects = pgTable(
     /** Its repos (Project Settings, Repos and folders), and the one new tasks here start in when they name none. */
     repos: jsonb("repos").$type<{ remote: string; baseRef: string }[]>().notNull().default([]),
     defaultRepo: text("default_repo"),
+    /** Skills the person gave it, by name. */
+    skills: jsonb("skills").$type<string[]>().notNull().default([]),
     /** Its new tasks are filed in Linear when the server mirrors (Project Settings, Connectors). */
     linear: boolean("linear").notNull().default(true),
     /** What it tells the person about, as a toast (Project Settings, Notifications). */
@@ -120,6 +123,8 @@ export const sessions = pgTable(
     checklist: jsonb("checklist").$type<{ text: string; done: boolean }[]>(),
     /** The integrations its replies have used, and any the person left out. */
     integrations: jsonb("integrations").$type<ChatIntegration[]>(),
+    /** Tools and skills it has besides its project's: put there by the person, or found by its agent. */
+    added: jsonb("added").$type<AddedTool[]>().notNull().default([]),
     /** What choosing them for its next request needs to know. Never sent to the app. */
     integrationTalk: jsonb("integration_talk").$type<IntegrationTalk>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

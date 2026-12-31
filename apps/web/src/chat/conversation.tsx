@@ -89,6 +89,7 @@ function ConversationHeader({ fresh, thread }: { fresh: boolean; thread: boolean
 // The Chat sheet loads on its first opening: most visits never open it.
 const Crew = lazy(() => import("./crew").then((m) => ({ default: m.Crew })));
 const ExpertChip = lazy(() => import("./expert-chip").then((m) => ({ default: m.ExpertChip })));
+const AddedNote = lazy(() => import("./added-tools").then((m) => ({ default: m.AddedNote })));
 const RepoAccountAsk = lazy(() => import("./repo-account").then((m) => ({ default: m.RepoAccountAsk })));
 const PausedCard = lazy(() => import("./paused-card").then((m) => ({ default: m.PausedCard })));
 const AppAsk = lazy(() => import("./app-ask").then((m) => ({ default: m.AppAsk })));
@@ -996,6 +997,11 @@ function MessageBox({ stopping, onStop, strip, facts, chips }: { stopping: boole
         {partition !== "work" && !short && session && repo && (
           <Suspense fallback={null}>
             <RepoAccountAsk key={session.id} repo={repo} />
+          </Suspense>
+        )}
+        {!short && session?.added?.some((it) => it.by === "you" && !it.out) && (
+          <Suspense fallback={null}>
+            <AddedNote />
           </Suspense>
         )}
         {composer}

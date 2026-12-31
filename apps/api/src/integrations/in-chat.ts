@@ -7,7 +7,7 @@ import { QUOTED_SOURCES, quoteData } from "../prompt/quote";
 import type { ChatTool, FitForChat, Fits } from "../sessions/replies";
 import type { MoreSkills } from "../sessions/expert-skills";
 import type { SessionStore } from "../sessions/store";
-import { connectionRules } from "./connections";
+import { connectionRules, isHere } from "./connections";
 import type { IntegrationsPort } from "./integrations";
 
 /** Room for one long skill, or a few short ones. What's cut can still be opened as a file. */
@@ -65,7 +65,7 @@ export function integrationsInChat(port: IntegrationsPort, isOwner: (identity: I
     const means = fit?.ask?.how === "card" && !talk.asked ? known.find((i) => i.id === fit.ask!.integrations[0]) : undefined;
     const near: NearMiss | null = means ? { term: fit!.ask!.term, phrase: fit!.ask!.phrase, integration: means.id, name: means.name } : null;
     const chosen = fit && forChat(fit, port, known);
-    const signIn = chosen && connectedTo ? signInTool(chosen.used, known, await connectedTo(identity.sub).catch(() => null), session.projectId) : null;
+    const signIn = chosen && connectedTo ? signInTool(chosen.used, known, await connectedTo(identity.sub).catch(() => null), session.projectId, session.added) : null;
     return {
       fit: chosen && (signIn ? { ...chosen, tools: [...chosen.tools, signIn] } : chosen),
       // Counted as asked only once the question is on a saved reply, so one that failed doesn't lose it.
@@ -112,9 +112,9 @@ export function forChat(fit: IntegrationFit, port: Pick<IntegrationsPort, "part"
 }
 
 /** The ones that bring a connection chats may use here, but no account for it yet. Null: none, or nothing can say. */
-export function signInTool(used: readonly ChatIntegration[], known: readonly Integration[], connected: Set<string> | null, projectId: string | null): ChatTool | null {
+export function signInTool(used: readonly ChatIntegration[], known: readonly Integration[], connected: Set<string> | null, projectId: string | null, added?: Session["added"]): ChatTool | null {
   if (!connected) return null;
-  const allowed = connectionRules(known, projectId);
+  const allowed = connectionRules(known, projectId, added);
   const needs = known.filter((i) => used.some((it) => it.id === i.id) && i.parts.some((p) => p.kind === "connection" && p.url && !connected.has(p.url) && (allowed.get(p.url) ?? "never") !== "never"));
   if (needs.length === 0) return null;
   const ask = (args: string): SignInAsk | null => {
@@ -148,12 +148,13 @@ export function integrationSkills(port: Pick<IntegrationsPort, "recent" | "part"
   return async (session) => {
     const left = new Set(session.integrations?.filter((it) => it.out).map((it) => it.id));
     return (await port.recent())
-      .filter((i) => i.on && !left.has(i.id) && (session.projectId === null ? i.chats : i.projects === "all" || (Array.isArray(i.projects) && i.projects.includes(session.projectId))))
+      .filter((i) => i.on && !left.has(i.id) && isHere(i, session.projectId, session.added))
       .flatMap((i) =>
         i.parts
           .filter((p) => p.kind === "skill" && p.on && !p.held && p.allowed === "always")
           .map((p) => ({
             name: `${i.id}:${p.id}`,
+            from: { id: i.id, name: i.name },
             about: [`${p.name}, from ${i.name}.`, i.description, i.phrases.map((it) => it.text).join(", ")].filter(Boolean).join(" "),
             read: async (asked) => {
               const file = asked ?? (await port.part(i.id, p.id)).files.find((it) => /(^|\/)SKILL\.md$/i.test(it));

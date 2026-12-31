@@ -128,6 +128,41 @@ describe("an expert made from the person's skills", () => {
     expect(await kit.kit(GUEST.sub, GUEST, plain)).toBeNull();
   });
 
+  it("shows a skill the agent found in the chat, and leaves one the person took out", async () => {
+    const { chat, threads } = await world([["read_skill", { name: "garden" }]]);
+    const garden = { kind: "skill", id: "garden", name: "garden", by: "agent", out: false };
+    expect((await store.get(OWNER.sub, chat))!.added).toEqual([garden]);
+    const without = (await store.update(OWNER.sub, chat, { takeOut: { kind: "skill", id: "garden" } }))!;
+    expect(without.added).toEqual([{ ...garden, out: true }]);
+    expect(await store.foundSkill(OWNER.sub, chat, "garden")).toBeNull();
+    const { tools } = (await threads.skills!.kit(OWNER.sub, OWNER, without))!;
+    const use = (name: string, args: object) => tools.find((it) => it.name === name)!.run(JSON.stringify(args), { ownerSub: OWNER.sub, sessionId: chat, identity: OWNER });
+    expect(await use("find_skills", { work: "plants" })).not.toContain("- garden");
+    expect(await use("read_skill", { name: "garden" })).toContain("took that skill out");
+  });
+
+  it("tells every agent of the skills the person gave the chat or its project", async () => {
+    const { chat, threads, project } = await world([]);
+    const kit = threads.skills!;
+    await createProjectStore(db).update(OWNER.sub, project.id, { skills: ["sound", "sound", "gone"] });
+    await store.update(OWNER.sub, chat, { add: { kind: "skill", id: "garden", name: "garden" } });
+    const session = (await store.update(OWNER.sub, chat, { add: { kind: "integration", id: "motion", name: "Motion" } }))!;
+    kit.also(async () => [{ name: "motion:ease", about: "Easing", from: { id: "motion", name: "Motion" }, read: async () => "Ease out." }]);
+    for (const { rule } of [(await kit.kit(OWNER.sub, OWNER, session))!, (await kit.forWork(OWNER.sub, OWNER, session))!]) {
+      expect(rule).toContain("gave this project these skills: sound.");
+      expect(rule).toContain("in this chat themselves, so they want them used: garden, motion:ease.");
+    }
+    // Only what neither had counts as found by the agent.
+    const opened: string[] = [];
+    const { tools } = (await kit.kit(OWNER.sub, OWNER, session, async (it) => void opened.push(it.from?.id ?? it.name)))!;
+    for (const name of ["sound", "motion:ease", "sound-effects"]) await tools.find((it) => it.name === "read_skill")!.run(JSON.stringify({ name }), { ownerSub: OWNER.sub, sessionId: chat, identity: OWNER });
+    expect(opened).toEqual(["motion", "sound-effects"]);
+    // Taking out what the person added only undoes that.
+    expect((await store.update(OWNER.sub, chat, { takeOut: { kind: "integration", id: "motion" } }))!.added!.map((it) => it.id)).toEqual(["garden"]);
+    expect((await kit.list(OWNER)).map((it) => it.name)).toEqual(["garden", "sound", "sound-effects"]);
+    expect(await kit.list(GUEST)).toEqual([]);
+  });
+
   it("shows nobody else the owner's skills", async () => {
     const { seen, threads, answered } = await world([START, ADD], GUEST);
     expect(seen.flatMap((it) => it.tools)).not.toContain("find_skills");

@@ -95,7 +95,7 @@ describe("experts a person adds", () => {
   it("answers over HTTP", async () => {
     const app = new Hono<{ Variables: AccessVariables }>();
     app.use(async (c, next) => (c.set("identity", { sub: ALICE, email: null } as never), next()));
-    app.route("/", expertRoutes(experts));
+    app.route("/", expertRoutes(experts, null));
     const send = (method: string, path: string, body?: object) => app.request(path, { method, ...(body && { body: JSON.stringify(body), headers: { "content-type": "application/json" } }) });
     expect((await send("POST", "/experts", { name: " ", covers: "x", words: "" })).status).toBe(400);
     const made = await send("POST", "/experts", SOUND);

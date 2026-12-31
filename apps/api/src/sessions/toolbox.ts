@@ -38,10 +38,11 @@ export function createToolbox(abilities: ChatTool[], said: string, kept: Set<str
   const loaded = new Set([...kept].filter((it) => byName.has(it)));
   const words = said.toLowerCase();
   for (const app of apps) {
-    // The person named the app, so what fits their words best is there from the start.
-    if (!new RegExp(`(^|[^\\p{L}\\p{N}])${app.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\p{L}\\p{N}])`, "u").test(words)) continue;
+    // The person named the app or put it in this chat, so what fits their words best is there from the start.
+    if (!abilities.some((it) => it.of === app && it.byHand) && !new RegExp(`(^|[^\\p{L}\\p{N}])${app.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\p{L}\\p{N}])`, "u").test(words)) continue;
     const its = shelf.filter((it) => get(it.name)!.of === app);
-    for (const name of its.length <= MOST ? its.map((it) => it.name) : best(said, its)) loaded.add(name);
+    const fits = its.length <= MOST ? [] : best(said, its);
+    for (const name of fits.length ? fits : its.slice(0, MOST).map((it) => it.name)) loaded.add(name);
   }
 
   const finder: ChatTool = {

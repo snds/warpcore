@@ -1,4 +1,5 @@
 import type { Session } from "@warpcore/contracts";
+import { addedByHand } from "@warpcore/contracts/chat-integration";
 import type { AbilityRule } from "@warpcore/contracts/connected-apps";
 import { CONNECT_TOOL } from "@warpcore/contracts/question";
 import { QUOTED_SOURCES, quoteData } from "../prompt/quote";
@@ -38,6 +39,7 @@ export async function appTools(apps: ConnectedApps, ownerSub: string, session: S
       description: `In ${app}: ${tool.description || tool.title}`,
       parameters: tool.parameters,
       of: app,
+      ...(addedByHand(session.added, "app", url) ? { byHand: true as const } : {}),
       ...(ask ? { ask: { app, action: tool.title } } : {}),
       async run(args, call) {
         let input: unknown;

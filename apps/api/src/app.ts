@@ -225,7 +225,7 @@ export function createApp(
   const work = tasks ? createChatWork({ sessions: store, tasks: tasks.store, runner: tasks.runner, gateway, taskCap: caps ? async () => (await caps.get().catch(() => null))?.taskUsd ?? null : undefined, workspace: tasks.workspace ?? null, budgets }) : null;
   const integrations = skillSources && new IntegrationsPort(skillSources);
   // An integration's own switches hold for the connections it brings.
-  const connections = integrations && (async (session: Session) => connectionRules(await integrations.recent(), session.projectId));
+  const connections = integrations && (async (session: Session) => connectionRules(await integrations.recent(), session.projectId, session.added));
   // They live in the server owner's workspace, so only the owner's chats use them.
   const fits = integrations && integrationsInChat(integrations, isOwner, store, connectedApps?.available ? async (sub) => new Set((await connectedApps.list(sub)).filter((it) => it.state === "connected").map((it) => it.url)) : null);
   if (integrations) threads?.skills?.also(integrationSkills(integrations));
@@ -262,7 +262,7 @@ export function createApp(
     }, 60_000).unref();
   }
   app.route("/sessions", sessionRoutes(store, replies, integrations && nearMissAnswers(integrations, isOwner, store), comments));
-  if (threads) app.route("/", projectAskRoutes(threads.between)).route("/", goalRoutes(threads.goals)).route("/", factoryRoutes(threads.factories)).route("/", expertRoutes(threads.experts));
+  if (threads) app.route("/", projectAskRoutes(threads.between)).route("/", goalRoutes(threads.goals)).route("/", factoryRoutes(threads.factories)).route("/", expertRoutes(threads.experts, threads.skills));
   if (chatCopies) {
     chatCopies.busy = (sub, id) => replies.active(sub, id) !== null;
     // The desktop app's own server asks, and is never asked.

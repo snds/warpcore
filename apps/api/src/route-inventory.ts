@@ -199,6 +199,7 @@ export const ROUTES: Record<string, RouteRule> = {
   "POST /api/factories/:id/keep": viewer,
   "POST /api/factories/:id/decline": viewer,
   "GET /api/experts": viewer,
+  "GET /api/skills": viewer,
   "POST /api/experts": viewer,
   "PUT /api/experts/:id": viewer,
   "POST /api/experts/:id/remove": viewer,

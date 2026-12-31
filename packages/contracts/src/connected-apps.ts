@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { addedByHand, type AddedTool } from "./chat-integration";
 import { parseSourceUrl } from "./sources";
 
 /**
@@ -100,7 +101,7 @@ export const appKey = (url: string): string => (url === GITHUB_URL ? "github" : 
 /** What to call an account nobody has named yet. */
 export const nameOfAccount = (account: Pick<ConnectedAppView, "id" | "account">, all: readonly Pick<ConnectedAppView, "id">[]): string => account.account || `Account ${all.findIndex((it) => it.id === account.id) + 1}`;
 
-export type AccountWhere = { id: string; projectId: string | null };
+export type AccountWhere = { id: string; projectId: string | null; /** What the person put in this chat by hand. */ added?: readonly AddedTool[] | null };
 export type PickableAccount = Pick<ConnectedAppView, "id" | "account" | "usedBy" | "kind" | "onlyProject" | "enabled" | "state">;
 
 export const placeKey = (place: AccountPlace): string => (place.in === "default" ? "default" : `${place.in}:${place.id}`);
@@ -120,9 +121,15 @@ export type PickedAccount<A extends PickableAccount> = { off: boolean; account: 
 export function pickAccount<A extends PickableAccount>(accounts: readonly A[], choices: readonly AccountChoice[], app: string, where: AccountWhere): PickedAccount<A> {
   const choice = (key: string) => choices.find((it) => it.app === app && placeKey(it.place) === key);
   const project = where.projectId ? choice(`project:${where.projectId}`) : undefined;
-  if (project?.account === null) return { off: true, account: null, free: [], ask: [] };
-  const here = accounts.filter((it) => it.enabled && (it.onlyProject === null || it.onlyProject === where.projectId || it.id === project?.account));
-  const chosen = [choice(`chat:${where.id}`), project, choice("default")].map((it) => here.find((a) => a.id === it?.account));
+  // Put in this chat by hand, it's used here whatever the project leaves out.
+  const added = addedByHand(where.added, "app", app);
+  if (project?.account === null && !added) return { off: true, account: null, free: [], ask: [] };
+  const on = accounts.filter((it) => it.enabled);
+  const usual = on.filter((it) => it.onlyProject === null || it.onlyProject === where.projectId || it.id === project?.account);
+  const here = usual.length || !added ? usual : on;
+  const chosen: (A | undefined)[] = [choice(`chat:${where.id}`), project, choice("default")].map((it) => here.find((a) => a.id === it?.account));
+  // With one account there's nothing to ask: adding the app was the yes.
+  if (added && here.length === 1) chosen.push(here[0]);
   // Work accounts and the person's own need a yes, unless the person put them in this place themselves.
   const free = here.filter((it) => chosen.includes(it) || (it.usedBy === "agents" && it.kind !== "work"));
   return { off: false, account: chosen.find((it) => it !== undefined) ?? free[0] ?? null, free, ask: here.filter((it) => !free.includes(it)) };
