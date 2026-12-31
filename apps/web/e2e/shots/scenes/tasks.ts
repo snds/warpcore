@@ -8,8 +8,10 @@ import { CAPPED, DETAIL_STATES, ENDED_STATES, MONITOR_REVIEW, TASKS_NOT_WAITING 
 const tasksPlace = (page: Page) => page.getByRole("region", { name: "Board" });
 
 /** From the Tasks list, as a person gets there: the task opens at its own address, beside the list where there's room. */
-async function openTask(page: Page, taskId: string) {
+async function openTask(page: Page, taskId: string, { done = false } = {}) {
   await page.goto("/tasks");
+  // The Board keeps Done shut until it's opened.
+  if (done) await tasksPlace(page).getByRole("button", { name: "Done" }).click();
   await tasksPlace(page).locator(`[data-task="${taskId}"]`).getByRole("link").click();
   await expect(page).toHaveURL(`/tasks/${taskId}`);
 }
@@ -263,7 +265,7 @@ export const scenes: Scene[] = [
     sizes: ["phone", "desktop", "medium"],
     world: ENDED_STATES,
     draw: async (page) => {
-      await openTask(page, TASK.shipped);
+      await openTask(page, TASK.shipped, { done: true });
       await expect(page.getByRole("link", { name: "Pull request" })).toBeVisible();
       await expect(page.getByRole("region", { name: "Changes" }).getByRole("listitem")).toHaveCount(2);
     },
@@ -278,7 +280,7 @@ export const scenes: Scene[] = [
     sizes: ["phone", "desktop", "medium"],
     world: ENDED_STATES,
     draw: async (page) => {
-      await openTask(page, TASK.halted);
+      await openTask(page, TASK.halted, { done: true });
       await expect(page.getByRole("region", { name: "Changes" }).getByRole("listitem")).toHaveCount(1);
       await expect(page.getByRole("region", { name: "Steps" })).toContainText("Not run");
     },
@@ -292,7 +294,8 @@ export const scenes: Scene[] = [
     sizes: ["phone", "desktop", "medium"],
     draw: async (page, at) => {
       await page.goto("/tasks");
-      await expect(tasksPlace(page).getByRole("listitem")).toHaveCount(7);
+      // Six of the seven: the done one is in Done, which is shut.
+      await expect(tasksPlace(page).getByRole("listitem")).toHaveCount(6);
       await expect(page.getByRole("radio", { name: /^All/ })).toBeVisible();
       // Desktop 01: the first row is chosen, and the task that waits stands beside the list.
       if (!at.narrow) await expect(page.getByRole("region", { name: /^Waiting for your review/ })).toBeVisible();
@@ -304,15 +307,17 @@ export const scenes: Scene[] = [
     screen: "list-waiting",
     kind: "undrawn",
     brief: "U-15",
-    // Nearest: the list (M06, D01). The Board's state chips are gone, so this is the Board with two waiting.
+    // Nearest: the list (M06, D01). The Board's state chips are gone, so this is the Board with work waiting.
     frames: ["37:666", "38:756"],
     sizes: ["phone", "desktop", "medium"],
     draw: async (page, at) => {
       // The Board has no state chips now: what waits on the person stands first, with its Needs you word.
       await page.goto("/tasks");
-      // (A phone's rows say what waits in their own words, review 6 files, so the order is the check.)
-      await expect(tasksPlace(page).getByRole("listitem").nth(0)).toContainText("Migrate vault login to OPAQUE");
-      await expect(tasksPlace(page).getByRole("listitem").nth(1)).toContainText("Promote Popover");
+      // The question and the failed one need an answer; the changes to look at stand under To review.
+      const group = (name: string) => tasksPlace(page).getByRole("list", { name }).getByRole("listitem");
+      await expect(tasksPlace(page).getByRole("listitem").first()).toContainText("Promote Popover");
+      await expect(group("Needs you")).toContainText(["Promote Popover", "Nightly dependency audit"]);
+      await expect(group("To review")).toContainText(["Migrate vault login to OPAQUE"]);
       if (!at.narrow) await expect(page.getByRole("region", { name: /^Waiting for your review/ })).toBeVisible();
     },
   },
@@ -358,8 +363,8 @@ export const scenes: Scene[] = [
     sizes: ["phone", "desktop", "medium"],
     draw: async (page) => {
       await page.goto("/tasks");
-      // One planned task in the Board, its row saying so.
-      await expect(tasksPlace(page).getByRole("listitem").filter({ hasText: "Planned" })).toHaveCount(1);
+      // One planned task in the Board, its row saying what it needs.
+      await expect(tasksPlace(page).getByRole("listitem").filter({ hasText: "Start it when it looks right" })).toHaveCount(1);
     },
   },
   {
@@ -391,7 +396,7 @@ export const scenes: Scene[] = [
       let reads = 0;
       await page.route(/\/api\/tasks$/, (route) => (reads++ === 0 ? route.fallback() : route.fulfill({ status: 503, json: { error: { code: "unavailable", message: "The server is starting." } } })));
       await page.goto("/tasks");
-      await expect(tasksPlace(page).getByRole("listitem")).toHaveCount(7);
+      await expect(tasksPlace(page).getByRole("listitem")).toHaveCount(6);
       await page.evaluate(() => window.dispatchEvent(new Event("focus")));
       await expect(tasksPlace(page).getByRole("alert").filter({ hasText: "Couldn't load the work" })).toBeVisible();
     },
@@ -421,7 +426,8 @@ export const scenes: Scene[] = [
     sizes: ["phone", "desktop", "medium"],
     draw: async (page) => {
       await page.goto("/tasks");
-      await expect(tasksPlace(page).getByRole("listitem")).toHaveCount(200);
+      // One of the 200 is in Done, which is shut.
+      await expect(tasksPlace(page).getByRole("listitem")).toHaveCount(199);
     },
   },
   {

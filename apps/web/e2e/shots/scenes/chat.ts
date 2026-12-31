@@ -7,6 +7,7 @@ import { CANVAS_LINES } from "./docs";
 import { TASK, TASKS_NOT_WAITING } from "../world/tasks";
 import { NOW, SESSION, WORLD } from "../world";
 import { PAGE_WRITING, PAGE_WRITTEN_SO_FAR, FIVE_CHOICES, NO_MODELS, LONG_CHAT, RUNNING_HERE, UNANSWERED, WRITING, WRITING_ROUTE, WRITTEN_SO_FAR, ASKED_NOW, SESSIONS } from "../world/chat";
+import { withWork } from "../world/kit";
 
 /**
  * Every chat's own screen, `/chats`. On a phone it's reached from the Chat sheet's All chats (Warpcore U-06); on wider
@@ -759,7 +760,7 @@ export const scenes: Scene[] = [
       // The chat's task runs, then has finished at the next look (chat workspace 04).
       let looks = 0;
       const others = WORLD.tasks.filter((t) => t.sessionId === SESSION.opaque);
-      const finished = TaskView.parse({ ...RUNNING_HERE, state: "done", stepsDone: 3, spentUsd: 0.61, updatedAt: new Date(NOW).toISOString() });
+      const finished = withWork(TaskView.parse({ ...RUNNING_HERE, state: "done", stepsDone: 3, spentUsd: 0.61, updatedAt: new Date(NOW).toISOString() }));
       await page.route((url) => url.pathname === "/api/tasks" && url.searchParams.get("sessionId") === SESSION.opaque, (r) => r.fulfill({ json: { tasks: [...others, looks++ < 1 ? RUNNING_HERE : finished], available: true } }));
       await conversation(page, SESSION.opaque);
       await expect(page.locator('[data-slot="accessory"]').filter({ hasText: RUNNING_HERE.title })).toBeVisible({ timeout: 10_000 });
