@@ -187,7 +187,7 @@ export function sourcesBlock(sources: MessageSource[]): string {
   return sources.map((s, i) => `[${i + 1}] ${s.project ? `${s.project}: ` : ""}${s.path}, lines ${s.lines.from}–${s.lines.to}:\n${s.text}`).join("\n\n");
 }
 
-export function createReplies(store: SessionStore, gateway: Gateway | null, brains: Brains | null = null, chatTools: ChatTool[] = [], appTools: ((ownerSub: string, session: Session, attended: boolean) => Promise<ChatTool[]>) | null = null, budgets: Pick<BudgetService, "choose"> | null = null, work: ChatWork | null = null, threads: Threads | null = null, fits: Fits | null = null) {
+export function createReplies(store: SessionStore, gateway: Gateway | null, brains: Brains | null = null, chatTools: ChatTool[] = [], appTools: ((ownerSub: string, session: Session, attended: boolean, identity: Identity | null) => Promise<ChatTool[]>) | null = null, budgets: Pick<BudgetService, "choose"> | null = null, work: ChatWork | null = null, threads: Threads | null = null, fits: Fits | null = null) {
   const replies = new Map<string, Running>();
   const activeBySession = new Map<string, Running>();
   /** Suggested next steps still being written, by the reply's message id: asked for, they're waited on. */
@@ -520,7 +520,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
     try {
       // Read now, not when the server started: the person may have just added one.
       const session = appTools ? await store.get(reply.ownerSub, reply.sessionId) : null;
-      const more = session ? await appTools!(reply.ownerSub, session, reply.identity !== null).catch(() => []) : [];
+      const more = session ? await appTools!(reply.ownerSub, session, reply.identity !== null, reply.identity).catch(() => []) : [];
       if (more.length) {
         abilities = more.filter((it) => it.of);
         const used = toolsUsed.get(reply.sessionId) ?? new Set();

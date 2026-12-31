@@ -52,7 +52,7 @@ import type { Continue } from "./projects/continue";
 import { continueRoutes } from "./projects/continue-routes";
 import { sourceRoutes } from "./sources/routes";
 import { connectionRules } from "./integrations/connections";
-import { integrationSkills, integrationsInChat, nearMissAnswers } from "./integrations/in-chat";
+import { integrationSkills, integrationsInChat, nearMissAnswers, notHere } from "./integrations/in-chat";
 import { IntegrationsPort } from "./integrations/integrations";
 import type { Checks } from "./integrations/checks";
 import { integrationRoutes } from "./integrations/routes";
@@ -229,7 +229,7 @@ export function createApp(
   // They live in the server owner's workspace, so only the owner's chats use them.
   const fits = integrations && integrationsInChat(integrations, isOwner, store, connectedApps?.available ? async (sub) => new Set((await connectedApps.list(sub)).filter((it) => it.state === "connected").map((it) => it.url)) : null);
   if (integrations) threads?.skills?.also(integrationSkills(integrations));
-  const replies = createReplies(store, gateway, brains, chatTools, connectedApps && ((ownerSub, session, attended) => appTools(connectedApps, ownerSub, session, attended, connections)), budgets, work, threads, fits);
+  const replies = createReplies(store, gateway, brains, chatTools, connectedApps && ((ownerSub, session, attended, identity) => appTools(connectedApps, ownerSub, session, attended, connections, integrations && identity && isOwner(identity) ? notHere(integrations) : null)), budgets, work, threads, fits);
   if (tasks) {
     // The same apps and skills for an agent at work in a repo, under the same rules.
     const kitFor = createKits({

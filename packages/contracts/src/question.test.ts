@@ -31,6 +31,10 @@ describe("a sign-in", () => {
     const need = (more: object = {}) => ({ app: "https://mcp.notion.com/mcp", name: "Notion", why: "The plan is there", had: [], ...more });
     const asks = (...needs: object[]) => questionIn([{ id: "1", name: "ask_to_connect", arguments: JSON.stringify({ needs, project: null }) }])?.question;
     expect([asks(need()), asks(need({ had: ["a"] })), asks(need({ had: ["a"], account: { id: "a", name: "Ann" } })), asks(need(), need()), asks()]).toEqual(["Connect Notion?", "Add another Notion account?", "Reconnect Notion?", "Two connections are missing for this", undefined]);
+    const theirs = need({ outOf: "Client site" });
+    expect(asks(theirs)).toBe("Use Notion in Client site?");
+    const said = (thread: boolean) => questionIn([{ id: "1", name: "ask_to_connect", arguments: JSON.stringify({ needs: [theirs], project: "p", thread }) }])?.choices.map((it) => it.label);
+    expect([said(true), said(false)]).toEqual([["Use it", "Only in this thread", "Not now"], ["Use it", "Only in this chat", "Not now"]]);
     expect(readQuestion({ question: "Sign in?", choices: ["Yes", "No"], connect: { needs: [need()], project: null } })).not.toHaveProperty("connect");
     expect(readQuestion({ question: "Sign in?", choices: ["Yes", "No"], signIn: { integration: "motion", why: "x" } })).not.toHaveProperty("signIn");
   });

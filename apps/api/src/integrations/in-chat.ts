@@ -165,6 +165,10 @@ export function integrationSkills(port: Pick<IntegrationsPort, "recent" | "part"
   };
 }
 
+/** The person's integrations that are on, and not for this chat's project: what an agent can ask to have here. */
+export const notHere = (port: Pick<IntegrationsPort, "recent">) => async (session: Session) =>
+  (await port.recent()).filter((i) => i.on && !isHere(i, session.projectId, session.added)).map(({ id, name }) => ({ id, name }));
+
 function readFileTool(port: Pick<IntegrationsPort, "part">, parts: string[]): ChatTool {
   return {
     name: READ_FILE_TOOL,

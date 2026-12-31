@@ -240,6 +240,18 @@ describe("the agent picks", () => {
     await apps.choose("ann", { place: { in: "project", id: P1! }, app: app.url, account: null });
     const ask = (await tools(apps, true, P1)).all.find((t) => t.name === CONNECT_TOOL)!;
     expect(JSON.parse(ask.keepAs!(JSON.stringify({ needs: [{ app: appKey(app.url), why: "The plan is there" }] })))).toMatchObject({ project: P1, needs: [{ had: [] }] });
+    // By the project's name, with a way to have it in this thread alone. An integration is asked for the same way.
+    const said = { needs: [{ app: appKey(app.url), why: "The plan is there" }] };
+    const named = { ...chat(P1), projectTag: "Client site", kind: "conversation" } as Session;
+    const mine = (await appTools(apps, "ann", named, true, null, async () => [{ id: "openui", name: "OpenUI" }])).find((t) => t.name === CONNECT_TOOL)!;
+    const asked = (needs: object) => questionIn([{ id: "1", name: CONNECT_TOOL, arguments: mine.keepAs!(JSON.stringify(needs)) }])!;
+    expect(asked(said)).toMatchObject({ question: expect.stringMatching(/^Use .+ in Client site\?$/), choices: [{ label: "Use it" }, { label: "Only in this thread" }, { label: "Not now" }] });
+    expect(asked({ needs: [{ app: "integration:openui", why: "It draws screens" }, { app: "integration:made-up", why: "x" }] })).toMatchObject({ question: "Use OpenUI in Client site?", connect: { needs: [{ integration: "openui", had: [] }] } });
+    // One added for another project is there to use here too, not to sign in to again.
+    await apps.choose("ann", { place: { in: "project", id: P1! }, app: app.url });
+    await apps.change("ann", (await apps.list("ann"))[0]!.id, { onlyProject: P2! });
+    const other = (await appTools(apps, "ann", named, true)).find((t) => t.name === CONNECT_TOOL)!;
+    expect(JSON.parse(other.keepAs!(JSON.stringify(said)))).toMatchObject({ needs: [{ outOf: "Client site", had: [] }] });
   });
 
   it("can't turn to an account kept for another project", async () => {
