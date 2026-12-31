@@ -21,7 +21,7 @@ import { useViewer } from "../shell/status";
 import { useToast, useUndoToast } from "../shell/toasts";
 import { BRANCH_ERROR, RepoPicker } from "../tasks/repo-picker";
 import { wordsFor } from "../tasks/task-block";
-import { ProjectAccounts } from "./project-accounts";
+import { ProjectTools } from "./project-tools";
 import { useFieldCheck } from "../layout/field-check";
 
 /** One change to the project, then every list that shows it reads it again. A failure says why. */
@@ -219,7 +219,7 @@ export function ProjectConnectors({ project, everyName }: { project: Project; ev
   return (
     <div className="flex flex-col gap-6">
       {(problem || sourceProblem) && <Banner tone="critical" size="compact" body={problem ?? sourceProblem!} />}
-      <ProjectAccounts project={project} />
+      <ProjectTools project={project} />
       <div className="flex flex-col gap-3">
         <SectionHeader title="Linear" />
         <ToggleRow

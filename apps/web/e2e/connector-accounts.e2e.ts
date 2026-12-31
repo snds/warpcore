@@ -150,7 +150,7 @@ test.describe("in a project", () => {
 
   test("it says who it works as; another is picked, and an app left out comes back with Undo", async ({ page }) => {
     const world = await open(page, PAGE, [{ ...home }, { ...agents }]);
-    const its = group(page, "Accounts");
+    const its = group(page, "Tools and skills");
     await its.getByRole("button", { name: "Notion account, bots@example.com" }).click();
     await clean(page);
     await page.getByRole("menuitemradio", { name: /ana@example.com/ }).click();
@@ -170,22 +170,21 @@ test.describe("in a project", () => {
     await expect(page).toHaveURL(/\?view=context$/);
     await clean(page);
     await add.getByRole("button", { name: "Add account" }).click();
-    await expect(group(page, "Accounts").getByRole("button", { name: "Notion account, bots@example.com" })).toBeVisible();
+    await expect(group(page, "Tools and skills").getByRole("button", { name: "Notion account, bots@example.com" })).toBeVisible();
     expect(world.sent).toEqual([
       { method: "PATCH", path: `/${agents.id}`, body: { usedBy: "agents", onlyProject: GARDEN } },
       { method: "PUT", path: "/choices", body: { app: NOTION, place: { in: "project", id: GARDEN }, account: agents.id } },
     ]);
   });
 
-  test("the + signs in to another, for this project; its settings show the same", async ({ page }) => {
+  test("an app signs in to another account, for this project; its settings show the same", async ({ page }) => {
     const world = await open(page, PAGE, [{ ...agents }]);
-    await page.getByRole("button", { name: "Add an account" }).click();
-    await clean(page);
-    await page.getByRole("menuitem", { name: "Another Notion account" }).click();
+    await page.getByRole("button", { name: "Notion account, Connected" }).or(page.getByRole("button", { name: "Notion account, bots@example.com" })).click();
+    await page.getByRole("menuitem", { name: "Add account" }).click();
     await expect(page.getByRole("dialog", { name: "Sign in to Notion" })).toBeVisible();
     expect(world.sent).toEqual([{ method: "POST", path: "", body: { url: NOTION, another: true, project: GARDEN } }]);
     await page.goto(`/projects/${GARDEN}/settings/connectors`);
-    await expect(group(page, "Accounts").getByRole("button", { name: "Notion account, bots@example.com" })).toBeVisible();
+    await expect(group(page, "Tools and skills").getByRole("button", { name: "Notion account, bots@example.com" })).toBeVisible();
     await clean(page);
   });
 });
