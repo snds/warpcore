@@ -16,8 +16,8 @@ const stub = (name: string): any =>
     },
   });
 
-/** The app itself tells the runner where a chat's work reports, as it starts. */
-const runner = new Proxy(stub("tasks.runner"), { get: (it, key) => (key === "tellChats" ? () => undefined : it[key]) });
+/** The app itself tells the runner where a chat's work reports, and where its agents get their apps, as it starts. */
+const runner = new Proxy(stub("tasks.runner"), { get: (it, key) => (key === "tellChats" || key === "equip" ? () => undefined : it[key]) });
 
 /** A token is the viewer's id; "forged" is refused as Access would refuse a bad signature. */
 const verify: AccessVerifier = async (token) => {

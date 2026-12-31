@@ -16,13 +16,13 @@ afterEach(() => {
 });
 type Heard = { made: { workingDirectory: string; model: string; systemMessage: { mode: string; content: string }; tools: { availableTools: string[] }; permissions: { sandbox: Record<string, unknown> } }; prompt: string; env: Record<string, string> };
 
-function setUp(env: Record<string, string> = {}, { platform = "linux" as NodeJS.Platform, signedIn = true } = {}) {
+function setUp(env: Record<string, string> = {}, { platform = "linux" as NodeJS.Platform, signedIn = true, withApps = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "copilot-work-"));
   const folder = join(dir, "own");
   mkdirSync(join(folder, "home"), { recursive: true });
   if (signedIn) writeFileSync(join(folder, "home", "config.json"), "{}");
   const seen = join(dir, "seen");
-  const computer = createComputer(join(dir, "tasks"), { claude: () => null, copilot: async () => ({ file: copilotStandIn(dir), folder }), find: async (name) => (name === "git" ? "git" : null), platform, env: { SEEN: seen, ...env } });
+  const computer = createComputer(join(dir, "tasks"), { claude: () => null, copilot: async () => ({ file: copilotStandIn(dir), folder }), find: async (name) => (name === "git" ? "git" : null), platform, withApps, env: { SEEN: seen, ...env } });
   stops.push(computer.stop);
   const onUsed = vi.fn();
   const adapter = createWorkers({ copilot: { adapter: createCodexAdapter({ place: computer.copilot.place, reader: copilotReader, onUsed }), blocked: computer.copilot.blocked } }, () => ["copilot"]);
@@ -32,7 +32,7 @@ function setUp(env: Record<string, string> = {}, { platform = "linux" as NodeJS.
     for await (const event of runTask(task, { adapter, sandboxes: computer.sandboxes, keys: { issue: async () => "", revoke: async () => null } })) events.push(event);
     return events;
   };
-  return { dir, folder, run, onUsed, heard: () => readFileSync(seen, "utf8").trim().split("\n").map((it) => JSON.parse(it) as Heard) };
+  return { dir, folder, run, onUsed, computer, heard: () => readFileSync(seen, "utf8").trim().split("\n").map((it) => JSON.parse(it) as Heard) };
 }
 
 describe.runIf(process.platform !== "win32")("GitHub Copilot working in a repo on this computer", () => {
@@ -60,6 +60,21 @@ describe.runIf(process.platform !== "win32")("GitHub Copilot working in a repo o
     });
     expect(work!.prompt).toContain("Say hi");
     expect(work!.env.TMPDIR).toMatch(/scratch$/);
+  });
+
+  it("reaches the person's apps, and says when it used one", async () => {
+    const t = setUp({}, { withApps: true });
+    t.computer.equip(async () => ({ note: "Apps are here.", tools: [{ name: "find_tools", description: "Finds.", inputSchema: {}, use: async () => ({ text: "" }) }] }));
+    await t.run();
+    const { made } = t.heard().at(-1)! as unknown as { made: { mcp: { servers: Record<string, object> }; tools: { availableTools: string[] }; systemMessage: { content: string } } };
+    expect(made.mcp.servers).toEqual({ warpcore: { type: "http", url: expect.stringContaining("http://127.0.0.1:"), headers: { Authorization: expect.stringMatching(/^Bearer ./) }, tools: ["find_tools"] } });
+    expect(made.tools.availableTools).toContain("warpcore-find_tools");
+    expect(made.systemMessage.content).toContain("Apps are here.");
+
+    const read = copilotReader();
+    const line = (type: string, data: object) => read(JSON.stringify({ type, data }));
+    expect(line("tool.execution_start", { toolCallId: "1", toolName: "warpcore-use_tool", arguments: { name: "notion_search" } })).toMatchObject({ type: "item.started", item: { type: "mcp_tool_call", tool: "use_tool" } });
+    expect(line("tool.execution_complete", { toolCallId: "1", success: true })).toMatchObject({ type: "item.completed", item: { type: "mcp_tool_call", status: "completed" } });
   });
 
   it("doesn't start when a command isn't held in, or on Windows", async () => {

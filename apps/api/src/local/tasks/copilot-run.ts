@@ -15,6 +15,8 @@ export const COPILOT_TOOLS = ["bash", "read_bash", "stop_bash", "view", "create"
 export const sandboxFor = ({ work, scratch, read, secret }: { work: string; scratch: string; read: string[]; secret: string }) => ({
   enabled: true,
   allowBypass: false,
+  // The only server with tools it's ever given is Warpcore's own on this computer, which commands here still can't reach.
+  sandboxMcpServers: false,
   addCurrentWorkingDirectory: false,
   // These two would open the home folder's package settings, with the keys in them, and everyone's temporary folder.
   allowDevToolAccess: false,

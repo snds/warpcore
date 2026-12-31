@@ -412,6 +412,30 @@ describe("tasks", () => {
     expect(await store.allowances("alice", "warpcore")).toEqual([]);
   });
 
+  it("asks before an app's ability even when started without asking, and takes a yes for the next run only", async () => {
+    const { call, runner, store } = setup();
+    const sessionId = await newSession(call, "alice", "warpcore");
+    const question = 'Can this use "Create page" in Notion?';
+    for (const answer of [{ how: "once" }, { how: "reply", text: "Yes, go ahead" }]) {
+      const id = (await call("alice", "POST", `/sessions/${sessionId}/tasks`, { instructions: "Write it down", repo: REPO })).body.task.id;
+      let during: unknown;
+      engine.scripts.push(asks(question), async function* (given) {
+        during = await store.lastYes(id);
+        yield* asks("Which page?")(given);
+      }, finishes);
+      await call("alice", "POST", `/tasks/${id}/start`, { autonomy: "auto" });
+      await runner.settled();
+      expect((await call("alice", "GET", `/tasks/${id}`)).body.task.waiting).toMatchObject({ kind: "question", question, permission: true });
+      expect(await store.lastYes(id)).toBeNull();
+      await call("alice", "POST", `/tasks/${id}/answer`, answer);
+      await runner.settled();
+      expect(during).toMatchObject({ question });
+      await call("alice", "POST", `/tasks/${id}/answer`, { how: "reply", text: "The first" });
+      await runner.settled();
+      expect(await store.lastYes(id)).toBeNull();
+    }
+  });
+
   it("carries Done when to the engine in the person's words, and it can be changed before Start", async () => {
     const { call, runner } = setup();
     const sessionId = await newSession(call, "alice", "warpcore");

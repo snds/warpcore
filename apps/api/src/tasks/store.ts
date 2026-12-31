@@ -5,6 +5,7 @@ import type { Db } from "../db/client";
 import { contextView, type StoredContext } from "../workspace/context";
 import { experts, projects, sessions, type StoredWaiting, taskAllowances, taskEvents, tasks } from "../db/schema";
 import { createProjectStore } from "../projects/store";
+import { isPlainYes } from "./work-tools";
 
 export type TaskRow = typeof tasks.$inferSelect;
 export type TaskEvent = EngineEvent | TaskLifecycleEvent;
@@ -286,6 +287,14 @@ export function createTaskStore(db: Db) {
         .where(eq(tasks.id, id))
         .returning({ seq: tasks.lastSeq });
       if (row) await db.insert(taskEvents).values({ taskId: id, seq: row.seq, event });
+    },
+
+    /** The question the person said yes to, this once, right before the newest run. Null when that isn't why it runs. */
+    async lastYes(id: string): Promise<{ id: string; question: string } | null> {
+      const rows = await db.select({ seq: taskEvents.seq, event: taskEvents.event }).from(taskEvents).where(and(eq(taskEvents.taskId, id), inArray(sql`${taskEvents.event}->>'type'`, ["needs_input", "answered", "started"]))).orderBy(desc(taskEvents.seq)).limit(3);
+      const [began, said, asked] = rows.map((it) => it.event as TaskEvent);
+      if (began?.type !== "started" || said?.type !== "answered" || asked?.type !== "needs_input") return null;
+      return said.how === "once" || (said.how === "reply" && isPlainYes(said.answer)) ? { id: `${id}:${rows[1]!.seq}`, question: asked.question } : null;
     },
 
     /** Questions whose wait has run out, for the safe answer. */

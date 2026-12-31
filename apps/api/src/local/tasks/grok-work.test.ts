@@ -85,7 +85,7 @@ const does = async ({ name, arguments: a }) => {
 `;
 type Heard = { args: string[]; trying: boolean; names: string[]; denied: string[]; tmp: string; sandbox: string | false; prompt: string };
 
-function setUp(env: Record<string, string> = {}, { platform = "linux" as NodeJS.Platform, signedIn = true, sandboxed = false } = {}) {
+function setUp(env: Record<string, string> = {}, { platform = "linux" as NodeJS.Platform, signedIn = true, sandboxed = false, withApps = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "grok-work-"));
   const folder = join(dir, "own");
   const home = join(folder, "home");
@@ -94,7 +94,7 @@ function setUp(env: Record<string, string> = {}, { platform = "linux" as NodeJS.
   const file = join(dir, "grok");
   writeFileSync(file, STAND_IN, { mode: 0o755 });
   const seen = join(dir, "seen");
-  const computer = createComputer(join(dir, "tasks"), { claude: () => null, grok: async () => ({ file, folder }), find: async (name) => (name === "git" || sandboxed ? name : null), platform, env: { SEEN: seen, ...env } });
+  const computer = createComputer(join(dir, "tasks"), { claude: () => null, grok: async () => ({ file, folder }), find: async (name) => (name === "git" || sandboxed ? name : null), platform, withApps, env: { SEEN: seen, ...env } });
   stops.push(computer.stop);
   const onUsed = vi.fn();
   const adapter = createWorkers({ grok: { adapter: createClaudeCodeAdapter({ place: computer.grok.place, onUsed }), blocked: computer.grok.blocked } }, () => ["grok"]);
@@ -105,7 +105,7 @@ function setUp(env: Record<string, string> = {}, { platform = "linux" as NodeJS.
     return events;
   };
   const heard = () => (existsSync(seen) ? readFileSync(seen, "utf8").trim().split("\n") : []).map((it) => JSON.parse(it) as Heard);
-  return { dir, home, run, onUsed, heard };
+  return { dir, home, run, onUsed, computer, heard };
 }
 
 describe.runIf(process.platform !== "win32")("Grok Build working in a repo on this computer", () => {
@@ -156,6 +156,15 @@ describe.runIf(process.platform !== "win32")("Grok Build working in a repo on th
       const rules = work!.args[work!.args.indexOf("--rules") + 1];
       expect(rules).toContain("Commands run in a sandbox.");
       expect(rules).toContain("warpcore__run_command: Runs a command");
+    }, 30_000);
+
+    it("reaches the person's apps the same way", async () => {
+      const t = setUp({}, { sandboxed: true, withApps: true });
+      t.computer.equip(async () => ({ note: "Apps are here.", tools: [{ name: "find_tools", description: "Finds.", inputSchema: {}, use: async () => ({ text: "" }) }] }));
+      await t.run();
+      const { args } = t.heard().at(-1)!;
+      expect(args).toContain("MCPTool(warpcore__find_tools)");
+      expect(args[args.indexOf("--rules") + 1]).toContain("Apps are here.\nCall these with use_tool too:\nwarpcore__find_tools: Finds.");
     }, 30_000);
 
     it("does without them when Grok keeps its own tools too", async () => {

@@ -6,6 +6,7 @@ import { haltFor, watchSpend } from "./run-guard";
 import type { SandboxClient, SandboxLimits } from "./sandbox-client";
 import type { TaskKeys } from "./task-keys";
 import type { TaskSource } from "../sources/store";
+import type { KitFor } from "../tasks/work-tools";
 
 /** Half an hour past the sandbox's own limit, so the key never runs out first. */
 const KEY_MARGIN_SECONDS = 30 * 60;
@@ -17,6 +18,8 @@ export type TaskParts = {
   keys: TaskKeys;
   /** What a key has spent so far, if that can be read while it runs. Without it, only the gateway's cap applies. */
   spendOf?: (key: string) => Promise<number | null>;
+  /** Takes in where a task gets the person's connected apps and skills. Without it, its agent gets none. */
+  equip?: (kitFor: KitFor) => void;
   /** Why tasks can't run now, for the person, or null when they can. Without it, they always can. */
   blocked?: () => string | null;
 };

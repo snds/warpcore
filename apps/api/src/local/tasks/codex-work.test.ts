@@ -31,7 +31,7 @@ afterEach(() => {
   for (const stop of stops.splice(0)) stop();
 });
 
-function setUp(env: Record<string, string> = {}, { signedIn = true, platform = "linux" as NodeJS.Platform } = {}) {
+function setUp(env: Record<string, string> = {}, { signedIn = true, platform = "linux" as NodeJS.Platform, withApps = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "codex-work-"));
   const file = join(dir, "codex");
   writeFileSync(file, CODEX);
@@ -43,6 +43,7 @@ function setUp(env: Record<string, string> = {}, { signedIn = true, platform = "
     chatGpt: async () => (signedIn ? { file, home: join(dir, "home") } : null),
     find: async (name) => (name === "git" ? "git" : null),
     platform,
+    withApps,
     env: { SEEN: seen, ...env },
   });
   stops.push(computer.stop);
@@ -54,7 +55,7 @@ function setUp(env: Record<string, string> = {}, { signedIn = true, platform = "
     for await (const event of runTask(task, { adapter, sandboxes: computer.sandboxes, keys: { issue: async () => "", revoke: async () => null } })) events.push(event);
     return events;
   };
-  return { dir, root, run, onUsed, heard: () => readFileSync(seen, "utf8").trim().split("\n").map((it) => JSON.parse(it) as Heard) };
+  return { dir, root, run, onUsed, computer, heard: () => readFileSync(seen, "utf8").trim().split("\n").map((it) => JSON.parse(it) as Heard) };
 }
 
 describe.runIf(process.platform !== "win32")("ChatGPT working in a repo on this computer", () => {
@@ -90,6 +91,17 @@ describe.runIf(process.platform !== "win32")("ChatGPT working in a repo on this 
     expect(work!.cwd).toContain("/tasks/kept-");
     expect(work!.env).not.toHaveProperty("MY_API_TOKEN");
     expect(work!.env.CODEX_HOME).toBe(join(t.dir, "home"));
+  });
+
+  it("reaches the person's apps, with a pass commands don't get", async () => {
+    const t = setUp({}, { withApps: true });
+    t.computer.equip(async () => ({ note: "Apps are here.", tools: [{ name: "find_tools", description: "Finds.", inputSchema: {}, use: async () => ({ text: "" }) }] }));
+    await t.run();
+    const { args, env } = t.heard().at(-1)!;
+    expect(args).toEqual(expect.arrayContaining([expect.stringMatching(/^mcp_servers\.warpcore\.url="http:\/\/127\.0\.0\.1:/), 'mcp_servers.warpcore.bearer_token_env_var="WARPCORE_APPS_PASS"', 'mcp_servers.warpcore.enabled_tools=["find_tools"]', 'shell_environment_policy.exclude=["WARPCORE_*"]']));
+    expect(args.join()).toContain("Apps are here.");
+    expect(env.WARPCORE_APPS_PASS).toBeTruthy();
+    expect(args.join()).not.toContain(env.WARPCORE_APPS_PASS);
   });
 
   it("doesn't start when its limits don't hold, or on Windows", async () => {

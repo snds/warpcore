@@ -137,6 +137,21 @@ describe.runIf(held)("reading and changing a file where commands run", () => {
 });
 
 describe("the door an agent asks at", () => {
+  it("opens only what a pass was given, until it ends", async () => {
+    const door = createCommandDoor();
+    doors.push(door);
+    const kit = { note: "", tools: [{ name: "use_tool", description: "Uses it.", inputSchema: { type: "object" }, use: async (given: unknown) => ({ text: JSON.stringify(given) }) }] };
+    const { pass, end, give } = door.let(null, kit);
+    const ask = async (method: string, params?: object) => (await fetch(`http://127.0.0.1:${await door.port()}/`, { method: "POST", headers: { authorization: `Bearer ${pass}` }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) }).then((it) => (it.ok ? it.json() : it.status))) as { result?: { tools?: { name: string }[]; content?: { text: string }[] }; error?: object };
+    expect((await ask("tools/list")).result!.tools!.map((it) => it.name)).toEqual(["use_tool"]);
+    expect((await ask("tools/call", { name: "use_tool", arguments: { a: 1 } })).result!.content![0]!.text).toBe('{"a":1}');
+    // Its own commands run in its own sandbox, never here.
+    expect((await ask("tools/call", { name: "run_command", arguments: { command: "true" } })).error).toBeDefined();
+    give(null);
+    expect((await ask("tools/call", { name: "use_tool" })).error).toBeDefined();
+    end();
+    expect(await ask("tools/list")).toBe(403);
+  });
 
   it("offers its tools, and says how a command went", async () => {
     const run = vi.fn<Run>(async (command) => (command === "npm test" ? { code: 0, text: "3 passed\n", out: "" } : { code: 2, text: "1 failed\n", out: "" }));
