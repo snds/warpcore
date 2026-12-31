@@ -113,6 +113,21 @@ describe("an expert made from the person's skills", () => {
     expect(answered.join()).toContain("enough new experts");
   });
 
+  it("are there for anyone in the person's chats, with those of the integrations that are on", async () => {
+    const { threads, seen } = await world([["read_skill", { name: "garden" }]]);
+    expect(seen.flatMap((it) => it.messages).some((it) => String(it.content).includes("Water at dawn."))).toBe(true);
+    const plain = await store.create(OWNER.sub, { partition: "personal" });
+    const kit = threads.skills!;
+    kit.also(async (session) => (session.id === plain.id ? [{ name: "motion:skill-ease", about: "Easing curves for motion design", read: async (file?: string) => file ?? "Ease out." }] : []));
+    const { tools } = (await kit.kit(OWNER.sub, OWNER, plain))!;
+    const use = (name: string, args: object) => tools.find((it) => it.name === name)!.run(JSON.stringify(args), { ownerSub: OWNER.sub, sessionId: plain.id, identity: OWNER });
+    expect(await use("find_skills", { work: "motion design easing" })).toContain("motion:skill-ease");
+    expect(await use("read_skill", { name: "motion:skill-ease" })).toContain("Ease out.");
+    expect(await use("read_skill", { name: "motion:skill-ease", file: "curves.md" })).toContain("curves.md");
+    expect(await use("read_skill", { name: "nope" })).toContain("no skill by that name");
+    expect(await kit.kit(GUEST.sub, GUEST, plain)).toBeNull();
+  });
+
   it("shows nobody else the owner's skills", async () => {
     const { seen, threads, answered } = await world([START, ADD], GUEST);
     expect(seen.flatMap((it) => it.tools)).not.toContain("find_skills");

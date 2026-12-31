@@ -10,7 +10,7 @@ import type { ChatMessage, Gateway, GatewayChunk, StreamOptions } from "../gatew
 import { createProjectStore } from "../projects/store";
 import { agUiTranslator } from "./ag-ui";
 import { bringInTool } from "./bring-in-tool";
-import { createReplies } from "./replies";
+import { type ChatTool, createReplies } from "./replies";
 import { createSessionStore } from "./store";
 
 const client = new PGlite();
@@ -24,7 +24,7 @@ const usage: GatewayChunk = { usage: { inputTokens: 10, outputTokens: 1, costUsd
 type Asked = { who: string; messages: ChatMessage[]; options?: StreamOptions; signal: AbortSignal };
 
 /** `made`: what each one brought in answers. The expert brings `people` in, then says "Together." */
-async function setup({ people = PEOPLE as object[], expert = "design" as ExpertId | null, made = async (it: Asked): Promise<string> => `${it.who}: made it.`, partition = "personal" as "personal" | "work" } = {}) {
+async function setup({ people = PEOPLE as object[], expert = "design" as ExpertId | null, made = async (it: Asked): Promise<string> => `${it.who}: made it.`, partition = "personal" as "personal" | "work", apps = [] as ChatTool[] } = {}) {
   const asked: Asked[] = [];
   const lead: Asked[] = [];
   const gateway: Gateway = {
@@ -39,6 +39,7 @@ async function setup({ people = PEOPLE as object[], expert = "design" as ExpertI
         const turn = { who: who ?? "lead", messages, options, signal };
         if (who) {
           asked.push(turn);
+          if (options?.tools && messages.at(-1)!.role !== "tool") return yield { toolCalls: [{ id: "t", name: options.tools[0]!.name, arguments: "{}" }] };
           const words = await made(turn);
           signal.throwIfAborted();
           yield { text: words };
@@ -52,7 +53,7 @@ async function setup({ people = PEOPLE as object[], expert = "design" as ExpertI
       return { model: "m", routing: "primary", chunks: chunks() };
     },
   };
-  const replies = createReplies(store, gateway, null, [bringInTool(store)]);
+  const replies = createReplies(store, gateway, null, [bringInTool(store)], async () => apps);
   const project = await createProjectStore(db).ensure(ME, "Garden", undefined, partition);
   await createProjectStore(db).update(ME, project.id, { instructions: "Always write in US English." });
   const { id } = await store.create(ME, { partition });
@@ -89,6 +90,18 @@ describe("bringing in others", () => {
     // Counted with the reply that asked: two turns of its own, and three of theirs.
     expect(message.inputTokens).toBe(50);
     expect(Number(message.costUsd)).toBeCloseTo(0.05);
+  });
+
+  it("lets them use what needs nobody's yes, and nothing else", async () => {
+    const used: string[] = [];
+    const app = (name: string, more: Partial<ChatTool> = {}): ChatTool => ({ name, of: "Notion", description: name, parameters: { type: "object" }, run: async () => (used.push(name), "Three taps."), ...more });
+    const { ask, asked, newest } = await setup({ people: [PEOPLE[0]!], apps: [app("notion_make", { ask: { app: "Notion", action: "Make" } }), app("notion_find")] });
+    await ask("Design a date picker.");
+    await soon(async () => expect((await newest()).content).toContain("Together."));
+    expect(asked.map((it) => it.options?.tools?.map((tool) => tool.name))).toEqual([["notion_find"], ["notion_find"]]);
+    expect(used).toEqual(["notion_find"]);
+    expect(asked[1]!.messages.at(-1)).toMatchObject({ role: "tool", content: "Three taps." });
+    expect(crewIn((await newest()).toolCalls![0]!.arguments)![0]!.made).toBe("Flows: made it.");
   });
 
   it("remembers what they made in later messages, quoted", async () => {

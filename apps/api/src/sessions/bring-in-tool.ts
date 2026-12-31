@@ -7,8 +7,8 @@ import type { SessionStore } from "./store";
 
 /**
  * A thread's expert brings in up to three others from its own field, each for one piece of the job (agent roles
- * canvas). They work at the same time, answer only to that expert, and have no tools: they can't change files, ask the
- * person, or bring in anyone themselves. They use the thread's own model and limits, and stop when it's stopped.
+ * canvas). They work at the same time, answer only to that expert, and have what needs nobody's yes: the person's
+ * skills, and what their apps may always do. They can't change files, ask the person, or bring in anyone themselves. They use the thread's own model and limits, and stop when it's stopped.
  */
 
 /** Past this, one that got stuck would hold up the rest. A model on a slow computer takes a few minutes. */
@@ -23,7 +23,7 @@ const ruleFor = (name: string, expert: string) =>
     `You're ${name}, brought in by the ${expert} expert in charge of a thread, for one piece of its job. You're a senior in this.`,
     "Do just that piece. What the thread was asked is quoted first, so you know what it's for. They see only what you answer, so answer with the finished result: the thing itself, not a plan for it, and not a question back.",
     "When there's a real choice, give the options and say which you'd pick and why. Keep it as short as it can be and still be used.",
-    "You can't open files, run anything, or ask the person. Never say you did, and never describe something you weren't shown. If something is missing, assume what's most likely and say what you assumed. If part of it isn't your kind of work, say so in a line at the end.",
+    "Use the tools you have, if any, when your piece needs them. Beyond those you can't open files, run anything, or ask the person. Never say you did, and never describe something you weren't shown. If something is missing, assume what's most likely and say what you assumed. If part of it isn't your kind of work, say so in a line at the end.",
     DATA_RULE,
   ].join("\n");
 
