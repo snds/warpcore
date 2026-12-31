@@ -483,5 +483,15 @@
     "text": "Settings, shortcuts, snippets, and extensions",
     "job": "consequence",
     "without": "People turn it off without knowing their extensions stop coming along."
+  },
+  {
+    "text": "Nothing here called {…}",
+    "job": "state",
+    "without": "An empty list looks like one still loading."
+  },
+  {
+    "text": "{…} is in this chat",
+    "job": "state",
+    "without": "People think the whole project has it, and look for it in vain in another chat."
   }
 ]

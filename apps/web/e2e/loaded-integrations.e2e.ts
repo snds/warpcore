@@ -45,14 +45,14 @@ for (const [name, viewport] of [["desktop", { width: 1280, height: 800 }], ["pho
 
     test("lists what the chat uses, and leaves one out", async ({ page }) => {
       const changes = await open(page, [OPENUI, FORMS]);
-      await page.getByRole("button", { name: "2 integrations: OpenUI, Form Tools" }).click();
-      const list = page.getByRole("list", { name: "Used in this chat" });
-      await expect(list.getByText("Skill, docs")).toBeVisible();
+      await page.getByRole("button", { name: "2 added: OpenUI, Form Tools" }).click();
+      const list = page.getByRole("list", { name: "In this chat" });
+      await expect(list.getByText("The agent found it")).toHaveCount(2);
       await clean(page);
-      await list.getByRole("button", { name: "Leave out Form Tools" }).click();
-      await expect(page.getByRole("button", { name: "Integration: OpenUI", exact: true })).toBeVisible();
+      await list.getByRole("button", { name: "Take out Form Tools" }).click();
+      await expect(page.getByRole("button", { name: "Take out OpenUI", exact: true })).toBeVisible();
       await page.getByRole("button", { name: "Undo" }).click();
-      await expect(page.getByRole("button", { name: "2 integrations: OpenUI, Form Tools" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "2 added: OpenUI, Form Tools" })).toBeVisible();
       expect(changes).toEqual([{ integration: { id: "form-tools", out: true } }, { integration: { id: "form-tools", out: false } }]);
     });
 
@@ -72,10 +72,10 @@ for (const [name, viewport] of [["desktop", { width: 1280, height: 800 }], ["pho
 
 test("shows an integration as soon as a reply picks it up, and nothing before", async ({ page }) => {
   await open(page, null, true);
-  await expect(page.getByRole("button", { name: "Integration: OpenUI" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Take out OpenUI" })).toBeVisible();
 });
 
 test("one left out doesn't show", async ({ page }) => {
   await open(page, [{ ...OPENUI, out: true }]);
-  await expect(page.getByRole("button", { name: /^Integration/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Take out/ })).toHaveCount(0);
 });

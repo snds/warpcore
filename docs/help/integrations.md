@@ -68,7 +68,7 @@ sets every part in it. A part with its own rule makes the group **Custom**.
 When you mention one of an integration's words, the reply follows its skill and can read its files. Your own
 instructions always win over a skill's. Chats only read: they don't run an integration's tools or packages.
 
-The chat's integrations show by the message box. **Leave out** keeps one out of this chat until you name it.
+The chat's integrations show by the message box. Taking one out keeps it out of this chat until you name it.
 
 When your words are close to one of an integration's but don't match, the reply asks if you meant it. **Yes, always**
 makes those words count from now on, on this device. **Just this time** counts them in this chat. It asks once for each

@@ -49,6 +49,13 @@ repos on GitHub** on the account's page. Warpcore reaches only those repos. If a
 
 Removing an account shows what uses it, so you can pick another first.
 
+## Add one to a chat yourself
+
+An agent finds what it needs by itself. To hand it something, press **+** by the message box, then **Tool or skill**, and
+pick an app, an integration, or one of your skills. A name in the message box shows it's there, and its **×** takes it
+out again. If the chat's project doesn't have it, only this chat does, until you press **Add to** and the project's
+name. What an app may do stays as you set it.
+
 ## Connect Linear
 
 Press **Connect** beside Linear, approve on Linear's page, and pick the team that gets the issues. They're filed
