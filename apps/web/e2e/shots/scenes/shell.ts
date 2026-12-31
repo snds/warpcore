@@ -134,7 +134,7 @@ export const scenes: Scene[] = [
     },
   },
   {
-    // The top bar with everything it can carry: spend paused, an update on offer, tasks that need you.
+    // The top bar with everything it can carry: spend paused and tasks that need you, with an update on offer.
     name: "shell-top-bar-paused",
     area: "shell",
     screen: "top-bar-paused",
@@ -163,7 +163,8 @@ export const scenes: Scene[] = [
         // The full sidebar says it; at medium width the sidebar is a rail, and the Spend page says it.
         if (at.size.name === "medium") await expect(page.getByRole("region", { name: "Spend", exact: true }).first()).toContainText("Paused");
         else await expect(page.getByRole("navigation", { name: "Places" }).getByText("Paid models paused")).toBeVisible();
-        await expect(page.getByRole("button", { name: "Settings, update ready" })).toBeVisible();
+        // The tray says the server has an update, so the way into Settings has no mark.
+        await expect(page.getByRole("button", { name: "Settings", exact: true })).toBeVisible();
       }
       await expect(sections.getByRole("link", { name: "Home, 2 need you" })).toBeVisible();
       if (!phone) await expect(page.getByRole("region", { name: "Spend", exact: true }).first().getByRole("group", { name: "Daily cap" })).toContainText("$10.00");

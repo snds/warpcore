@@ -19,6 +19,9 @@ export const projects: Area<ProjectsWorld> = {
   handlers: {
     // Without ?archived=true only the active ones, as the server answers.
     "GET /projects": ({ world, query }) => ({ projects: query.get("archived") === "true" ? world.projects : world.projects.filter((p) => !p.archived) }),
+    // Nothing made in a project's chats, and no factories.
+    "GET /projects/:id/made": () => ({ items: [] }),
+    "GET /projects/:id/factories": () => ({ factories: [] }),
     "GET /pulls": () => ({ pulls: [] }),
     "GET /automations": () => ({ automations: [] }),
     // A project's brain notes: none yet, and nothing proposed.
