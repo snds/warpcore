@@ -93,6 +93,8 @@ function engineEnv(sandbox: SandboxHandle, alias: string): Record<string, string
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
     // A local model wrote MEMORY.md files into the repo, and background work holds a run open after it's done.
     CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
+    // The task carries the repo's guide (repo-guide.ts), the same for every engine.
+    CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1",
     CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1",
     CLAUDE_CODE_DISABLE_CRON: "1",
     DISABLE_TELEMETRY: "1",
