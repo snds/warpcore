@@ -11,6 +11,9 @@ import { accountOf, hosted, useAccounts, useSignIn } from "./accounts";
 import { IssueCount } from "./issues";
 import { notReady, Tile } from "./shared";
 import { changeIntegration, useIntegrations } from "./store";
+import { WaitingForOk } from "../workspace-repo";
+import { onThisComputer } from "../../shell/projects";
+import { useViewer } from "../../shell/status";
 import { wordsFor } from "../models/words";
 import { pausedParts, shortLocation, updatesOf } from "./words";
 
@@ -71,6 +74,7 @@ function IntegrationRow({ i, onProblem }: { i: Integration; onProblem: (words: s
 /** Settings › Integrations (canvas approved 2026-12-27): what's been added, in the order it was. With nothing added, it opens on the lists to add from. */
 export function IntegrationsList() {
   const { phone } = useAppFrame();
+  const here = onThisComputer(useViewer());
   const state = useIntegrations();
   const [problem, setProblem] = useState<string | null>(null);
   const waiting = notReady(state);
@@ -102,6 +106,7 @@ export function IntegrationsList() {
             </>
           } />}
       {problem && <Banner tone="critical" size="compact" title="That didn't change" body={problem} />}
+      {!here && <WaitingForOk />}
       {updates.waiting.length > 0 && (
         <Banner
           tone={updates.decide.length ? "warning" : "info"}
