@@ -47,9 +47,9 @@ mod mac {
     use objc2::{define_class, msg_send, sel, AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly};
     use objc2_app_kit::{
         NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSAutoresizingMaskOptions, NSBezelStyle, NSBox, NSBoxType, NSButton, NSCellImagePosition, NSColor, NSEvent,
-        NSEventModifierFlags, NSImage, NSTitlePosition, NSView,
+        NSEventModifierFlags, NSForegroundColorAttributeName, NSImage, NSTitlePosition, NSView,
     };
-    use objc2_foundation::{NSData, NSPoint, NSRect, NSSize, NSString};
+    use objc2_foundation::{NSData, NSMutableAttributedString, NSPoint, NSRange, NSRect, NSSize, NSString};
 
     /// Warpcore's top row, which the window's buttons are centred in (window.rs `BUTTONS`).
     const HEIGHT: f64 = 48.0;
@@ -175,6 +175,15 @@ mod mac {
             // SAFETY: AppKit's own constants.
             let name = unsafe { if is_dark(color) { NSAppearanceNameDarkAqua } else { NSAppearanceNameAqua } };
             bar.setAppearance(NSAppearance::appearanceNamed(name).as_deref());
+            if let Some(button) = bar.ivars().button.get() {
+                // The system's own words are see-through, too faint on a strong colour. Black or white never is.
+                let words = if is_dark(color) { NSColor::whiteColor() } else { NSColor::blackColor() };
+                let title = NSMutableAttributedString::from_attributed_nsstring(&button.attributedTitle());
+                // SAFETY: a colour is what this name takes, and the range is the whole title.
+                unsafe { title.addAttribute_value_range(NSForegroundColorAttributeName, &words, NSRange::new(0, title.length())) };
+                button.setAttributedTitle(&title);
+                button.setContentTintColor(Some(&words));
+            }
         })
     }
 }
@@ -241,5 +250,7 @@ mod tests {
     fn words_stay_readable_on_the_pages_colour() {
         assert!(is_dark((30, 30, 30)) && is_dark((0, 60, 160)));
         assert!(!is_dark((255, 255, 255)) && !is_dark((255, 200, 0)));
+        // The two the words were too faint on, seen on a Mac on 2026-12-30.
+        assert!(!is_dark((255, 138, 0)) && is_dark((11, 79, 58)));
     }
 }
