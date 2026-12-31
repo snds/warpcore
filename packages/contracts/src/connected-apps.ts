@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { addedByHand, type AddedTool } from "./chat-integration";
 import { parseSourceUrl } from "./sources";
 
 /**
@@ -100,7 +101,7 @@ export const appKey = (url: string): string => (url === GITHUB_URL ? "github" : 
 /** What to call an account nobody has named yet. */
 export const nameOfAccount = (account: Pick<ConnectedAppView, "id" | "account">, all: readonly Pick<ConnectedAppView, "id">[]): string => account.account || `Account ${all.findIndex((it) => it.id === account.id) + 1}`;
 
-export type AccountWhere = { id: string; projectId: string | null };
+export type AccountWhere = { id: string; projectId: string | null; /** What the person put in this chat by hand. */ added?: readonly AddedTool[] | null };
 export type PickableAccount = Pick<ConnectedAppView, "id" | "account" | "usedBy" | "kind" | "onlyProject" | "enabled" | "state">;
 
 export const placeKey = (place: AccountPlace): string => (place.in === "default" ? "default" : `${place.in}:${place.id}`);
@@ -120,17 +121,23 @@ export type PickedAccount<A extends PickableAccount> = { off: boolean; account: 
 export function pickAccount<A extends PickableAccount>(accounts: readonly A[], choices: readonly AccountChoice[], app: string, where: AccountWhere): PickedAccount<A> {
   const choice = (key: string) => choices.find((it) => it.app === app && placeKey(it.place) === key);
   const project = where.projectId ? choice(`project:${where.projectId}`) : undefined;
-  if (project?.account === null) return { off: true, account: null, free: [], ask: [] };
-  const here = accounts.filter((it) => it.enabled && (it.onlyProject === null || it.onlyProject === where.projectId || it.id === project?.account));
-  const chosen = [choice(`chat:${where.id}`), project, choice("default")].map((it) => here.find((a) => a.id === it?.account));
+  // Put in this chat by hand, it's used here whatever the project leaves out.
+  const added = addedByHand(where.added, "app", app);
+  if (project?.account === null && !added) return { off: true, account: null, free: [], ask: [] };
+  const on = accounts.filter((it) => it.enabled);
+  const usual = on.filter((it) => it.onlyProject === null || it.onlyProject === where.projectId || it.id === project?.account);
+  const here = usual.length || !added ? usual : on;
+  const chosen: (A | undefined)[] = [choice(`chat:${where.id}`), project, choice("default")].map((it) => here.find((a) => a.id === it?.account));
+  // With one account there's nothing to ask: adding the app was the yes.
+  if (added && here.length === 1) chosen.push(here[0]);
   // Work accounts and the person's own need a yes, unless the person put them in this place themselves.
   const free = here.filter((it) => chosen.includes(it) || (it.usedBy === "agents" && it.kind !== "work"));
   return { off: false, account: chosen.find((it) => it !== undefined) ?? free[0] ?? null, free, ask: here.filter((it) => !free.includes(it)) };
 }
 
 /** `available` is false when the server can't keep a sign-in (no SOURCES_KEY). */
-export const ConnectedAppsResponse = z.object({ available: z.boolean(), apps: z.array(ConnectedAppView) });
-export type ConnectedAppsResponse = z.infer<typeof ConnectedAppsResponse>;
+export const ConnectedAppsResponse = z.object({ available: z.boolean(), apps: z.array(ConnectedAppView), /** A server that can sign in to GitHub accounts itself. */ gitHub: z.boolean().default(false) });
+export type ConnectedAppsResponse = z.input<typeof ConnectedAppsResponse>;
 
 /** What answers at an address. An app that needs a sign-in tells what it can do only after it. */
 export const FoundApp = z.object({ name: z.string(), url: z.string(), listed: z.boolean(), needsSignIn: z.boolean(), abilities: z.array(AppAbility) });
@@ -141,14 +148,14 @@ export const AddAppResponse = z.union([z.object({ app: ConnectedAppView }), z.ob
 export type AddAppResponse = z.infer<typeof AddAppResponse>;
 
 /** GET /api/connectors/apps/:id/repos: the repos a GitHub account can open, and whether it may change each. */
-export const ReachResponse = z.object({ repos: z.array(z.object({ repo: z.string(), change: z.boolean() })), more: z.boolean() });
+export const ReachResponse = z.object({ repos: z.array(z.object({ repo: z.string(), change: z.boolean() })), more: z.boolean(), /** Where on GitHub the person picks its repos. */ grant: z.url().optional() });
 export type ReachResponse = z.infer<typeof ReachResponse>;
 
 /**
  * GET /api/connectors/apps/works-as: whose GitHub account changes to a repo go in as, from this chat. `picked`: the
  * chat has its own pick. `can`: whether each account may change the repo; one that's missing wasn't asked about, and null means GitHub didn't say.
  */
-export const WorksAsResponse = z.object({ account: z.string().nullable(), picked: z.boolean(), off: z.boolean(), can: z.record(z.string(), z.boolean().nullable()), /** The account that can share the repo with another. */ owner: z.string().nullable() });
+export const WorksAsResponse = z.object({ account: z.string().nullable(), picked: z.boolean(), off: z.boolean(), can: z.record(z.string(), z.boolean().nullable()), /** The account that can share the repo with another. */ owner: z.string().nullable(), /** Where on GitHub the person lets the account change it. */ grant: z.url().nullable().default(null) });
 export type WorksAsResponse = z.infer<typeof WorksAsResponse>;
 /** POST /api/connectors/apps/:id/share: lets this account change a repo another of the person's accounts has. */
 export const ShareRepoRequest = z.object({ repo: z.string().regex(/^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/) }).strict();

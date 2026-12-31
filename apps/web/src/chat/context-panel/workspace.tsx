@@ -12,7 +12,7 @@ import {
   type ContextPanelState,
   type ContextPanelTab,
 } from "@unicron/ui";
-import type { Doc } from "@warpcore/contracts";
+import { isTaskActive, type Doc, type TaskView } from "@warpcore/contracts";
 import { refocusSoon } from "../../shell/focus";
 import { counted } from "../../shell/format";
 import { besideKey, closeBeside, useShownBeside } from "../beside";
@@ -21,7 +21,10 @@ import { chatPlace, PANEL_LABEL, useContextControls, useConversationPanel } from
 import { useChanges, useChatDocs, useChatTasks } from "./data";
 import { PanelSlotsProvider, usePanelParts, type PanelSlots } from "./slots";
 import { changesOf, filesInDiff, shownTabFor, tabsFor, type ContextTab } from "./state";
+import type { CodeAt } from "../../code/code-button";
 import { useRoute } from "../../shell/navigation";
+import { onThisComputer, useProjects } from "../../shell/projects";
+import { useViewer } from "../../shell/status";
 import { repoPath } from "../../tasks/task-words";
 
 // The tabs' bodies load when the panel first shows one, not with the chat: the panel starts as the rail.
@@ -31,6 +34,9 @@ const ArtifactsTab = lazy(() => import("./artifacts-tab").then((m) => ({ default
 const AboutTab = lazy(() => import("./about-tab").then((m) => ({ default: m.AboutTab })));
 const ProjectThreads = lazy(() => import("../../projects/project-threads").then((m) => ({ default: m.ProjectThreads })));
 const AboutProject = lazy(() => import("../../projects/about-project").then((m) => ({ default: m.AboutProject })));
+// Only on this computer, and only in a project's own chat.
+const CodeMode = lazy(() => import("../../code/code-mode").then((m) => ({ default: m.CodeMode })));
+const CodeButton = lazy(() => import("../../code/code-button").then((m) => ({ default: m.CodeButton })));
 // Only where there's no room for the panel beside the chat, so a laptop's first load leaves it out.
 const ContextSheet = lazy(() => import("../context-sheet").then((m) => ({ default: m.ContextSheet })));
 const ContextBody = lazy(() => import("../context-sheet").then((m) => ({ default: m.ContextBody })));
@@ -107,13 +113,15 @@ function besideSizes() {
 /** What every form of the panel shows: this chat's tabs, and the chosen one's body. */
 function useContextContent(sessionId: string | null, showing: boolean, besideShown: string | null) {
   const panel = { ...useConversationPanel(), ...useContextControls() };
-  const { session, repo } = useConversation();
+  const { session, sessions, repo } = useConversation();
   const { tasks } = useChatTasks();
   // Read again when the pane beside the chat closes: what it showed may have changed or been made there.
   const docs = useChatDocs(sessionId, `${panel.tab}:${panel.state}:${showing}:${besideShown}`);
   const projectId = session?.projectId ?? null;
   const route = useRoute();
   const place = chatPlace(session);
+  const here = onThisComputer(useViewer());
+  const project = useProjects(sessions).find((it) => it.id === projectId);
 
   // The work whose changes show. It stays while the agent has another go at it.
   const kept = useRef<string | null>(null);
@@ -147,9 +155,16 @@ function useContextContent(sessionId: string | null, showing: boolean, besideSho
         )}
       </Suspense>
     );
+  // Changes that wait open in the copy they're in. With none, a project's own chat opens the person's folder.
+  const going = (it: TaskView) => it.waiting?.kind === "proposal" || isTaskActive(it.state);
+  const under = work && work.repo && going(work) ? work : null;
+  const folder = place === "project" ? (repo?.remote ?? project?.defaultRepo ?? null) : null;
+  const code: CodeAt | null = !here ? null : under ? { remote: under.repo!.remote, task: under.id, title: session?.title ?? undefined, busy: under.waiting?.kind !== "proposal" } : folder ? { remote: folder } : null;
   const detail = value === "changes" && files > 0 ? counted(files, "file") : value === "files" && repo ? repoPath(repo.remote) : undefined;
   const artifacts = useMemo(() => (docs === null ? null : docs.map((doc: Doc) => ({ title: doc.title, at: doc.updatedAt }))), [docs]);
-  return { tabs, value, body, detail, artifacts };
+  /** A copy goes once its work is sent or discarded. */
+  const gone = (task: string) => tasks?.some((it) => it.id === task && !going(it)) ?? false;
+  return { tabs, value, body, detail, artifacts, code, gone };
 }
 
 /**
@@ -182,24 +197,37 @@ export function ChatWorkspace({ children }: { children: ReactNode }) {
   }, [oldChanges, showChanges]);
   const shownBeside = oldChanges ? null : besideRoute;
   const shownKey = shownBeside ? besideKey(shownBeside) : null;
-  const { tabs, value, body, detail, artifacts } = useContextContent(sessionId, showing, shownKey);
+  const { tabs, value, body, detail, artifacts, code, gone } = useContextContent(sessionId, showing, shownKey);
   // This chat's tasks, read again as the pane closes: a task made or decided there shows in the panel at once.
   const { reload: reloadTasks } = useChatTasks();
+  // Back from code mode: what was saved there joins the changes within a moment.
+  const readAgain = useCallback(() => void setTimeout(reloadTasks, 2_500), [reloadTasks]);
   const hadBeside = useRef(shownKey);
   useEffect(() => {
     if (hadBeside.current !== null && shownKey === null) reloadTasks();
     hadBeside.current = shownKey;
   }, [reloadTasks, shownKey]);
+  // Code mode stays on what it opened, whatever the chat starts meanwhile, until that work ends or the chat changes.
+  const [coding, setCoding] = useState<{ at: CodeAt; chat: string | null; shown: boolean } | null>(null);
+  const inCode = coding && coding.chat === sessionId && !(coding.at.task && gone(coding.at.task)) ? coding : null;
+  const leaveCode = useCallback(() => {
+    setCoding((now) => (now?.shown ? { ...now, shown: false } : now));
+    readAgain();
+  }, [readAgain]);
+  // The chat beside the code can point at something in the app: a file's changes, a doc. It's there, so go there.
+  const { n: asked } = panel.changes;
+  useEffect(() => setCoding((now) => (now?.shown ? { ...now, shown: false } : now)), [asked, shownKey]);
   const { setTab, setOpen, placement, ask } = panel;
   const openOn = useCallback(
     (tab: ContextTab) => {
       setTab(tab);
+      leaveCode();
       if (placement === "beside") {
         ask("show");
         refocusSoon(FOCUS.tab);
       } else if (placement === "sheet") setOpen(true);
     },
-    [ask, placement, setOpen, setTab],
+    [ask, leaveCode, placement, setOpen, setTab],
   );
   const reach = useMemo<ContextReach>(() => ({ tabs, artifacts, openOn }), [artifacts, openOn, tabs]);
   const [sizes] = useState(paneSizes);
@@ -262,7 +290,26 @@ export function ChatWorkspace({ children }: { children: ReactNode }) {
         onValueChange={(next) => panel.setTab(next as ContextTab)}
         // The title row's toggle shows and hides it (TH.5): one way, so no collapse button of its own.
         collapsible={false}
-        actions={<IconButton icon={fullScreen ? "minimize" : "maximize"} size="icon-sm" label={fullScreen ? "Exit full screen" : "Full screen"} onClick={() => setFull(!fullScreen)} />}
+        actions={
+          <>
+            {code ? (
+              <Suspense fallback={null}>
+                <CodeButton
+                  key={code.task ?? code.remote}
+                  {...code}
+                  kept={inCode !== null}
+                  onOpen={() => {
+                    // Full screen has no chat in it, and code mode shows the chat.
+                    setFull(false);
+                    // Work that's going on can't be opened yet, so it's back to what was open.
+                    setCoding({ at: (code.busy && inCode?.at) || code, chat: sessionId, shown: true });
+                  }}
+                />
+              </Suspense>
+            ) : null}
+            <IconButton icon={fullScreen ? "minimize" : "maximize"} size="icon-sm" label={fullScreen ? "Exit full screen" : "Full screen"} onClick={() => setFull(!fullScreen)} />
+          </>
+        }
         toolbar={toolbar}
         foot={panelFoot}
         flush={wide}
@@ -273,7 +320,16 @@ export function ChatWorkspace({ children }: { children: ReactNode }) {
   );
   const elsewhere = { tabs, value, body, detail, head, toolbar, foot: panelFoot };
 
-  const reached = (node: ReactNode) => <ContextReachContext.Provider value={reach}>{node}</ContextReachContext.Provider>;
+  const reached = (node: ReactNode) => (
+    <ContextReachContext.Provider value={reach}>
+      {node}
+      {inCode ? (
+        <Suspense fallback={null}>
+          <CodeMode key={inCode.at.task ?? inCode.at.remote} at={inCode.at} shown={inCode.shown} onLeave={leaveCode} onGone={() => setCoding(null)} />
+        </Suspense>
+      ) : null}
+    </ContextReachContext.Provider>
+  );
 
   if (shownBeside && sessionId !== null && shownKey !== null) {
     const phone = widthClass === "compact" || short;

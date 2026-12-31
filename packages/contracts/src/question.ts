@@ -22,15 +22,25 @@ const signInQuestion = ({ integration, name, why }: SignInAsk): Question => ({ q
 /** The app's own question, when work needs accounts that aren't there. Everything missing is asked for at once. */
 export const CONNECT_TOOL = "ask_to_connect";
 export const CONNECTED = "Connected";
+/** The person has it and the project doesn't: give it to the project, or to this chat alone. */
+export const USE_IT = "Use it";
+export const onlyHere = (thread: boolean | undefined) => (thread ? "Only in this thread" : "Only in this chat");
 export const GO_ON = "Start with what it can reach";
 const COUNT = ["", "One", "Two", "Three", "Four"];
-export const connectVerb = ({ account, had }: Pick<ConnectAsk["needs"][number], "account" | "had">) => (account ? "Reconnect" : had.length ? "Add account" : "Connect");
+export const connectVerb = ({ account, had, outOf }: Pick<ConnectAsk["needs"][number], "account" | "had" | "outOf">) => (outOf ? USE_IT : account ? "Reconnect" : had.length ? "Add account" : "Connect");
 function connectQuestion(ask: ConnectAsk): Question {
   const [first] = ask.needs;
   const one = ask.needs.length === 1;
+  if (one && first!.outOf) return { question: `Use ${first!.name} in ${first!.outOf}?`, choices: [{ label: USE_IT }, { label: onlyHere(ask.thread) }, { label: NOT_NOW }], recommended: USE_IT, connect: ask };
   const question = !one ? `${COUNT[ask.needs.length]} connections are missing for this` : first!.account ? `Reconnect ${first!.name}?` : first!.had.length ? `Add another ${first!.name} account?` : `Connect ${first!.name}?`;
   return { question, choices: [{ label: CONNECTED }, ...(one ? [] : [{ label: GO_ON }]), { label: NOT_NOW }], connect: ask };
 }
+
+/** The app's own question, when a job needs a field nobody has skills for. Its call keeps a `SkillOffer`. */
+export const OFFER_SKILLS_TOOL = "offer_skills";
+export const SkillOffer = z.object({ offer: z.string().uuid(), field: words(40) });
+export const MAKE_SKILLS = "Make them";
+const offerQuestion = ({ field }: z.infer<typeof SkillOffer>): Question => ({ question: `There are no skills for ${field} yet. Make some?`, choices: [{ label: MAKE_SKILLS }, { label: NOT_NOW }] });
 
 const ELSE = /^(something else|other|none of (these|the above)|somewhere else)\.?$/i;
 
@@ -53,7 +63,7 @@ export function readQuestion(raw: unknown): Question | null {
 
 /** The question a message asks, by the calls kept on it. */
 export function questionIn(toolCalls: readonly { id: string; name: string; arguments: string }[] | null | undefined): (Question & { callId: string }) | null {
-  const call = toolCalls?.find((it) => it.name === ASK_PERSON_TOOL || it.name === SIGN_IN_TOOL || it.name === CONNECT_TOOL);
+  const call = toolCalls?.find((it) => it.name === ASK_PERSON_TOOL || it.name === SIGN_IN_TOOL || it.name === CONNECT_TOOL || it.name === OFFER_SKILLS_TOOL);
   if (!call) return null;
   try {
     const args: unknown = JSON.parse(call.arguments);
@@ -64,6 +74,10 @@ export function questionIn(toolCalls: readonly { id: string; name: string; argum
     if (call.name === CONNECT_TOOL) {
       const ask = ConnectAsk.safeParse(args).data;
       return ask ? { ...connectQuestion(ask), callId: call.id } : null;
+    }
+    if (call.name === OFFER_SKILLS_TOOL) {
+      const offer = SkillOffer.safeParse(args).data;
+      return offer ? { ...offerQuestion(offer), callId: call.id } : null;
     }
     const question = readQuestion(args);
     return question && { ...question, callId: call.id };

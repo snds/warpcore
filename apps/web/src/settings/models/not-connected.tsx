@@ -2,14 +2,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, IconTile, ListRow, SectionHeader } from "@unicron/ui";
 import type { ProviderInfo } from "@warpcore/contracts";
 import { ThisComputer } from "@warpcore/contracts/this-computer";
-import { apiRequest } from "../../chat/api";
+import { api, apiRequest } from "../../chat/api";
 import { settingsPath } from "../../chat/route";
 import { meta } from "../../shell/format";
+import { openSignIn } from "../../shell/open-sign-in";
 import { navigate } from "../../shell/navigation";
 import { useToast } from "../../shell/toasts";
 import { Busy, planRow, PLAN_KEYS, PLANS, Small, type PlanKey } from "./plan-rows";
-import { loadProviders } from "./providers-store";
-import { PLAN_WORDS, rowName, TRAINS, wordsFor } from "./words";
+import { applyProviders, loadProviders } from "./providers-store";
+import { ON_SERVER, PLAN_WORDS, rowName, TRAINS, wordsFor } from "./words";
 
 /** While a browser or a download is under way, how often this asks how it's going. */
 const POLL_MS = 1_500;
@@ -43,7 +44,7 @@ export function NotConnected({ providers, canEdit }: { providers: ProviderInfo[]
   useEffect(() => {
     if (!page || !wantsPage.current) return;
     wantsPage.current = false;
-    window.location.assign(page);
+    void openSignIn(page);
   }, [page]);
 
   const ask = (path: string) => void apiRequest(ThisComputer, `/this-computer/${path}`, {}).then(setNow, (err: unknown) => toast("That didn't start", { description: wordsFor(err) }));
@@ -70,7 +71,7 @@ export function NotConnected({ providers, canEdit }: { providers: ProviderInfo[]
               claude.state === "installing" ? (
                 <Busy>Installing</Busy>
               ) : claude.state === "signing-in" ? (
-                claude.signInUrl ? <Small onClick={() => window.location.assign(claude.signInUrl!)}>Open the page again</Small> : <Busy>Starting</Busy>
+                claude.signInUrl ? <Small onClick={() => void openSignIn(claude.signInUrl!)}>Open the page again</Small> : <Busy>Starting</Busy>
               ) : (
                 <Small aria-label={`${claude.state === "missing" ? "Install" : "Sign in"}: Claude Code`} onClick={() => ask(claude.state === "missing" ? "claude-code/install" : "claude-code/sign-in")}>
                   {claude.state === "missing" ? "Install" : "Sign in"}
@@ -82,7 +83,7 @@ export function NotConnected({ providers, canEdit }: { providers: ProviderInfo[]
         {canEdit &&
           now &&
           PLAN_KEYS.filter((key) => now[key].state !== "ready").map((key) => {
-            const row = planRow(key, now[key], { signIn: () => signIn(key), openAgain: () => window.location.assign(now[key].signInUrl!) });
+            const row = planRow(key, now[key], { signIn: () => signIn(key), openAgain: () => void openSignIn(now[key].signInUrl!) });
             return <ListRow key={key} render={<li />} data-plan={PLANS[key].id} metaStyle="plain" leading={<IconTile icon="chat" size="m" />} title={PLANS[key].title} meta={row.meta} detail={row.detail} action={row.end} />;
           })}
         {keyed.map((it) => (
@@ -93,11 +94,18 @@ export function NotConnected({ providers, canEdit }: { providers: ProviderInfo[]
             metaStyle="plain"
             leading={<IconTile icon={it.baseUrl ? "laptop" : "cloud"} size="m" />}
             title={it.label}
-            meta={meta(PLAN_WORDS[it.plan], it.trains && TRAINS)}
+            meta={meta(PLAN_WORDS[it.plan], it.onServer && ON_SERVER, it.trains && TRAINS)}
             action={
-              <Button id={`provider-row-${it.id}`} variant="secondary" size="sm" aria-label={rowName(it, canEdit)} onClick={() => navigate(settingsPath("models", it.id))}>
-                {canEdit && !it.connected ? "Connect" : "Open"}
-              </Button>
+              // It's signed in already, so there's nothing to paste: one press and it answers again.
+              it.onServer && canEdit && !it.connected ? (
+                <Small aria-label={rowName(it, canEdit)} onClick={() => void api.restoreProviders(it.id).then(applyProviders, (err: unknown) => toast("That didn't connect", { description: wordsFor(err) }))}>
+                  Connect
+                </Small>
+              ) : (
+                <Button id={`provider-row-${it.id}`} variant="secondary" size="sm" aria-label={rowName(it, canEdit)} onClick={() => navigate(settingsPath("models", it.id))}>
+                  {canEdit && !it.connected ? "Connect" : "Open"}
+                </Button>
+              )
             }
           />
         ))}

@@ -6,6 +6,7 @@ import type { Db } from "../db/client";
 import { accountChoices, connectedApps, type StoredTool } from "../db/schema";
 import type { Sealer } from "../sources/seal";
 import type { GitHubAccounts } from "../local/tools/accounts";
+import type { ServerGitHub } from "./github-server";
 import { call, endSignIn, look, NeedsSignIn, signInProvider, startSignIn, type Seen, type SignIn } from "./mcp";
 import { pick, placeKey, placeOf, type Picked, type Where } from "./pick";
 import { whoIn, whoTool } from "./who";
@@ -17,7 +18,7 @@ const SIGN_IN_MS = 15 * 60_000;
 const MAX_WAITING = 50;
 const MAX_APPS = 30;
 
-export type AppRefusal = "not_found" | "no_answer" | "too_many" | "unavailable" | "no_browser" | "not_shared";
+export type AppRefusal = "not_found" | "no_answer" | "too_many" | "unavailable" | "no_browser" | "not_shared" | "no_code";
 export class AppError extends Error {
   constructor(readonly code: AppRefusal) {
     super(code);
@@ -28,7 +29,7 @@ export class AppError extends Error {
 type For = { id: string | null; project: string | null };
 type Waiting = For & { ownerSub: string; url: string; rules: AbilityRules; back: string | undefined; until: number; another: boolean; finish: (back: URLSearchParams) => Promise<{ signIn: SignIn; seen: Seen }> };
 
-const view = (row: Row): ConnectedAppView => ({
+export const viewOf = (row: Row): ConnectedAppView => ({
   id: row.id,
   name: row.name,
   url: row.url,
@@ -36,7 +37,7 @@ const view = (row: Row): ConnectedAppView => ({
   usedBy: row.usedBy,
   kind: row.kind,
   onlyProject: row.onlyProject,
-  listed: listedApp(row.url) !== null,
+  listed: row.url === GITHUB_URL || listedApp(row.url) !== null,
   enabled: row.enabled,
   state: row.needsSignIn ? "needs_signin" : "connected",
   rules: row.rules,
@@ -51,8 +52,8 @@ const nameOf = (url: string, seen: Seen | null) => listedApp(url)?.name ?? seen?
  * Settings › Connectors: each person's own apps. An app joins the list only once its sign-in finishes, so one given
  * up on leaves nothing behind.
  */
-export function createConnectedApps(options: { db: Db; sealer: Sealer | null; redirectUrl: string; fetchFn: typeof fetch; now?: () => number; /** This computer's GitHub accounts, listed with the rest. */ gitHub?: GitHubAccounts | null }) {
-  const { db, sealer, redirectUrl, fetchFn, gitHub = null } = options;
+export function createConnectedApps(options: { db: Db; sealer: Sealer | null; redirectUrl: string; fetchFn: typeof fetch; now?: () => number; /** This computer's GitHub accounts, listed with the rest. */ gitHub?: GitHubAccounts | null; /** A server's, which are rows here like any app's. */ serverGitHub?: ServerGitHub | null }) {
+  const { db, sealer, redirectUrl, fetchFn, gitHub = null, serverGitHub = null } = options;
   const now = options.now ?? Date.now;
   const waiting = new Map<string, Waiting>();
   /** One use of an app at a time, so two can't both spend the same refresh token. */
@@ -117,7 +118,7 @@ export function createConnectedApps(options: { db: Db; sealer: Sealer | null; re
       ? await db.update(connectedApps).set({ ...values, ...(row.account || !who ? {} : { account: who }) }).where(eq(connectedApps.id, row.id)).returning()
       : await db.insert(connectedApps).values({ ownerSub, url, rules, onlyProject: project, account: who ?? "", enabled: had[0]?.enabled ?? true, usedBy, createdAt: values.updatedAt, ...values }).returning();
     if (!kept) throw new AppError("not_found");
-    return view(kept);
+    return viewOf(kept);
   }
 
   const answers = async <T>(work: Promise<T>): Promise<T> => {
@@ -150,9 +151,11 @@ export function createConnectedApps(options: { db: Db; sealer: Sealer | null; re
 
   return {
     available: sealer !== null,
+    /** This server signs in to GitHub accounts itself. */
+    signsInToGitHub: serverGitHub !== null,
 
     async list(ownerSub: string): Promise<ConnectedAppView[]> {
-      return (await db.select().from(connectedApps).where(eq(connectedApps.ownerSub, ownerSub)).orderBy(asc(connectedApps.createdAt))).map(view).concat((await gitHub?.list()) ?? []);
+      return (await db.select().from(connectedApps).where(eq(connectedApps.ownerSub, ownerSub)).orderBy(asc(connectedApps.createdAt))).map(viewOf).concat((await gitHub?.list()) ?? []);
     },
 
     /** What's at an address, before anything is added. */
@@ -167,6 +170,10 @@ export function createConnectedApps(options: { db: Db; sealer: Sealer | null; re
     /** Signs in to the app's account, or with `another` to one more. */
     async add(ownerSub: string, url: string, rules?: AbilityRules, back?: string, more: { another?: boolean | undefined; project?: string | undefined } = {}) {
       if (url === GITHUB_URL && gitHub) return gitHubSignIn();
+      if (url === GITHUB_URL && serverGitHub) {
+        if ((await db.$count(connectedApps, eq(connectedApps.ownerSub, ownerSub))) >= MAX_APPS) throw new AppError("too_many");
+        return serverGitHub.signIn(ownerSub, more.project ?? null);
+      }
       const [first] = await at(ownerSub, url);
       const had = more.another ? undefined : first;
       if (!had && (await db.$count(connectedApps, eq(connectedApps.ownerSub, ownerSub))) >= MAX_APPS) throw new AppError("too_many");
@@ -177,6 +184,10 @@ export function createConnectedApps(options: { db: Db; sealer: Sealer | null; re
       if (await gitHub?.has(id)) return gitHubSignIn();
       const row = await mine(ownerSub, id);
       if (!row) throw new AppError("not_found");
+      if (row.url === GITHUB_URL) {
+        if (!serverGitHub) throw new AppError("unavailable");
+        return serverGitHub.signIn(ownerSub, null);
+      }
       // The same registration, so the app doesn't list Warpcore twice.
       return connect(ownerSub, row.url, row.rules, { id: row.id, project: null }, registration(row), back);
     },
@@ -212,11 +223,12 @@ export function createConnectedApps(options: { db: Db; sealer: Sealer | null; re
         .where(and(eq(connectedApps.ownerSub, ownerSub), eq(connectedApps.id, id)))
         .returning();
       if (!row) throw new AppError("not_found");
-      return view(row);
+      return viewOf(row);
     },
 
     /** Whose GitHub account a chat's changes to a repo go in as. */
-    async worksOn(repo: string, where: Where, all: boolean): Promise<WorksAsResponse> {
+    async worksOn(ownerSub: string, repo: string, where: Where, all: boolean): Promise<WorksAsResponse> {
+      if (serverGitHub) return serverGitHub.worksOn(ownerSub, repo, where, await choices(ownerSub), all);
       if (!gitHub) throw new AppError("not_found");
       return gitHub.worksOn(repo, where, all);
     },
@@ -227,9 +239,10 @@ export function createConnectedApps(options: { db: Db; sealer: Sealer | null; re
     },
 
     /** What a GitHub account can open. */
-    async reach(id: string): Promise<ReachResponse> {
-      if (!(await gitHub?.has(id))) throw new AppError("not_found");
-      const found = await gitHub!.reach(id);
+    async reach(ownerSub: string, id: string): Promise<ReachResponse> {
+      const here = await gitHub?.has(id);
+      if (!here && (await mine(ownerSub, id))?.url !== GITHUB_URL) throw new AppError("not_found");
+      const found = here ? await gitHub!.reach(id) : await serverGitHub?.reach(ownerSub, id);
       if (!found) throw new AppError("no_answer");
       return found;
     },
@@ -241,6 +254,8 @@ export function createConnectedApps(options: { db: Db; sealer: Sealer | null; re
       if (going && (await at(ownerSub, going.url)).length > 1) await db.update(accountChoices).set({ accountId: null }).where(and(eq(accountChoices.ownerSub, ownerSub), eq(accountChoices.accountId, id), like(accountChoices.place, "project:%")));
       const [row] = await db.delete(connectedApps).where(and(eq(connectedApps.ownerSub, ownerSub), eq(connectedApps.id, id))).returning();
       if (!row) throw new AppError("not_found");
+      // GitHub ends a sign-in only for an app with a secret, and Warpcore has none. Forgetting it is what's left.
+      if (row.url === GITHUB_URL) return;
       let signIn: SignIn | null = null;
       try {
         signIn = open(row);

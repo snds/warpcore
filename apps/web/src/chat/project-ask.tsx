@@ -235,6 +235,12 @@ export function IncomingAsk({ message, link }: { message: Message; link: ThreadL
   return (
     <div data-message-id={message.id}>
       <Card projectId={from?.projectId ?? null} title={`${link.project ?? "Another project"} asks`} standing={clockTime(message.createdAt)} words={<Words>{message.content}</Words>}>
+        {link.goal && (
+          <p className="flex items-center gap-2 type-ui text-text-secondary">
+            <Icon name="flag" size="sm" />
+            <span className="min-w-0 wrap-anywhere">{`Part of a shared goal: ${link.goal}`}</span>
+          </p>
+        )}
         {from && (
           <a href={sessionPath(from.id)} className="flex max-w-full items-center gap-2 self-start rounded-md type-ui text-text-secondary hover:text-text-body">
             <Icon name="chat" size="sm" />

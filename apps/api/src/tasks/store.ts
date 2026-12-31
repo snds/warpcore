@@ -1,9 +1,11 @@
 import { and, asc, desc, eq, gt, inArray, isNotNull, lt, sql } from "drizzle-orm";
 import { type Checkpoint, type CreateTaskRequest, draftPlan, recapOf, STATE_LOOK, workStateOf, type EngineEvent, isPermissionQuestion, parseAsk, type TaskLifecycleEvent, type TaskRunState, type TaskTraceEntry, type TaskView, taskTitle } from "@warpcore/contracts";
+import type { OwnExpert } from "@warpcore/contracts/project-asks";
 import type { Db } from "../db/client";
 import { contextView, type StoredContext } from "../workspace/context";
-import { projects, sessions, type StoredWaiting, taskAllowances, taskEvents, tasks } from "../db/schema";
+import { experts, projects, sessions, type StoredWaiting, taskAllowances, taskEvents, tasks } from "../db/schema";
 import { createProjectStore } from "../projects/store";
+import { isPlainYes } from "./work-tools";
 
 export type TaskRow = typeof tasks.$inferSelect;
 export type TaskEvent = EngineEvent | TaskLifecycleEvent;
@@ -77,6 +79,7 @@ function baseView(row: TaskRow, session: { sessionTitle: string | null; projectT
               files: waiting.files,
               applyBlocked: apply ? apply.blockedFor(row) : "Accept isn't set up on this server. Save the patch to apply it yourself.",
               applyAs: apply?.conductFor(row) ?? null,
+              ...(waiting.reviews && { reviews: waiting.reviews }),
             },
     outcome: row.outcome,
     resolution: row.resolution === "rejected" || row.resolution === "applied" ? row.resolution : null,
@@ -160,13 +163,15 @@ export function createTaskStore(db: Db) {
     },
 
     /** The runner's view: no owner check, since it only ever has ids it was given by an owner's request. */
-    async load(id: string): Promise<(TaskRow & { projectTag: string | null }) | null> {
+    async load(id: string): Promise<(TaskRow & { projectTag: string | null; /** What the person says of all work in its project. */ projectInstructions: string; /** Who's in charge of the chat it's for. */ expert: string | null; /** When it's one the person added: what it is. */ ownExpert: (Pick<OwnExpert, "name" | "covers" | "words"> & { skills: string[] }) | null }) | null> {
       const [row] = await db
-        .select({ task: tasks, projectTag: tagOf })
+        .select({ task: tasks, projectTag: tagOf, projectInstructions: projects.instructions, expert: sessions.expert, own: { name: experts.name, covers: experts.covers, words: experts.words, skills: experts.skills } })
         .from(tasks)
         .innerJoin(projects, eq(projects.id, tasks.projectId))
+        .leftJoin(sessions, eq(sessions.id, tasks.sessionId))
+        .leftJoin(experts, and(eq(sql`${experts.id}::text`, sessions.expert), eq(experts.ownerSub, tasks.ownerSub)))
         .where(eq(tasks.id, id));
-      return row ? { ...row.task, projectTag: row.projectTag } : null;
+      return row ? { ...row.task, projectTag: row.projectTag, projectInstructions: row.projectInstructions, expert: row.expert, ownExpert: row.own } : null;
     },
 
     async list(ownerSub: string, filter: { sessionId?: string; states?: StoredState[] } = {}) {
@@ -249,6 +254,32 @@ export function createTaskStore(db: Db) {
         .where(eq(tasks.id, id));
     },
 
+    /** How often its changes went back to it since the person last said something. */
+    async sentBack(id: string): Promise<number> {
+      const rows = await db.select({ event: taskEvents.event }).from(taskEvents).where(and(eq(taskEvents.taskId, id), inArray(sql`${taskEvents.event}->>'type'`, ["reviewed", "went_on"]))).orderBy(desc(taskEvents.seq)).limit(20);
+      const mine = rows.map((it) => it.event as TaskEvent);
+      const spoke = mine.findIndex((it) => it.type === "went_on");
+      return mine.slice(0, spoke < 0 ? mine.length : spoke).filter((it) => it.type === "reviewed" && it.sentBack).length;
+    },
+
+    /** Changes by hand, only while the ones they were made to still wait. */
+    async edit(id: string, was: string, change: Pick<TaskRow, "diff" | "waiting">): Promise<boolean> {
+      const rows = await db
+        .update(tasks)
+        .set({ ...change, updatedAt: sql`now()` })
+        .where(and(eq(tasks.id, id), eq(tasks.state, "needs_you"), eq(tasks.diff, was)))
+        .returning({ id: tasks.id });
+      return rows.length > 0;
+    },
+
+    /** Files the person changed themselves since they last said something. */
+    async editedByHand(id: string): Promise<string[]> {
+      const rows = await db.select({ event: taskEvents.event }).from(taskEvents).where(and(eq(taskEvents.taskId, id), inArray(sql`${taskEvents.event}->>'type'`, ["edited", "went_on"]))).orderBy(desc(taskEvents.seq)).limit(200);
+      const mine = rows.map((it) => it.event as TaskEvent);
+      const spoke = mine.findIndex((it) => it.type === "went_on");
+      return [...new Set(mine.slice(0, spoke < 0 ? mine.length : spoke).flatMap((it) => (it.type === "edited" ? [it.path] : [])))];
+    },
+
     async append(id: string, event: TaskEvent): Promise<void> {
       const [row] = await db
         .update(tasks)
@@ -256,6 +287,14 @@ export function createTaskStore(db: Db) {
         .where(eq(tasks.id, id))
         .returning({ seq: tasks.lastSeq });
       if (row) await db.insert(taskEvents).values({ taskId: id, seq: row.seq, event });
+    },
+
+    /** The question the person said yes to, this once, right before the newest run. Null when that isn't why it runs. */
+    async lastYes(id: string): Promise<{ id: string; question: string } | null> {
+      const rows = await db.select({ seq: taskEvents.seq, event: taskEvents.event }).from(taskEvents).where(and(eq(taskEvents.taskId, id), inArray(sql`${taskEvents.event}->>'type'`, ["needs_input", "answered", "started"]))).orderBy(desc(taskEvents.seq)).limit(3);
+      const [began, said, asked] = rows.map((it) => it.event as TaskEvent);
+      if (began?.type !== "started" || said?.type !== "answered" || asked?.type !== "needs_input") return null;
+      return said.how === "once" || (said.how === "reply" && isPlainYes(said.answer)) ? { id: `${id}:${rows[1]!.seq}`, question: asked.question } : null;
     },
 
     /** Questions whose wait has run out, for the safe answer. */
@@ -273,6 +312,12 @@ export function createTaskStore(db: Db) {
         .select({ id: tasks.id, state: tasks.state })
         .from(tasks)
         .where(inArray(tasks.state, ["queued", "running"]));
+    },
+
+    /** Every task that isn't over, whose copy of its repo is still wanted. */
+    async open(): Promise<string[]> {
+      const rows = await db.select({ id: tasks.id }).from(tasks).where(inArray(tasks.state, ["queued", "running", "paused", "needs_you"]));
+      return rows.map((row) => row.id);
     },
 
     /** Held for a game, oldest first, to go on when it ends. */

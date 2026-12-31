@@ -2,6 +2,9 @@
 :root {
   --c-artifact-min-height: 6rem;
   --c-artifact-max-height: 70dvh;
+  /* A picture of something made: drawn at this size (a phone's width), then scaled to its card. */
+  --c-made-sheet-width: 25rem;
+  --c-made-sheet-height: 15.625rem;
 }
 
 .artifact-frame {
@@ -14,4 +17,11 @@
 /* In the beside pane, which scrolls: as tall as the page says. */
 .artifact-frame[data-fill] {
   max-height: none;
+}
+
+/* In a picture: one size, whatever the page says. */
+.artifact-frame[data-picture] {
+  min-height: 0;
+  max-height: none;
+  height: var(--c-made-sheet-height);
 }

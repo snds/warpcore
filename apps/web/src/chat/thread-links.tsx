@@ -1,6 +1,8 @@
 import { Icon, StatusDot, statusDotCopy, type StatusDotKind } from "@unicron/ui";
 import type { Session, ThreadLink } from "@warpcore/contracts";
 import { useConversation } from "./conversation-state";
+import { expertIn } from "./expert-icons";
+import { useOwnExperts } from "./own-experts";
 import { sessionPath } from "./route";
 import { UNTITLED_CHAT } from "./title";
 
@@ -20,12 +22,15 @@ export function threadStanding(thread: Session | undefined): StatusDotKind | "fi
  */
 export function ThreadLinks({ threads, way, theirs = false }: { threads: readonly ThreadLink[]; way: ThreadLink["way"]; /** Over a message on the person's side. */ theirs?: boolean }) {
   const { sessions } = useConversation();
+  const expertsOf = threads.map((it) => sessions.find((one) => one.id === it.id)?.expert);
+  const own = useOwnExperts(expertsOf.some((id) => id && !expertIn(id)));
   const shown = threads.filter((it) => it.way === way);
   if (shown.length === 0) return null;
   return (
     <ul aria-label={way === "from" ? "From" : "Threads"} data-thread-links={way} className={`flex min-w-0 flex-col ${theirs ? "items-end" : "items-start"}`}>
       {shown.map(({ id, title }) => {
         const thread = sessions.find((it) => it.id === id);
+        const expert = expertIn(thread?.expert, own);
         const standing = way === "started" ? threadStanding(thread) : null;
         const line = (
           <>
@@ -33,8 +38,11 @@ export function ThreadLinks({ threads, way, theirs = false }: { threads: readonl
             <svg aria-hidden width="16" height="28" viewBox="0 0 16 28" fill="none" stroke="currentColor" className="shrink-0 opacity-50">
               <path d={way === "from" ? "M4 28v-8q0-6 6-6h6" : "M4 0v8q0 6 6 6h6"} />
             </svg>
-            <Icon name="chat" size="sm" />
-            <span className="truncate">{thread?.title?.trim() || title || UNTITLED_CHAT}</span>
+            <Icon name={expert?.icon ?? "chat"} size="sm" />
+            <span className="truncate">
+              {thread?.title?.trim() || title || UNTITLED_CHAT}
+              {expert && <span className="sr-only">{expert.name}</span>}
+            </span>
             {standing === "finished" ? <Icon name="checkmark" size="sm" /> : standing ? <StatusDot kind={standing} /> : null}
             {standing === "working" && thread?.waitingFor?.length ? (
               <span className="shrink-0 type-caption">{`Waiting for ${thread.waitingFor.join(", ")}`}</span>

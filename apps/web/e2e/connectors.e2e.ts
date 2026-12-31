@@ -13,7 +13,8 @@ async function open(page: Page, more: Partial<World> = {}) {
   await page.route("**/api/**", (r) => {
     const path = new URL(r.request().url()).pathname.replace("/api", "");
     const method = r.request().method();
-    if (method !== "GET") world.asked.push(`${method} ${path}`);
+    // Settings > Sync asks behind every page; what's counted here is what this page asks for.
+    if (method !== "GET" && path !== "/sync/choices") world.asked.push(`${method} ${path}`);
     const json = (body: unknown, status = 200) => r.fulfill({ status, json: body });
     if (path === "/health") return json({ ok: true });
     if (path === "/me") return json({ identity: { email: world.here ? "you@this-computer.local" : "viewer@example.com", sub: "local" } });

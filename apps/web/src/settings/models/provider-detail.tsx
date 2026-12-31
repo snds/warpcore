@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   AdaptiveDialog,
   AppFrameColumn,
@@ -24,7 +24,8 @@ import { useConversation } from "../../chat/conversation-state";
 import { modelName } from "../../chat/provenance";
 import { DetailChrome } from "../../shell/detail-chrome";
 import { meta } from "../../shell/format";
-import { applyProviders, useProviders } from "./providers-store";
+import { openSignIn } from "../../shell/open-sign-in";
+import { applyProviders, loadProviders, useProviders } from "./providers-store";
 import { ACCOUNT_ID, disconnectEffects, KEY_SAVED, PLAN_WORDS, READ_ONLY, TRAINS, wordsFor } from "./words";
 import { KeyLine } from "./key-line";
 import { AgentLimits } from "./agent-limits";
@@ -33,6 +34,8 @@ import { useViewer } from "../../shell/status";
 import { useFieldCheck, NAME_NEEDED } from "../../layout/field-check";
 
 type Busy = null | "connect" | "save" | "signin";
+/** How often a sign-in open in the browser is looked at. */
+const AWAY_MS = 2_000;
 type Asking = null | "disconnect" | "remove" | "discard";
 
 const isPlan = (value: string): value is ProviderPlan => value === "free" || value === "paid";
@@ -75,7 +78,7 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
   const formId = useId();
   const nameField = useRef<HTMLInputElement>(null);
   const top = useRef<HTMLDivElement>(null);
-  const [mode, setMode] = useState<"connect" | "edit">(provider.connected || provider.custom ? "edit" : "connect");
+  const [mode, setMode] = useState<"connect" | "edit">(provider.connected || provider.custom || provider.onServer ? "edit" : "connect");
   const [pasting, setPasting] = useState(false);
   const [replacing, setReplacing] = useState(false);
   const [key, setKey] = useState("");
@@ -84,6 +87,8 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
   const [models, setModels] = useState(() => Object.fromEntries(provider.aliases.map((a) => [a.alias, a.model])));
   const [plan, setPlan] = useState(provider.plan);
   const [busy, setBusy] = useState<Busy>(null);
+  /** Signing in, in the person's browser. */
+  const [away, setAway] = useState(false);
   const [keyError, setKeyError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [planError, setPlanError] = useState<string | null>(null);
@@ -92,6 +97,8 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
 
   // Signed in with its own program, or running on this computer: there's no key to replace.
   const noKey = provider.keysUrl === "";
+  // Connected and changed on the server, so here it's only used or not.
+  const there = provider.onServer === true;
   const stacked = screen;
   const keyShown = mode === "connect" ? !provider.signIn || pasting : replacing;
   const accountOk = !provider.needsAccountId || ACCOUNT_ID.test(account.trim());
@@ -146,6 +153,17 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
     }
   };
 
+  useEffect(() => {
+    if (!away) return;
+    const timer = setInterval(() => void loadProviders(), AWAY_MS);
+    return () => clearInterval(timer);
+  }, [away]);
+  useEffect(() => {
+    if (!away || !provider.connected) return;
+    void refreshAliases();
+    close();
+  }, [away, provider.connected]);
+
   const save = async () => {
     if (busy || !pass(canSave)) return;
     const change = changes();
@@ -177,7 +195,9 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
     setBusy("signin");
     setError(null);
     try {
-      window.location.assign(await api.startOpenRouterSignIn());
+      if (!(await openSignIn(await api.startOpenRouterSignIn()))) return;
+      setBusy(null);
+      setAway(true);
     } catch (err) {
       setError(wordsFor(err));
       setBusy(null);
@@ -295,7 +315,7 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
     <>
       <div>
         <FieldRow size={stacked ? "stacked" : "default"} label="Status" action={provider.connected ? <FieldRowAction onClick={() => setAsking("disconnect")}>Disconnect</FieldRowAction> : undefined}>
-          {provider.connected ? "Connected" : "Not connected"}
+          {provider.connected ? (there ? "Connected on your server" : "Connected") : "Not connected"}
         </FieldRow>
         {provider.connected && !provider.custom && !noKey && !replacing && (
           <FieldRow
@@ -327,19 +347,28 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
         )}
       </div>
       {replacing && keyFields}
-      <TextField ref={nameField} label="Name" value={label} maxLength={60} onChange={(e) => setLabel(e.target.value)} disabled={busy !== null} required error={asked && !label.trim() ? NAME_NEEDED : undefined} />
-      {provider.aliases.map(({ alias }) => (
-        <TextField
-          key={alias}
-          label={alias}
-          value={models[alias] ?? ""}
-          placeholder="Off"
-          spellCheck={false}
-          autoComplete="off"
-          onChange={(e) => setModels((m) => ({ ...m, [alias]: e.target.value }))}
-          disabled={busy !== null}
-        />
-      ))}
+      {there ? (
+        <>
+          {provider.trains && <p className="type-caption text-text-secondary">{TRAINS}</p>}
+          <Models provider={provider} stacked={stacked} />
+        </>
+      ) : (
+        <>
+          <TextField ref={nameField} label="Name" value={label} maxLength={60} onChange={(e) => setLabel(e.target.value)} disabled={busy !== null} required error={asked && !label.trim() ? NAME_NEEDED : undefined} />
+          {provider.aliases.map(({ alias }) => (
+            <TextField
+              key={alias}
+              label={alias}
+              value={models[alias] ?? ""}
+              placeholder="Off"
+              spellCheck={false}
+              autoComplete="off"
+              onChange={(e) => setModels((m) => ({ ...m, [alias]: e.target.value }))}
+              disabled={busy !== null}
+            />
+          ))}
+        </>
+      )}
       <Failure>{error}</Failure>
     </>
   );
@@ -368,7 +397,7 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
     </Button>
   );
   const primary =
-    mode === "edit" ? (
+    there ? null : mode === "edit" ? (
       <Button type="submit" form={formId} loading={busy === "save"}>
         Save
       </Button>
@@ -435,7 +464,7 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
         <DetailChrome
           back={{ onBack: tryClose, label: "Back to Providers" }}
           actions={
-            canEdit && mode === "edit" ? <FloatButton size="l" kind="primary" icon="checkmark" label="Save" disabled={busy !== null} onClick={() => void save()} /> : undefined
+            canEdit && mode === "edit" && !there ? <FloatButton size="l" kind="primary" icon="checkmark" label="Save" disabled={busy !== null} onClick={() => void save()} /> : undefined
           }
         />
         <AppFrameColumn aria-label={provider.label}>
@@ -475,7 +504,7 @@ export function ProviderDetail({ provider, canEdit, screen, onClose }: { provide
             <>
               <span className="mr-auto">{removeButton}</span>
               <Button type="button" variant="secondary" disabled={busy === "connect" || busy === "save"} onClick={close}>
-                Cancel
+                {there ? "Close" : "Cancel"}
               </Button>
               {primary}
             </>

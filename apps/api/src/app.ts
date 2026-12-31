@@ -1,5 +1,7 @@
 import { connectedAppRoutes } from "./connectors/app-routes";
 import { appTools } from "./connectors/app-tools";
+import { LOCAL_IDENTITY } from "./local/door";
+import { createKits } from "./tasks/work-tools";
 import type { ConnectedApps } from "./connectors/apps";
 import { connectorRoutes } from "./connectors/routes";
 import { type GlancePort, glanceRoutes } from "./workspace/glance";
@@ -26,7 +28,11 @@ import { SpendCapsError, type SpendCapsClient } from "./spend-caps";
 import { checklistTool } from "./sessions/checklist-tool";
 import { askFormTool } from "./sessions/ask-form-tool";
 import { askPersonTool } from "./sessions/ask-person-tool";
+import { bringInTool } from "./sessions/bring-in-tool";
 import { sessionRoutes } from "./sessions/routes";
+import { expertRoutes } from "./sessions/expert-routes";
+import { factoryRoutes } from "./sessions/factory-routes";
+import { goalRoutes } from "./sessions/goal-routes";
 import { projectAskRoutes } from "./sessions/project-ask-routes";
 import type { Threads } from "./sessions/threads";
 import { chatCopyRoutes, type ChatCopying } from "./sessions/copy-routes";
@@ -38,6 +44,7 @@ import { automationRoutes } from "./automations/routes";
 import { setReminderTool } from "./automations/chat-tool";
 import type { AutomationStore } from "./automations/store";
 import { CHECKIN_ALIAS, checkinRunner } from "./automations/checkin";
+import { scheduledFactoryRunner } from "./automations/factory-runner";
 import { githubName, scheduledTaskRunner } from "./automations/task-runner";
 import type { AutomationRuntime } from "./automations/scheduler";
 import type { ProjectStore } from "./projects/store";
@@ -45,7 +52,7 @@ import type { Continue } from "./projects/continue";
 import { continueRoutes } from "./projects/continue-routes";
 import { sourceRoutes } from "./sources/routes";
 import { connectionRules } from "./integrations/connections";
-import { integrationsInChat, nearMissAnswers } from "./integrations/in-chat";
+import { integrationSkills, integrationsInChat, nearMissAnswers, notHere } from "./integrations/in-chat";
 import { IntegrationsPort } from "./integrations/integrations";
 import type { Checks } from "./integrations/checks";
 import { integrationRoutes } from "./integrations/routes";
@@ -54,6 +61,7 @@ import { lessonRoutes } from "./learning/routes";
 import type { SourcesEngine } from "./skill-sources/engine";
 import { skillSourceRoutes } from "./skill-sources/routes";
 import type { SourceStore } from "./sources/store";
+import { commentRoutes, type CommentStore } from "./sessions/comments";
 import type { SessionStore } from "./sessions/store";
 import { monitorRoutes } from "./monitor/routes";
 import type { Ledger } from "./monitor/ledger";
@@ -77,8 +85,12 @@ import type { UsageService } from "./usage/service";
 import { updateRoutes } from "./updates/routes";
 import type { Updates } from "./updates/service";
 import type { Identity } from "@warpcore/contracts";
+import { agentRoutes } from "./devices/agent-routes";
+import type { AskProvider } from "./devices/one-provider";
 import { connectRoutes } from "./devices/connect";
 import type { ProfileStore } from "./profiles";
+import { choiceRoutes } from "./choices/routes";
+import type { ChoiceStore } from "./choices/store";
 
 /** The version this build runs: the image's WARPCORE_VERSION (deploy/version.sh), or 0.0.0 for one built without it. */
 export const VERSION = process.env.WARPCORE_VERSION?.trim() || "0.0.0";
@@ -157,6 +169,12 @@ export function createApp(
   integrationChecks: Checks | null = null,
   /** What Warpcore keeps from the person's corrections. */
   lessons: Lessons | null = null,
+  /** One of a server's providers, asked by name for the person's desktop app. */
+  askProvider: AskProvider | null = null,
+  /** What the person says on places in what a chat makes. */
+  comments: CommentStore | null = null,
+  /** What the person chose, the same on each of their devices. */
+  choices: ChoiceStore | null = null,
 ) {
   const app = new Hono<{ Variables: AccessVariables }>().basePath("/api");
 
@@ -182,11 +200,13 @@ export function createApp(
     if (!body.success) return c.json<ApiError>({ error: { code: "invalid_request", message: "A name up to 80 characters, and a PNG, JPEG or WebP photo." } }, 400);
     return c.json({ profile: await profiles.put(c.get("identity").sub, body.data) });
   });
+  if (choices) app.route("/sync/choices", choiceRoutes(choices, thisComputer && thisComputer.server));
   app.route("/connect", connectRoutes({ off: thisComputer !== null }));
   // Before the sessions routes, which would otherwise answer `/sessions/:id/docs` as not found.
   if (docs) app.route("/", docRoutes(docs, onDocDeleted));
   // Before the sessions routes too, for `/sessions/:id/tasks`.
   if (tasks) app.route("/", taskRoutes(tasks.store, tasks.runner, caps ? async () => (await caps.get().catch(() => null))?.taskUsd ?? null : undefined, tasks.workspace ?? null, isOwner, tasks.files ? { reader: tasks.files, repoOf: async (sub, id) => (await store.get(sub, id))?.repo ?? null } : null, tasks.pulls ?? null, tasks.pullReviews ?? null));
+  if (comments) app.route("/", commentRoutes(comments));
   // Before the sessions routes, for `/sessions/:id/suggestions` and `/sessions/:id/continue`.
   if (continuing) app.route("/", continueRoutes(continuing));
   // Chat's tools: it can start a task (Sean, 2026-11-26), through the same checks as New task.
@@ -197,6 +217,7 @@ export function createApp(
     // pi-desktop's agent checklist: the model keeps its plan above the composer.
     checklistTool(store),
     askPersonTool(),
+    bringInTool(store, threads?.experts),
     ...(threads?.tools ?? []),
     // The ask form (docs/a2ui-catalog.md): a few details at once, drawn from Unicron parts. Off until tried.
     ...(trying.askForms ? [askFormTool()] : []),
@@ -204,10 +225,29 @@ export function createApp(
   const work = tasks ? createChatWork({ sessions: store, tasks: tasks.store, runner: tasks.runner, gateway, taskCap: caps ? async () => (await caps.get().catch(() => null))?.taskUsd ?? null : undefined, workspace: tasks.workspace ?? null, budgets }) : null;
   const integrations = skillSources && new IntegrationsPort(skillSources);
   // An integration's own switches hold for the connections it brings.
-  const connections = integrations && (async (session: Session) => connectionRules(await integrations.recent(), session.projectId));
+  const connections = integrations && (async (session: Session) => connectionRules(await integrations.recent(), session.projectId, session.added));
   // They live in the server owner's workspace, so only the owner's chats use them.
   const fits = integrations && integrationsInChat(integrations, isOwner, store, connectedApps?.available ? async (sub) => new Set((await connectedApps.list(sub)).filter((it) => it.state === "connected").map((it) => it.url)) : null);
-  const replies = createReplies(store, gateway, brains, chatTools, connectedApps && ((ownerSub, session, attended) => appTools(connectedApps, ownerSub, session, attended, connections)), budgets, work, threads, fits);
+  if (integrations) threads?.skills?.also(integrationSkills(integrations));
+  const replies = createReplies(store, gateway, brains, chatTools, connectedApps && ((ownerSub, session, attended, identity) => appTools(connectedApps, ownerSub, session, attended, connections, integrations && identity && isOwner(identity) ? notHere(integrations) : null)), budgets, work, threads, fits);
+  if (tasks) {
+    // The same apps and skills for an agent at work in a repo, under the same rules.
+    const kitFor = createKits({
+      load: (id) => tasks.store.load(id),
+      session: (ownerSub, id) => store.get(ownerSub, id),
+      apps: connectedApps?.available
+        ? {
+            abilities: (ownerSub, session) => appTools(connectedApps, ownerSub, session, true, connections),
+            unused: async (ownerSub, session) => (await connectedApps.here(ownerSub, session)).filter((it) => it.off).map((it) => it.app),
+          }
+        : null,
+      allowances: (ownerSub, projectTag) => tasks.store.allowances(ownerSub, projectTag),
+      yes: (id) => tasks.store.lastYes(id),
+      // Work has no request with an identity in it. On one computer there's one person, and it runs nowhere else yet.
+      skills: async (ownerSub, session) => (thisComputer && ownerSub === LOCAL_IDENTITY.sub ? ((await threads?.skills?.forWork(ownerSub, LOCAL_IDENTITY, session)) ?? null) : null),
+    });
+    tasks.runner.equip(kitFor);
+  }
   // Listening first: work goes on by itself after a restart, and may stop at once.
   void replies.catchUp().catch((error: unknown) => console.error(`telling chats about their threads failed: ${error instanceof Error ? error.name : "unknown"}`));
   if (threads) {
@@ -221,11 +261,12 @@ export function createApp(
         .finally(() => (looking = false));
     }, 60_000).unref();
   }
-  app.route("/sessions", sessionRoutes(store, replies, integrations && nearMissAnswers(integrations, isOwner, store)));
-  if (threads) app.route("/", projectAskRoutes(threads.between));
+  app.route("/sessions", sessionRoutes(store, replies, integrations && nearMissAnswers(integrations, isOwner, store), comments));
+  if (threads) app.route("/", projectAskRoutes(threads.between)).route("/", goalRoutes(threads.goals)).route("/", factoryRoutes(threads.factories)).route("/", expertRoutes(threads.experts, threads.skills));
   if (chatCopies) {
     chatCopies.busy = (sub, id) => replies.active(sub, id) !== null;
     // The desktop app's own server asks, and is never asked.
+    app.route("/sync/agents", agentRoutes(gateway, providers, usage && askProvider ? { usage, ask: askProvider } : null, { off: thisComputer !== null }));
     app.route("/sync", chatCopyRoutes(chatCopies, { off: thisComputer !== null }));
   }
   if (automationRuntime && gateway) {
@@ -234,6 +275,7 @@ export function createApp(
       return known.includes(CHECKIN_ALIAS) ? CHECKIN_ALIAS : (known[0] ?? null);
     };
     automationRuntime.checkin = checkinRunner({ sessions: store, replies, alias });
+    if (threads) automationRuntime.factory = scheduledFactoryRunner({ factories: threads.factories, alias });
   }
   if (automationRuntime && tasks) {
     // Its repo is kept without a branch, so the repo's own is found when it runs: from the person's projects, else this computer's copy.
@@ -265,7 +307,9 @@ export function createApp(
 
   app.get("/aliases", async (c) => {
     const hosted = (await providers?.hostedByAlias()) ?? {};
-    return c.json<AliasesResponse>({ aliases: (gateway?.aliases() ?? []).map((a) => (hosted[a.alias]?.length ? { ...a, hosted: hosted[a.alias] } : a)) });
+    // Read before the list, so a look that ends in between is asked about once more instead of missed.
+    const looking = gateway?.looking?.() ?? false;
+    return c.json<AliasesResponse>({ aliases: (gateway?.aliases() ?? []).map((a) => (hosted[a.alias]?.length ? { ...a, hosted: hosted[a.alias] } : a)), ...(looking && { looking }) });
   });
 
   const providerFailure = (c: Context, err: unknown) => {

@@ -15,6 +15,7 @@ import { fakeLinear } from "./fake";
 const KEY = Buffer.alloc(32, 7).toString("base64");
 const DAY = 86_400_000;
 const SCOPES = "read,write,app:assignable,app:mentionable";
+const PERSON = "read,issues:create,comments:create";
 
 /** A stand-in for Linear: the token endpoint and the GraphQL API, recording what was asked. */
 function linearApi(opts: { scope?: string; status?: number } = {}) {
@@ -115,25 +116,27 @@ describe("Linear's own sign-in page", () => {
       if ((ask.get("code") ?? ask.get("refresh_token")) !== good) return Response.json({ error: "invalid_grant" }, { status: 400 });
       n += 1;
       good = `refresh-${n}`;
-      return Response.json({ access_token: `access-${n}`, refresh_token: good, expires_in: 86_400, scope: SCOPES.replaceAll(",", " ") });
+      return Response.json({ access_token: `access-${n}`, refresh_token: good, expires_in: 86_400, scope: PERSON.replaceAll(",", " ") });
     }) as typeof fetch;
     return { fetchFn, asked, revoked, end: () => (good = "none") };
   }
-  const hubWith = async (api: ReturnType<typeof page>, clock = { now: Date.parse("2026-12-28T00:00:00Z") }) => {
-    const d = await db();
+  const hubWith = async (api: ReturnType<typeof page>, clock = { now: Date.parse("2026-12-28T00:00:00Z") }, d?: Db) => {
+    d ??= await db();
     const hub = createLinearHub({ db: d, synapse: null, sealer: createSealer(KEY), owners: [], signIn: { clientId: "warpcore", redirectUrl: "http://127.0.0.1:47310/signed-in/app" }, fetchFn: api.fetchFn, now: () => clock.now });
     const signIn = hub.signIn!;
     const back = (at: string, more: Record<string, string> = { code: "code-1" }) => new URLSearchParams({ state: new URL(at).searchParams.get("state")!, ...more });
     return { d, hub, signIn, back, clock };
   };
 
-  it("asks for the mirror's scopes as the app, with a proof only this server has, and no secret", async () => {
+  it("asks for only what filing issues needs, as the person, with a proof only this server has, and no secret", async () => {
     const api = page([{ key: "ENG", name: "Engineering" }]);
     const { d, hub, signIn, back } = await hubWith(api);
     const at = signIn.start("ana");
     const query = new URL(at).searchParams;
     expect(at).toMatch(/^https:\/\/linear\.app\/oauth\/authorize\?/);
-    expect(Object.fromEntries(query)).toMatchObject({ client_id: "warpcore", actor: "app", scope: SCOPES, code_challenge_method: "S256" });
+    expect(Object.fromEntries(query)).toMatchObject({ client_id: "warpcore", scope: PERSON, code_challenge_method: "S256" });
+    // As the app, Linear would want a secret.
+    expect(query.has("actor")).toBe(false);
     expect(signIn.how("ana")).toEqual({ state: "waiting" });
     // Someone else's browser can't finish it, and another app's sign-in isn't Linear's.
     await expect(signIn.finish(back(at), "ben")).rejects.toThrow();
@@ -186,8 +189,29 @@ describe("Linear's own sign-in page", () => {
   it("says a refused sign-in didn't finish, and keeps nothing", async () => {
     const { hub, signIn, back } = await hubWith(page([]));
     await expect(signIn.finish(back(signIn.start("ana"), { error: "access_denied" }), "ana")).rejects.toThrow();
-    expect(signIn.how("ana")).toEqual({ state: "failed" });
+    expect(signIn.how("ana")).toEqual({ state: "failed", why: "Linear didn't approve it." });
     expect(await hub.source()).toBeNull();
+  }, 15_000);
+
+  it("says why each one failed, and never quotes an error that could hold a secret", async () => {
+    const answers = (token: () => Response | Promise<Response>, teams: () => Response = () => Response.json({ data: { teams: { nodes: [{ key: "ENG", name: "Engineering" }] } } })) =>
+      ({ asked: [], revoked: [], end: () => "none", fetchFn: (async (url: string) => (url.endsWith("/oauth/token") ? token() : teams())) as unknown as typeof fetch });
+    const signedIn = (scope = PERSON) => () => Response.json({ access_token: "a", refresh_token: "r", expires_in: 86_400, scope });
+    // One database for them all: none of them keeps anything, and making one is slow.
+    const d = await db();
+    const why = async (api: ReturnType<typeof answers>) => {
+      const { signIn, back } = await hubWith(api, undefined, d);
+      const said = await signIn.finish(back(signIn.start("ana")), "ana").then(() => "finished", (err: Error) => err.message);
+      expect(signIn.how("ana")).toEqual({ state: "failed", why: said });
+      return said;
+    };
+    expect(await why(answers(signedIn("read,issues:create")))).toMatch(/didn't grant comments:create/);
+    expect(await why(answers(() => Response.json({ error: "invalid_client" }, { status: 401 })))).toMatch(/Use your own Linear app/);
+    expect(await why(answers(signedIn(), () => Response.json({ data: { teams: { nodes: [] } } })))).toMatch(/aren't in a team/);
+    expect(await why(answers(signedIn(), () => Response.json({ errors: [{ message: "s3cret" }] })))).toBe("Linear signed in, but wouldn't list its teams (200).");
+    expect(await why(answers(() => Promise.reject(new TypeError("fetch failed"))))).toMatch(/couldn't reach Linear/);
+    expect(await why(answers(() => Promise.reject(new Error("s3cret"))))).not.toMatch(/s3cret/);
+    expect(await d.select().from(linearConnection)).toEqual([]);
   }, 15_000);
 });
 
@@ -204,4 +228,26 @@ it("files in a team without Agent states by the kind of state it has", async () 
   const linear = directLinear({ token: async () => "t", teamKey: "ENG", fetchFn });
   for (const status of ["todo", "working", "needs_input", "review", "done"] as const) await linear.status({ issueId: "i", status });
   expect(set).toEqual(["Todo", "In Progress", "In Progress", "In Review", "Done"]);
+});
+
+it("as the person, comments on the issue instead of opening an agent session", async () => {
+  const sent: { query: string; variables: any }[] = [];
+  const mine = { id: "iss1", description: "Warpcore task: t1", team: { key: "ENG" } };
+  const fetchFn = (async (_: string, init: RequestInit) => {
+    const ask = JSON.parse(String(init.body));
+    sent.push(ask);
+    return Response.json({ data: ask.query.includes("agentSession(") ? { agentSession: { issue: mine } } : { issue: ask.variables.id === "iss1" ? mine : { description: "", team: { key: "ENG" } } } });
+  }) as typeof fetch;
+  const comments = () => sent.filter((it) => it.query.includes("commentCreate")).map((it) => it.variables.i);
+  const port = directLinear({ token: async () => "t", teamKey: "ENG", asPerson: true, fetchFn });
+  const { agentSessionId } = await port.openSession({ issueId: "iss1", links: [] });
+  await port.activity({ agentSessionId, kind: "thought", body: "Working", ephemeral: true });
+  expect(comments()).toEqual([]);
+  await port.activity({ agentSessionId, kind: "response", body: "Fixed it.", ephemeral: false });
+  await port.plan({ agentSessionId, steps: [{ content: "Look", status: "completed" }] });
+  // One the app opened before the person signed in goes on the same way.
+  await port.activity({ agentSessionId: "session-1", kind: "response", body: "Done.", ephemeral: false });
+  expect(comments()).toEqual([{ issueId: "iss1", body: "**Warpcore**\n\nFixed it." }, { issueId: "iss1", body: "**Warpcore**\n\nDone." }]);
+  expect(sent.some((it) => /agentSessionCreate|agentActivity|agentSessionUpdate/.test(it.query))).toBe(false);
+  await expect(port.activity({ agentSessionId: "issue:other", kind: "response", body: "x", ephemeral: false })).rejects.toThrow(/isn't one the mirror filed/);
 });

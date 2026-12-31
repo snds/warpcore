@@ -8,6 +8,7 @@ import { createInterface } from "node:readline";
 import { z } from "zod";
 import { COMMANDS, forgetSession, grokHome, ONLY_OURS, OUR_SERVER } from "../models/grok-session";
 import { GROK_TOOLS, SERVER_TOOLS } from "../models/grok";
+import type { WorkKit } from "../../tasks/work-tools";
 import { SERVER, TOOLS, toolsNote, type ToolName } from "./commands";
 
 /**
@@ -24,6 +25,8 @@ const OURS: Record<ToolName, string> = { run_command: "Bash", read_file: "Read",
 const USE = SERVER_TOOLS[1];
 const named = (name: ToolName) => `${SERVER}__${name}`;
 export const OURS_NOTE = `All your work goes through these tools. Call one with ${USE}, its name as tool_name and what it takes as tool_input. You have what each takes here, so there's no need to search for them.\n${toolsNote(named)}`;
+/** The person's connected apps and skills, called the same way (tasks/work-tools.ts). */
+export const kitNote = ({ tools, note }: WorkKit) => `${note}\nCall these with ${USE} too:\n${tools.map((it) => `${SERVER}__${it.name}: ${it.description} It takes ${JSON.stringify(it.inputSchema)}`).join("\n")}`;
 const PROFILE = "warpcore-repo";
 /** Everyone's temporary folders are left out, since the system's own files are otherwise readable. */
 export const GROK_SANDBOX = `[profiles.${PROFILE}]
@@ -39,11 +42,11 @@ export type Commands = { url: string; pass: string };
 export const repoEnv = (home: string, commands: Commands | null) => ({ TMPDIR: join(home, "sessions"), ...(commands && { [COMMANDS.url]: commands.url, [COMMANDS.pass]: commands.pass }) });
 
 /** `home`: Grok's folder, with the sign-in in it. Under every name it has, since a rule is only words. */
-export const repoArgs = async (home: string, commands: Commands | null): Promise<string[]> => [
+export const repoArgs = async (home: string, commands: Commands | null, more: string[] = []): Promise<string[]> => [
   // Only what's named here, with no one to ask about the rest.
   ...["--sandbox", PROFILE, "--permission-mode", "dontAsk"],
   ...(commands
-    ? ["--disallowed-tools", GROK_TOOLS, ...(Object.keys(TOOLS) as ToolName[]).flatMap((it) => ["--allow", `MCPTool(${named(it)})`])]
+    ? ["--disallowed-tools", GROK_TOOLS, ...[...Object.keys(TOOLS), ...more].flatMap((it) => ["--allow", `MCPTool(${SERVER}__${it})`])]
     : ["--tools", Object.keys(NAMES).join(","), "--disallowed-tools", SERVER_TOOLS.join(","), ...["Read", "Edit", "Grep"].flatMap((it) => ["--allow", it])]),
   ...["--no-memory", "--no-subagents", "--no-plan", "--disable-web-search", "--no-auto-update"],
   // The folder and what's in it are two rules: a search of the folder itself isn't caught by the second.
@@ -84,6 +87,7 @@ const asClaude = ({ name = "", input = {} }: z.infer<typeof Block>) => {
   const used = name === USE ? Used.safeParse(input) : null;
   const own = used?.success && (Object.keys(OURS) as ToolName[]).find((it) => named(it) === used.data.tool_name);
   if (own) return { name: OURS[own], input: used.data.tool_input };
+  if (used?.success && used.data.tool_name.startsWith(`${SERVER}__`)) return { name: used.data.tool_name, input: used.data.tool_input };
   return { name: NAMES[name] ?? name, input: { ...input, file_path: input.file_path ?? input.target_file } };
 };
 /** What a tool of Warpcore's said, out of the wrapping Grok puts around it. */

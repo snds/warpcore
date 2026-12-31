@@ -6,10 +6,10 @@ import { clockTime, meta } from "../shell/format";
 import { useLongPress } from "../shell/long-press";
 import { handoffParts } from "./handoff";
 import { useContextControls } from "./panel-state";
-import { quoteLine, quotedParts } from "./reply-quote";
+import { quoteLine, quotedParts, withoutMarks } from "./reply-quote";
 import { modelName, usd } from "./provenance";
 import { ReplyBlocks } from "../artifacts/html-block";
-import { askFormsOf, nearMissCallOf, questionCallOf } from "./ask-forms-of";
+import { addedExpertsOf, askFormsOf, crewCallsOf, factoryCallOf, goalAddCallOf, goalCallOf, nearMissCallOf, questionCallOf } from "./ask-forms-of";
 import { SourceChips } from "./source-chips";
 import { ThreadLinks } from "./thread-links";
 import { StreamingText } from "./streaming-text";
@@ -21,6 +21,11 @@ const AnswerLine = lazy(() => questionParts().then((m) => ({ default: m.AnswerLi
 const ProjectAsks = lazy(() => import("./project-ask").then((m) => ({ default: m.ProjectAsks })));
 const IncomingAsk = lazy(() => import("./project-ask").then((m) => ({ default: m.IncomingAsk })));
 const NearMissCard = lazy(() => import("./near-miss-card").then((m) => ({ default: m.NearMissCard })));
+const Crew = lazy(() => import("./crew").then((m) => ({ default: m.Crew })));
+const ExpertAdded = lazy(() => import("./expert-added").then((m) => ({ default: m.ExpertAdded })));
+const SharedGoal = lazy(() => import("./shared-goal").then((m) => ({ default: m.SharedGoal })));
+const FactoryCard = lazy(() => import("./factory-card").then((m) => ({ default: m.FactoryCard })));
+const AddToGoal = lazy(() => import("./shared-goal").then((m) => ({ default: m.AddToGoal })));
 const AskFormCall = lazy(() => import("./ask-form").then((m) => ({ default: m.AskFormCall })));
 
 /** How a reply ended, after its text (Warpcore U-07). */
@@ -240,6 +245,9 @@ function Bubble({ message, onEdit, onReply, error, retry, onAnswer, askFollowedB
     );
   const asks = questionCallOf(message);
   const near = nearMissCallOf(message);
+  const goal = goalCallOf(message);
+  const adds = goalAddCallOf(message);
+  const factory = factoryCallOf(message);
   const handoff = message.role === "user" ? handoffParts(message.content) : null;
   if (handoff) {
     // A moved conversation: Warpcore brought it in, so it's not the person's own words and has no Edit.
@@ -299,6 +307,8 @@ function Bubble({ message, onEdit, onReply, error, retry, onAnswer, askFollowedB
             <AboutLine about={message.about} />
             {message.content}
           </div>
+        ) : message.threads ? (
+          withoutMarks(message.content)
         ) : (
           message.content
         )}
@@ -329,6 +339,31 @@ function Bubble({ message, onEdit, onReply, error, retry, onAnswer, askFollowedB
       <ReplyBlocks.Provider value={{ seq: message.seq, writing: false }}>
         <StreamingText text={message.content} />
       </ReplyBlocks.Provider>
+      {crewCallsOf(message).map((call) => (
+        <Suspense key={call.id} fallback={null}>
+          <Crew call={call} ended />
+        </Suspense>
+      ))}
+      {addedExpertsOf(message).map((call) => (
+        <Suspense key={call.id} fallback={null}>
+          <ExpertAdded call={call} />
+        </Suspense>
+      ))}
+      {goal && (
+        <Suspense fallback={null}>
+          <SharedGoal call={goal} sessionId={message.sessionId} />
+        </Suspense>
+      )}
+      {adds && (
+        <Suspense fallback={null}>
+          <AddToGoal call={adds} sessionId={message.sessionId} />
+        </Suspense>
+      )}
+      {factory && (
+        <Suspense fallback={null}>
+          <FactoryCard call={factory} sessionId={message.sessionId} />
+        </Suspense>
+      )}
       {askFormsOf(message).map((call) => (
         <Suspense key={call.id} fallback={null}>
           <AskFormCall call={call} open={Boolean(onAnswer)} onAnswer={onAnswer} followedBy={askFollowedBy} />

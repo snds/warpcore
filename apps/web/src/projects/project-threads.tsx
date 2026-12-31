@@ -1,67 +1,151 @@
-import { useMemo, useState } from "react";
-import { EmptyState, FilterChip, FilterChipGroup, Icon, ListRow, SectionHeader } from "@unicron/ui";
-import { isTaskEnded, type Session, type TaskView } from "@warpcore/contracts";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { BranchMark, EmptyState, Icon, ListRow, SectionHeader, TaskRow, type StatusOrbState } from "@unicron/ui";
+import { isTaskEnded, type MadeItem, type Session, type TaskView } from "@warpcore/contracts";
+import type { WorkPull } from "@warpcore/contracts/pulls";
 import { useConversation } from "../chat/conversation-state";
 import { sessionPath, taskPath, type Route } from "../chat/route";
 import { UNTITLED_CHAT } from "../chat/title";
+import { readPulls } from "../chat/pulls-api";
+import { useMade, MadeHere, MadeInThread, madeByThread } from "./made-here";
+import { pullWords } from "../shell/place-status";
 import { useProjects } from "../shell/projects";
 import { When } from "../shell/when";
-import { TaskRow } from "../tasks/task-row";
+import { GamingMark } from "../tasks/gaming-mark";
+import { recapLine, taskStatusWord } from "../tasks/task-row";
+import { orbStateOf } from "../tasks/task-status";
 import { orderTasks } from "../tasks/tasks-place";
-import { useAllTasks } from "../tasks/tasks-state";
-
-export type ThreadsShow = "open" | "done" | "all";
-
-const SHOWS: { value: ThreadsShow; label: string }[] = [
-  { value: "open", label: "Open" },
-  { value: "done", label: "Done" },
-  { value: "all", label: "All" },
-];
+import { TASKS_CHANGED, useAllTasks, usePolling } from "../tasks/tasks-state";
 
 type Group = { key: "needs-you" | "working" | "talk" | "done"; title: string; tasks?: TaskView[]; chats?: Session[] };
 
 /**
  * A project's threads, by attention (Warpcore canvas, Project and Threads A): Needs you, Working,
- * Talk only (its conversations with no task), then Done. Open leaves Done out; Done is only that.
- * Empty groups are left out. The project's own chat is never a thread: it stands above them all.
+ * Talk only (its conversations with no task), then Done. Empty groups are left out. The project's own
+ * chat is never a thread: it stands above them all.
  */
-export function threadGroups(tasks: readonly TaskView[], chats: readonly Session[], show: ThreadsShow): Group[] {
+export function threadGroups(tasks: readonly TaskView[], chats: readonly Session[]): Group[] {
   const ordered = orderTasks([...tasks]);
-  const groups: Group[] = [];
-  if (show !== "done") {
-    groups.push({ key: "needs-you", title: "Needs you", tasks: ordered.filter((t) => t.state === "needs_you") });
-    groups.push({ key: "working", title: "Working", tasks: ordered.filter((t) => t.state !== "needs_you" && !isTaskEnded(t.state)) });
-    // A conversation with a task in it is that task's thread; the rest are talk.
-    const withTasks = new Set(tasks.map((t) => t.sessionId));
-    groups.push({ key: "talk", title: "Talk only", chats: chats.filter((c) => !withTasks.has(c.id)) });
-  }
-  if (show !== "open") groups.push({ key: "done", title: "Done", tasks: ordered.filter((t) => isTaskEnded(t.state)) });
+  // A conversation with a task in it is that task's thread; the rest are talk.
+  const withTasks = new Set(tasks.map((t) => t.sessionId));
+  const groups: Group[] = [
+    { key: "needs-you", title: "Needs you", tasks: ordered.filter((t) => t.state === "needs_you") },
+    { key: "working", title: "Working", tasks: ordered.filter((t) => t.state !== "needs_you" && !isTaskEnded(t.state)) },
+    { key: "talk", title: "Talk only", chats: chats.filter((c) => !withTasks.has(c.id)) },
+    { key: "done", title: "Done", tasks: ordered.filter((t) => isTaskEnded(t.state)) },
+  ];
   return groups.filter((g) => (g.tasks?.length ?? 0) + (g.chats?.length ?? 0) > 0);
 }
 
 /** Where a task's thread opens: its conversation, with the task beside it, or the task alone when it has none. */
 export const threadHref = (task: Pick<TaskView, "id" | "sessionId">) => (task.sessionId ? sessionPath(task.sessionId, { kind: "task", id: task.id }) : taskPath(task.id));
 
+const FOLDED_KEY = "warpcore.threadsFolded";
+type Part = Group["key"] | "made";
+
+/** Which parts are folded, remembered on this device. Done starts folded. */
+function useFolded(): [ReadonlySet<Part>, (part: Part, open: boolean) => void] {
+  const [folded, setFolded] = useState<ReadonlySet<Part>>(() => {
+    try {
+      const kept = localStorage.getItem(FOLDED_KEY);
+      if (kept !== null) return new Set(kept.split(",") as Part[]);
+    } catch {
+      // Not remembered: as it starts.
+    }
+    return new Set<Part>(["done"]);
+  });
+  const set = (part: Part, open: boolean) => {
+    const next = new Set(folded);
+    if (open) next.delete(part);
+    else next.add(part);
+    setFolded(next);
+    try {
+      localStorage.setItem(FOLDED_KEY, [...next].join(","));
+    } catch {
+      // Lasts as long as the page does.
+    }
+  };
+  return [folded, set];
+}
+
+/** The pull requests each task opened. One that can't be read keeps the last answer. */
+function usePulls(): ReadonlyMap<string, WorkPull[]> {
+  const [pulls, setPulls] = useState<WorkPull[]>([]);
+  const read = useCallback(() => void readPulls().then(setPulls, () => undefined), []);
+  usePolling(read, 60_000);
+  useEffect(() => {
+    window.addEventListener(TASKS_CHANGED, read);
+    return () => window.removeEventListener(TASKS_CHANGED, read);
+  }, [read]);
+  return useMemo(() => {
+    const byTask = new Map<string, WorkPull[]>();
+    for (const pull of pulls) byTask.set(pull.taskId, [...(byTask.get(pull.taskId) ?? []), pull]);
+    return byTask;
+  }, [pulls]);
+}
+
+const chatOrb = (chat: Session): StatusOrbState =>
+  chat.needsYou || chat.asking || chat.question ? "needs-you" : chat.replyState === "running" ? "working" : chat.replyState === "failed" ? "failed" : "idle";
+
+/**
+ * A stand-in for a Unicron gap: TaskRow names itself by its mark and title alone, while it also shows its
+ * time and line, so its name doesn't match what's read on screen. Without the two it's named by all it shows.
+ */
+const NAMED_BY_ALL = { "aria-labelledby": undefined, "aria-describedby": undefined };
+
+/** A thread: its row, then its pull requests and what it made, joined to its mark by a line. */
+function Thread({ title, row, pulls = [], made = [], ...data }: { title: string; row: ReactNode; pulls?: readonly WorkPull[]; made?: readonly MadeItem[]; "data-task"?: string; "data-state"?: string }) {
+  const under = pulls.length + made.length > 0;
+  return (
+    <div role="listitem" className="thread" {...data}>
+      <div className="relative">
+        {row}
+        {under && <span aria-hidden="true" className="thread-stem" />}
+      </div>
+      {pulls.length > 0 && (
+        <div className="thread-branch">
+          <div className="flex flex-wrap gap-x-4 gap-y-1">
+            {pulls.map((pull) => (
+              <a key={pull.url} href={pull.url} target="_blank" rel="noreferrer" className="hit-area relative inline-flex min-h-6 items-center gap-1.5 rounded-sm type-ui text-text-body hover:underline">
+                <BranchMark state={pull.state} size="sm" label={null} />
+                <span className="sr-only">{pullWords(pull)}</span>
+                <span aria-hidden="true">#{pull.number}</span>
+              </a>
+            ))}
+          </div>
+        </div>
+      )}
+      {made.length > 0 && (
+        <div className="thread-branch">
+          <MadeInThread items={made} thread={title} />
+        </div>
+      )}
+    </div>
+  );
+}
+
 /**
  * The project page's threads column, beside the open thread (Warpcore canvas, Project): the project's
- * name, its chat first ("Plans the work and starts threads"), the Open, Done and All chips, then the
- * threads by attention. The row of what's open is marked current. `headless`: under a page head
+ * name, its chat first ("Plans the work and starts threads"), what it made, then the threads by
+ * attention, each part folding (Claude's project panel, Sean 2026-12-30). The row of what's open is marked current. `headless`: under a page head
  * that names the project (the phone's project page), with no chat row, since its Chat tab is that.
  * `inPanel`: the Threads tab of the project chat's panel (TH.5), under the tab that names it, so
  * neither the name nor the chat row, since that chat is the one open.
  */
 export function ProjectThreads({ projectId, route, headless = false, inPanel = false }: { projectId: string; route: Route; headless?: boolean; inPanel?: boolean }) {
-  const { sessions } = useConversation();
+  const { sessions, unread } = useConversation();
   const { tasks } = useAllTasks();
   const projects = useProjects(sessions);
-  const [show, setShow] = useState<ThreadsShow>("open");
+  const [folded, fold] = useFolded();
+  const pulls = usePulls();
 
   const name = projects.find((p) => p.id === projectId)?.name ?? "Project";
   const own = useMemo(() => sessions.filter((s) => s.projectId === projectId && !s.archivedAt), [sessions, projectId]);
   const chat = own.find((s) => s.kind === "project_chat");
   const chats = own.filter((s) => s.kind !== "project_chat");
   const projectTasks = useMemo(() => (tasks ?? []).filter((t) => t.projectId === projectId), [tasks, projectId]);
-  const groups = threadGroups(projectTasks, chats, show);
+  const made = useMade(projectId, own);
+  const { byTask, byChat } = useMemo(() => madeByThread(made, projectTasks), [made, projectTasks]);
+  const groups = threadGroups(projectTasks, chats);
 
   const openId = route.kind === "session" ? route.id : null;
   const besideTask = route.kind === "session" && route.beside?.kind === "task" ? route.beside.id : null;
@@ -85,36 +169,53 @@ export function ProjectThreads({ projectId, route, headless = false, inPanel = f
           </div>
         )}
       </div>
-      <div className={`flex flex-col gap-3 pt-2 pb-2 ${headless || inPanel ? "" : "px-3"}`}>
-        <FilterChipGroup overflow label="Show threads" value={show} onValueChange={(next) => setShow(next as ThreadsShow)}>
-          {SHOWS.map(({ value, label }) => (
-            <FilterChip key={value} value={value}>
-              {label}
-            </FilterChip>
-          ))}
-        </FilterChipGroup>
-      </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pb-6 pointer-fine:fade-y">
-        {groups.length === 0 && <EmptyState size="sm" icon="chat" title={show === "done" ? "Nothing done yet" : "Nothing open"} />}
+      <div className={`flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pb-6 pointer-fine:fade-y px-3 ${headless || inPanel ? "-mx-3" : ""}`}>
+        <MadeHere key={projectId} projectId={projectId} items={made} open={!folded.has("made")} onOpenChange={(open) => fold("made", open)} />
+        {groups.length === 0 && <EmptyState size="sm" icon="chat" title="Nothing open" />}
         {groups.map((group) => (
           <div key={group.key} data-thread-group={group.key}>
-            <SectionHeader title={group.title} level={3} />
-            <div role="list" aria-label={group.title}>
-              {group.tasks?.map((task) => <TaskRow key={task.id} task={task} selected={besideTask === task.id} href={threadHref(task)} />)}
-              {group.chats?.map((s) => (
-                <ListRow
-                  key={s.id}
-                  role="listitem"
-                  size="compact"
-                  metaStyle="plain"
-                  href={sessionPath(s.id)}
-                  selected={openId === s.id && !besideTask}
-                  leading={<Icon name="chat" />}
-                  title={s.title?.trim() || UNTITLED_CHAT}
-                  status={<When at={s.updatedAt} />}
-                />
-              ))}
-            </div>
+            <SectionHeader title={group.title} count={(group.tasks ?? group.chats ?? []).length} level={3} collapsible open={!folded.has(group.key)} onOpenChange={(open) => fold(group.key, open)}>
+              <div role="list" aria-label={group.title} className="-mx-3">
+                {group.tasks?.map((task) => {
+                  const done = group.key === "done";
+                  const recap = done ? undefined : recapLine(task.work?.recap.needsYou ?? task.work?.recap.happened, taskStatusWord(task));
+                  return (
+                    <Thread
+                      key={task.id}
+                      data-task={task.id}
+                      data-state={task.state}
+                      title={task.title}
+                      pulls={done ? undefined : pulls.get(task.id)}
+                      made={byTask.get(task.id)}
+                      row={
+                        <TaskRow
+                          {...NAMED_BY_ALL}
+                          href={threadHref(task)}
+                          state={orbStateOf(task.state, task.stopping)}
+                          title={done ? <span className="text-text-secondary">{task.title}</span> : task.title}
+                          time={<When at={task.updatedAt} />}
+                          line={recap && <span className="line-clamp-2 whitespace-normal">{recap}</span>}
+                          helpers={task.gaming ? <GamingMark task={task} /> : undefined}
+                          unread={task.work?.unread}
+                          selected={besideTask === task.id}
+                        />
+                      }
+                    />
+                  );
+                })}
+                {group.chats?.map((chat) => {
+                  const title = chat.title?.trim() || UNTITLED_CHAT;
+                  return (
+                    <Thread
+                      key={chat.id}
+                      title={title}
+                      made={byChat.get(chat.id)}
+                      row={<TaskRow {...NAMED_BY_ALL} href={sessionPath(chat.id)} state={chatOrb(chat)} title={title} time={<When at={chat.updatedAt} />} unread={unread.has(chat.id)} selected={openId === chat.id && !besideTask} />}
+                    />
+                  );
+                })}
+              </div>
+            </SectionHeader>
           </div>
         ))}
       </div>

@@ -128,7 +128,8 @@ export function LimitForm({ editing, agent, mine, projects, onSave, onClose }: {
             <FilterChip value="month">A month</FilterChip>
           </FilterChipGroup>
         )}
-        <ToggleRow label="Ask before moving on to it" checked={asks} disabled={busy} onCheckedChange={setAsks} />
+        {/* Setting a paid limit is the OK to spend up to it (Sean, 2026-12-29). */}
+        <ToggleRow label="Ask before moving on to it" description={unit !== "percent" && !(optional && empty) ? "When this is off, work spends up to your limit without asking." : undefined} checked={asks} disabled={busy} onCheckedChange={setAsks} />
         {past && agent.extra?.on === false && (
           <p className="type-caption text-text-secondary">
             {`Paid use is off in ${name}. `}

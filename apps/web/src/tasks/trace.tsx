@@ -1,5 +1,6 @@
 import { Icon, type IconName, type RunMark, type RunStep } from "@unicron/ui";
 import type { TaskRunState, TaskTraceEntry } from "@warpcore/contracts";
+import { reviewLine } from "./expert-reviews";
 
 /** A step as the task's events tell it, before it becomes one of RunTrace's steps. */
 export type TraceStep = {
@@ -48,7 +49,7 @@ export function traceOf(entries: TaskTraceEntry[], state: TaskRunState): { steps
   let started = 0;
   const current = () => steps.at(-1) ?? null;
   let at = 0;
-  const mark = (seq: number, icon: IconName, text: string) => marks.push({ id: `m${seq}`, icon, text, at, afterStep: current()?.id ?? null });
+  const mark = (seq: number, icon: IconName, text: string) => marks.push({ id: `m${seq}-${marks.length}`, icon, text, at, afterStep: current()?.id ?? null });
   const end = (step: TraceStep, state: TraceStep["state"]) => {
     step.state = state;
     step.endedAt ??= at;
@@ -117,6 +118,12 @@ export function traceOf(entries: TaskTraceEntry[], state: TaskRunState): { steps
       case "stopped":
         for (const step of steps) if (step.state === "working" || step.state === "needs_you") end(step, "stopped");
         mark(seq, "stop--outline", "Stopped");
+        break;
+      case "reviewed":
+        for (const it of event.reviews) mark(seq, it.passes ? "checkmark" : it.passes === false ? "warning" : "information", reviewLine(it));
+        break;
+      case "edited":
+        mark(seq, "edit", `You changed ${event.path.split("/").at(-1)}`);
         break;
       case "rejected":
         mark(seq, "close", "Changes rejected");
@@ -200,6 +207,12 @@ export function activityOf(entries: TaskTraceEntry[]): ActivityLine[] {
         break;
       case "stopped":
         line("Stopped");
+        break;
+      case "reviewed":
+        line(event.reviews.map(reviewLine).join("\n"));
+        break;
+      case "edited":
+        line(`You changed ${event.path}`);
         break;
       case "rejected":
         line("Changes rejected");

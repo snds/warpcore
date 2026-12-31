@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AdaptiveMenu, AdaptiveMenuItem, Button, buttonVariants, ConfirmDialog, diffLineKey, DiffSection, EmptyState, Icon, IconButton, SegmentedToggle, SegmentedToggleItem, Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle, Skeleton, type DiffGap, type DiffLine } from "@unicron/ui";
+import { AdaptiveMenu, AdaptiveMenuItem, Button, buttonVariants, ConfirmDialog, diffLineKey, DiffSection, EmptyState, Icon, IconButton, ListRow, SegmentedToggle, SegmentedToggleItem, Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle, Skeleton, type DiffGap, type DiffLine } from "@unicron/ui";
 import { isTaskActive, type LineNote, type TaskView } from "@warpcore/contracts";
 import { counted } from "../../shell/format";
 import { useClaimPrimary } from "../../shell/primary";
@@ -13,7 +13,9 @@ import { useContextControls } from "../panel-state";
 import { useChatTasks, type Changes } from "./data";
 import { FileCounts, FileLine } from "./file-bits";
 import { JumpMenu, type FileOrder } from "./jump-menu";
-import { ReplyBox, SentCard, type SentNote } from "./line-notes";
+import { CommentsList } from "./comments-list";
+import { howItWent, useComments, type Comments } from "./comments-state";
+import { CommentBox, CommentCard, EditBox, type LineComment } from "./line-notes";
 import { lineFor, withSame } from "./same-lines";
 import { BelowBody, AboveBody, usePanelHead, usePanelSlots } from "./slots";
 
@@ -21,9 +23,12 @@ import { BelowBody, AboveBody, usePanelHead, usePanelSlots } from "./slots";
 const LINES_OPEN = 1_500;
 
 /** What someone did with a piece of work's changes. Kept while the app runs, so the panel can close, or fill the window, and lose none of it. */
-type Kept = { leftOut: ReadonlySet<string>; whole: boolean; split: boolean; order: FileOrder; since: "latest" | "all"; replying: { path: string; key: string } | null; words: string };
+type Kept = { leftOut: ReadonlySet<string>; whole: boolean; split: boolean; order: FileOrder; since: "latest" | "all"; replying: { path: string; key: string; edits?: boolean; /** The note being reworded. */ note?: string } | null; words: string; /** Comments go to the agent. */ toAgent: boolean; /** Every comment, in place of the files. */ listing: boolean; /** Back from there, a phone starts at its list of files. */ fromList: boolean; /** The comment to show, resolved or not. */ showing: string | null };
 const kept = new Map<string, Kept>();
-const START: Kept = { leftOut: new Set(), whole: false, split: true, order: "size", since: "latest", replying: null, words: "" };
+const START: Kept = { leftOut: new Set(), whole: false, split: true, order: "size", since: "latest", replying: null, words: "", toAgent: true, listing: false, fromList: false, showing: null };
+
+/** The files the person left out here, for sending the work from somewhere else. */
+export const leftOutOf = (taskId: string) => [...(kept.get(taskId)?.leftOut ?? [])];
 
 function useKept(taskId: string) {
   const [, draw] = useState(0);
@@ -44,7 +49,12 @@ function scrollerOf(el: HTMLElement | null): HTMLElement | null {
   for (let at = el?.parentElement ?? null; at; at = at.parentElement) if (/auto|scroll/.test(getComputedStyle(at).overflowY)) return at;
   return null;
 }
-const lastOf = <T,>(list: readonly T[], is: (it: T) => boolean): T | undefined => [...list].reverse().find(is);
+/** The comment come to, in view. Whether it's there. */
+function comeTo(root: HTMLElement | null, id: string | null): boolean {
+  const card = id && root?.querySelector<HTMLElement>(`[data-line-note="${id}"]`);
+  if (card) card.scrollIntoView({ block: "center" });
+  return Boolean(card);
+}
 
 /**
  * What the work in this chat changed (Sean, 2026-12-26): a quick look with the agent before the pull request, never a
@@ -54,6 +64,7 @@ export function ChangesTab({ changes }: { changes: Changes }) {
   const { task, diff } = changes;
   const { form } = usePanelSlots();
   const { messages, answer } = useConversation();
+  const comments = useComments(task.sessionId);
   const [now, keep] = useKept(task.id);
   const { order, since, leftOut } = now;
   const latest = changes.latest;
@@ -62,6 +73,7 @@ export function ChangesTab({ changes }: { changes: Changes }) {
   const fixed = useMemo(() => (latest ? changedFiles(latest, null).sort(mostFirst) : []), [latest]);
   const files = showLatest ? fixed : all;
 
+  if (now.listing) return <CommentsList comments={comments} canSend={hears(task)} onBack={() => keep({ listing: false, fromList: true, showing: null })} onGo={(it) => keep({ listing: false, fromList: false, since: "all", showing: it.id })} />;
   if (diff === null && all.length === 0)
     return (
       <div role="status" aria-label="Loading changes" className="flex flex-col gap-3 p-4">
@@ -71,11 +83,16 @@ export function ChangesTab({ changes }: { changes: Changes }) {
     );
   if (all.length === 0) return <EmptyState size="sm" icon="compare" title="No changes" />;
 
-  const parts = { task, files, all, showLatest, hasLatest: latest !== null, latestPaths: fixed.map((it) => it.path), keep, leftOut, now, messages, answer };
+  const parts = { task, files, all, showLatest, hasLatest: latest !== null, latestPaths: fixed.map((it) => it.path), keep, leftOut, now, messages, answer, comments };
   return form === "phone" ? <PhoneChanges {...parts} /> : <AllChanges {...parts} />;
 }
 
+/** Work asked for in a chat hears a word about a line while its changes still wait there. */
+const hears = (task: TaskView) => task.asked && (task.waiting?.kind === "proposal" || isTaskActive(task.state));
+const openCount = (comments: Comments) => (comments.all ?? []).filter((it) => !it.resolved).length;
+
 type Parts = {
+  comments: Comments;
   task: TaskView;
   /** The ones shown: all of them, or what the last round changed. */
   files: ChangedFile[];
@@ -106,7 +123,7 @@ function WholeToggle({ whole, keep }: { whole: boolean; keep: Parts["keep"] }) {
   );
 }
 
-function AllChanges({ task, files, all, showLatest, hasLatest, latestPaths, leftOut, keep, now: { whole, split, order, replying }, messages, answer }: Parts) {
+function AllChanges({ task, files, all, showLatest, hasLatest, latestPaths, leftOut, keep, now: { whole, split, order, replying, toAgent, showing }, messages, answer, comments }: Parts) {
   const { form } = usePanelSlots();
   const { changes: asked } = useContextControls();
   const root = useRef<HTMLDivElement>(null);
@@ -126,9 +143,12 @@ function AllChanges({ task, files, all, showLatest, hasLatest, latestPaths, left
   const fold = useCallback((path: string, open: boolean) => setFolds((was) => ({ ...was, [path]: open })), []);
   // The file gone to stays at the top while the ones above it still fill in, until the person scrolls.
   const holding = useRef<string | null>(null);
+  // The comment pressed in the list, which this came from: until the person scrolls.
+  const coming = useRef(showing);
   const align = useCallback(() => {
     const part = Array.from(root.current?.querySelectorAll<HTMLElement>("[data-file]") ?? []).find((it) => it.dataset.file === holding.current);
     const box = scrollerOf(root.current);
+    if (part && comeTo(part, coming.current)) return;
     if (part && box) box.scrollTop += part.getBoundingClientRect().top - box.getBoundingClientRect().top;
   }, []);
   const goTo = useCallback(
@@ -144,7 +164,10 @@ function AllChanges({ task, files, all, showLatest, hasLatest, latestPaths, left
   useEffect(() => {
     const box = scrollerOf(root.current);
     if (!box || !root.current || typeof ResizeObserver === "undefined") return;
-    const free = () => void (holding.current = null);
+    const free = () => {
+      holding.current = null;
+      coming.current = null;
+    };
     const grown = new ResizeObserver(align);
     grown.observe(root.current);
     const ways = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
@@ -190,6 +213,12 @@ function AllChanges({ task, files, all, showLatest, hasLatest, latestPaths, left
     <div ref={root} data-tab="changes" className={`flex flex-col ${form === "sheet" ? "-mx-4" : ""}`}>
       <AboveBody>
         {hasLatest && <SinceToggle keep={keep} showLatest={showLatest} />}
+        {!!comments.all?.length && (
+          <Button variant="secondary" size="sm" aria-label={`Comments, ${openCount(comments)} open`} onClick={() => keep({ listing: true })}>
+            <Icon name="chat" data-icon="inline-start" />
+            {openCount(comments)}
+          </Button>
+        )}
         {showLatest ? (
           <span className="ms-auto type-caption text-text-secondary">{counted(files.length, "file")}</span>
         ) : (
@@ -226,9 +255,13 @@ function AllChanges({ task, files, all, showLatest, hasLatest, latestPaths, left
             leftOut={leftOut}
             fileCount={all.length}
             keep={keep}
-            replyKey={replying?.path === file.path ? replying.key : null}
+            replyKey={replying?.path === file.path ? replying.key : null} edits={replying?.path === file.path && replying.edits === true}
+            note={replying?.path === file.path ? replying.note : undefined}
+            toAgent={toAgent}
+            showing={showing}
             messages={messages}
             answer={answer}
+            comments={comments}
           />
         </div>
       ))}
@@ -253,14 +286,21 @@ type FileProps = {
   leftOut: ReadonlySet<string>;
   fileCount: number;
   headless?: boolean;
-  /** The line being answered, by `diffLineKey`. */
+  /** The line being answered or edited, by `diffLineKey`. */
   replyKey: string | null;
-} & Pick<Parts, "keep" | "messages" | "answer">;
+  /** It's being edited. */
+  edits: boolean;
+  /** The note being reworded there. */
+  note: string | undefined;
+  toAgent: boolean;
+  showing: string | null;
+} & Pick<Parts, "keep" | "messages" | "answer" | "comments">;
 
 const noteOf = (task: TaskView, path: string, line: DiffLine): LineNote => ({ taskId: task.id, path, line: (line.kind === "removed" ? line.oldNumber : line.newNumber) ?? 1, side: line.kind === "removed" ? "old" : "new", code: line.text.slice(0, 2_000) });
 
-const File = memo(function File({ task, file, open, onFold, whole, split, readable, onUnreadable, fixed, leftOut, fileCount, keep, replyKey, messages, answer, headless = false }: FileProps) {
+const File = memo(function File({ task, file, open, onFold, whole, split, readable, onUnreadable, fixed, leftOut, fileCount, keep, replyKey, edits, note, toAgent, showing, messages, answer, comments, headless = false }: FileProps) {
   const toast = useToast();
+  const { put } = useChatTasks();
   const { form } = usePanelSlots();
   const [before, setBefore] = useState<string | null>(null);
   const [shown, setShown] = useState<ReadonlySet<number>>(new Set());
@@ -281,28 +321,37 @@ const File = memo(function File({ task, file, open, onFold, whole, split, readab
   }, [before, from, onUnreadable, task.id, wanted]);
   const lines = useMemo(() => (before === null || !file.lines || (!whole && shown.size === 0) ? (file.lines ?? []) : withSame(file.lines, before, whole ? "all" : shown)), [before, file.lines, shown, whole]);
 
-  // Work asked for in a chat hears a word about a line while its changes still wait there.
-  const talks = task.asked && (task.waiting?.kind === "proposal" || isTaskActive(task.state));
+  const talks = hears(task);
   const notes = useMemo(() => {
-    const here = new Map<string, SentNote[]>();
-    const said = messages.filter((it) => it.about?.taskId === task.id && it.about.path === file.path);
-    if (said.length === 0) return here;
-    const lastAsked = lastOf(messages, (it) => it.role === "user");
-    for (const message of said) {
-      const line = lineFor(lines, message.about!);
+    const here = new Map<string, LineComment[]>();
+    for (const comment of comments.all ?? []) {
+      if (comment.place.taskId !== task.id || comment.place.path !== file.path || (comment.resolved && comment.id !== showing)) continue;
+      const line = lineFor(lines, comment.place);
       if (!line) continue;
-      const after = messages.filter((it) => it.seq > message.seq);
-      const next = after.findIndex((it) => it.role === "user");
-      const newest = message === lastAsked;
-      const working = newest && isTaskActive(task.state);
-      const reply = working ? undefined : lastOf(after.slice(0, next === -1 ? undefined : next), (it) => it.role === "assistant");
+      const { newest, ...went } = howItWent(comment, messages, task);
       const key = diffLineKey(line);
-      here.set(key, [...(here.get(key) ?? []), { message, answer: reply ?? null, working, changed: newest && !working && fixed }]);
+      here.set(key, [...(here.get(key) ?? []), { ...went, comment, changed: newest && !went.working && fixed }]);
     }
     return here;
-  }, [file.path, fixed, lines, messages, task]);
+  }, [comments.all, file.path, fixed, lines, messages, showing, task]);
 
-  const reply = (line: DiffLine) => keep({ replying: { path: file.path, key: diffLineKey(line) }, words: "" });
+  // Only what waits to be sent can be changed by hand, and only by someone who may send it.
+  const canEdit = (line: DiffLine) => task.waiting?.kind === "proposal" && !task.waiting.applyBlocked && line.kind !== "removed" && line.newNumber != null;
+  const edit = (line: DiffLine) => keep({ replying: { path: file.path, key: diffLineKey(line), edits: true }, words: line.text });
+  const save = (line: DiffLine, text: string) =>
+    api.editTaskLine(task.id, { path: file.path, line: line.newNumber!, code: line.text, text }).then(
+      (next) => {
+        put(next);
+        keep({ replying: null, words: "" });
+        return true;
+      },
+      (err: unknown) => {
+        toast(wordsFor(err));
+        return false;
+      },
+    );
+  const comment = (line: DiffLine) => keep({ replying: { path: file.path, key: diffLineKey(line) }, words: "" });
+  const closeBox = () => keep({ replying: null, words: "" });
   const copy = (line: DiffLine) =>
     void navigator.clipboard?.writeText(line.text).then(
       () => toast("Copied"),
@@ -348,7 +397,8 @@ const File = memo(function File({ task, file, open, onFold, whole, split, readab
             ? undefined
             : (line) => (
                 <>
-                  {talks && <IconButton icon="reply" size="icon-sm" label="Reply" onClick={() => reply(line)} />}
+                  <IconButton icon="chat" size="icon-sm" label="Comment" onClick={() => comment(line)} />
+                  {canEdit(line) && <IconButton icon="edit" size="icon-sm" label="Edit line" onClick={() => edit(line)} />}
                   <IconButton icon="copy" size="icon-sm" label="Copy line" onClick={() => copy(line)} />
                 </>
               )
@@ -361,18 +411,25 @@ const File = memo(function File({ task, file, open, onFold, whole, split, readab
           if (!said && key !== replyKey) return null;
           return (
             <div className="flex flex-col gap-2">
-              {said?.map((note) => <SentCard key={note.message.id} note={note} />)}
-              {key === replyKey && talks && (
-                <ReplyBox
+              {said
+                ?.filter((it) => it.comment.id !== note || key !== replyKey)
+                .map((it) => <CommentCard key={it.comment.id} on={it} comments={comments} canSend={talks} onEdit={() => keep({ replying: { path: file.path, key, note: it.comment.id }, words: it.comment.body })} />)}
+              {key === replyKey && edits && canEdit(line) && <EditBox line={line.newNumber!} start={kept.get(task.id)?.words ?? line.text} onChange={(next) => keep({ words: next }, true)} onCancel={() => keep({ replying: null, words: "" })} onSave={(next) => save(line, next)} />}
+              {key === replyKey && !edits && (
+                <CommentBox
                   line={noteOf(task, file.path, line).line}
                   start={kept.get(task.id)?.words ?? ""}
+                  toAgent={talks && !note ? toAgent : null}
+                  onToAgent={(next) => keep({ toAgent: next })}
                   onChange={(next) => keep({ words: next }, true)}
-                  onCancel={() => keep({ replying: null, words: "" })}
-                  onSend={async (next) => {
-                    const sent = await answer(next, noteOf(task, file.path, line));
-                    if (sent) keep({ replying: null, words: "" });
-                    else toast("That didn't send");
-                    return sent;
+                  onCancel={closeBox}
+                  onDone={async (next) => {
+                    const about = noteOf(task, file.path, line);
+                    const sends = talks && !note && toAgent;
+                    const went = await (note ? comments.change(note, { body: next }) : sends ? answer(next, about) : comments.note(about, next));
+                    if (went) closeBox();
+                    else if (sends) toast("That didn't send");
+                    return went;
                   }}
                 />
               )}
@@ -390,16 +447,26 @@ const File = memo(function File({ task, file, open, onFold, whole, split, readab
               <>
                 <DiffSection path={file.path} state="modified" lines={[held]} headless wrap />
                 <div className="flex flex-col items-stretch gap-1">
-                  {talks && (
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      comment(held);
+                      setHeld(null);
+                    }}
+                  >
+                    <Icon name="chat" data-icon="inline-start" />
+                    Comment
+                  </Button>
+                  {canEdit(held) && (
                     <Button
                       variant="ghost"
                       onClick={() => {
-                        reply(held);
+                        edit(held);
                         setHeld(null);
                       }}
                     >
-                      <Icon name="reply" data-icon="inline-start" />
-                      Reply
+                      <Icon name="edit" data-icon="inline-start" />
+                      Edit line
                     </Button>
                   )}
                   <Button
@@ -423,9 +490,10 @@ const File = memo(function File({ task, file, open, onFold, whole, split, readab
 });
 
 /** On a phone: the list first, then one file at a time. */
-function PhoneChanges({ task, files, all, showLatest, hasLatest, latestPaths, leftOut, keep, now: { whole, replying }, messages, answer }: Parts) {
+function PhoneChanges({ task, files, all, showLatest, hasLatest, latestPaths, leftOut, keep, now: { whole, replying, toAgent, showing, fromList }, messages, answer, comments }: Parts) {
   const { changes: asked } = useContextControls();
-  const [path, setPath] = useState<string | null>(asked.taskId === task.id ? asked.path : null);
+  const [path, setPath] = useState<string | null>(asked.taskId === task.id && !fromList ? asked.path : null);
+  useEffect(() => keep({ fromList: false }, true), [keep]);
   const [canRead, setCanRead] = useState(true);
   const noText = useCallback(() => setCanRead(false), []);
   const root = useRef<HTMLDivElement>(null);
@@ -433,7 +501,11 @@ function PhoneChanges({ task, files, all, showLatest, hasLatest, latestPaths, le
   const file = files[at];
   const back = useCallback(() => setPath(null), []);
   usePanelHead(useMemo(() => (file ? { title: file.path.split("/").at(-1)!, detail: `File ${at + 1} of ${files.length}`, onBack: back } : null), [at, back, file, files.length]));
-  useEffect(() => void scrollerOf(root.current)?.scrollTo?.({ top: 0 }), [path]);
+  useEffect(() => {
+    if (!comeTo(root.current, showing)) scrollerOf(root.current)?.scrollTo?.({ top: 0 });
+    // Only another file moves it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path]);
 
   if (file) {
     const next = files[at + 1];
@@ -445,7 +517,7 @@ function PhoneChanges({ task, files, all, showLatest, hasLatest, latestPaths, le
             <FileCounts file={file} />
           </span>
         </AboveBody>
-        <File key={file.path} task={task} file={file} open whole={whole && canRead && !showLatest} split={false} readable={canRead && !showLatest} onUnreadable={noText} fixed={latestPaths.includes(file.path)} leftOut={leftOut} fileCount={all.length} keep={keep} replyKey={replying?.path === file.path ? replying.key : null} messages={messages} answer={answer} headless />
+        <File key={file.path} task={task} file={file} open whole={whole && canRead && !showLatest} split={false} readable={canRead && !showLatest} onUnreadable={noText} fixed={latestPaths.includes(file.path)} leftOut={leftOut} fileCount={all.length} keep={keep} replyKey={replying?.path === file.path ? replying.key : null} edits={replying?.path === file.path && replying.edits === true} note={replying?.path === file.path ? replying.note : undefined} toAgent={toAgent} showing={showing} messages={messages} answer={answer} comments={comments} headless />
         <BelowBody>
           <span className="grid flex-1">
             <Button onClick={() => setPath(next?.path ?? null)}>{next ? "Next file" : "All files"}</Button>
@@ -458,6 +530,7 @@ function PhoneChanges({ task, files, all, showLatest, hasLatest, latestPaths, le
     <div ref={root} data-tab="changes" className="flex flex-col gap-3">
       {hasLatest && <SinceToggle keep={keep} showLatest={showLatest} />}
       <div role="list" aria-label="Changed files" className="-mx-4 flex flex-col">
+        {!!comments.all?.length && <ListRow role="listitem" size="compact" leading={<Icon name="chat" size="sm" />} title="Comments" onClick={() => keep({ listing: true })} action={<span className="pointer-events-none flex items-center gap-2 type-meta tabular-nums"><span aria-label={`${openCount(comments)} open`}>{openCount(comments)}</span><RowChevron /></span>} />}
         {files.map((it) => (
           <FileLine key={it.path} file={it} name={shortName(it.path, files)} onClick={() => setPath(it.path)} after={<RowChevron />} />
         ))}
@@ -468,7 +541,7 @@ function PhoneChanges({ task, files, all, showLatest, hasLatest, latestPaths, le
 }
 
 /** `README.md is left out`, or how many are. */
-const leftOutWords = (paths: string[]) => (paths.length === 1 ? `${paths[0]!.split("/").at(-1)} is left out` : `${paths.length} are left out`);
+export const leftOutWords = (paths: string[]) => (paths.length === 1 ? `${paths[0]!.split("/").at(-1)} is left out` : `${paths.length} are left out`);
 
 /** What happens to the changes, at the panel's foot. Nothing goes anywhere until one of these is pressed. */
 function Decision({ task, files, leftOut }: { task: TaskView; files: readonly ChangedFile[]; leftOut: ReadonlySet<string> }) {

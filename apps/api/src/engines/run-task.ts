@@ -1,9 +1,12 @@
 import { randomBytes } from "node:crypto";
 import { type Checkpoint, type EngineAdapter, type EngineEvent, type SandboxHandle, type TaskSpec, formatTraceparent, parseTraceparent } from "@warpcore/contracts";
+import { parseTaskFile } from "./task-file";
+import { hasGuide, repoGuide, withGuide } from "./repo-guide";
 import { haltFor, watchSpend } from "./run-guard";
 import type { SandboxClient, SandboxLimits } from "./sandbox-client";
 import type { TaskKeys } from "./task-keys";
 import type { TaskSource } from "../sources/store";
+import type { KitFor } from "../tasks/work-tools";
 
 /** Half an hour past the sandbox's own limit, so the key never runs out first. */
 const KEY_MARGIN_SECONDS = 30 * 60;
@@ -15,6 +18,8 @@ export type TaskParts = {
   keys: TaskKeys;
   /** What a key has spent so far, if that can be read while it runs. Without it, only the gateway's cap applies. */
   spendOf?: (key: string) => Promise<number | null>;
+  /** Takes in where a task gets the person's connected apps and skills. Without it, its agent gets none. */
+  equip?: (kitFor: KitFor) => void;
   /** Why tasks can't run now, for the person, or null when they can. Without it, they always can. */
   blocked?: () => string | null;
 };
@@ -41,6 +46,7 @@ function traced(sandbox: SandboxHandle, span: RunSpan): SandboxHandle {
     id: sandbox.id,
     workdir: sandbox.workdir,
     gateway: sandbox.gateway,
+    ...(sandbox.hasWork && { hasWork: true }),
     exec: (command, options = {}) => sandbox.exec(command, { ...options, env: { ...options.env, TRACEPARENT } }),
   };
 }
@@ -64,9 +70,12 @@ export async function* runTask(
   let spent: number | null = null;
   let spendWatch: ReturnType<typeof watchSpend> | null = null;
   try {
-    sandbox = await parts.sandboxes.create({ repo: task.repo, gatewayKey: key, limits: { ...options.limits, deadlineSeconds: deadline }, ...(options.sources?.length ? { sources: options.sources } : {}) });
+    sandbox = await parts.sandboxes.create({ keep: task.id, repo: task.repo, gatewayKey: key, limits: { ...options.limits, deadlineSeconds: deadline }, ...(options.sources?.length ? { sources: options.sources } : {}) });
     const inside = traced(sandbox, span);
-    const stream = options.resumeFrom ? parts.adapter.resume(options.resumeFrom, task.alias, inside) : parts.adapter.start(task, inside);
+    // Every engine is handed the repo's guide the same way, and none reads one by itself. Picked up again, the task has it already.
+    const guide = task.repo && !(options.resumeFrom && hasGuide(parseTaskFile(options.resumeFrom.taskFile).text)) ? await repoGuide(inside) : "";
+    const { resumeFrom } = options;
+    const stream = resumeFrom ? parts.adapter.resume({ ...resumeFrom, taskFile: withGuide(resumeFrom.taskFile, guide) }, task.alias, inside) : parts.adapter.start({ ...task, instructions: withGuide(task.instructions, guide) }, inside);
     const { spendOf } = parts;
     // A run spending too fast stops while its work can still be kept, rather than at the gateway's wall.
     if (spendOf && parts.adapter.stop) {

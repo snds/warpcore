@@ -23,7 +23,7 @@ const NOT_AN_OWNER = new ApiFailure(404, "No such route.");
 function serve({ sessions = [] as Session[], spend = spendOf(), waiting = 0, updates = Promise.reject<UpdateStatus>(NOT_AN_OWNER), me = { status: 200, body: { identity: { email: "sean@example.com", sub: "u1" } } } }: { sessions?: Session[]; spend?: Spend | Promise<Spend>; waiting?: number; updates?: Promise<UpdateStatus>; me?: { status: number; body: unknown } } = {}) {
   updates.catch(() => {});
   vi.spyOn(api, "sessions").mockResolvedValue(sessions);
-  vi.spyOn(api, "aliases").mockResolvedValue([]);
+  vi.spyOn(api, "aliases").mockResolvedValue({ aliases: [] });
   vi.spyOn(api, "spend").mockImplementation(() => Promise.resolve(spend));
   vi.spyOn(api, "updates").mockImplementation(() => updates);
   vi.spyOn(api, "tasks").mockResolvedValue({ tasks: Array.from({ length: waiting }, (_, n) => ({ id: `t${n}`, sessionId: `s${n}`, title: `Task ${n}`, state: "needs_you", updatedAt: NOW }) as TaskView), available: true });

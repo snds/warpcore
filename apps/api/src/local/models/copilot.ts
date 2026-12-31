@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import { GatewayError, type ChatMessage, type GatewayChunk, type GatewayStream } from "../../gateway";
+import { NO_TOOLS_OF_ITS_OWN } from "../../prompt/written-tools";
 import { fromCopilot, type Reading } from "../../usage/limits";
 import { asPrompt } from "./claude-code";
 import { downloadCopilot, ownCopilot } from "./copilot-program";
@@ -144,7 +145,7 @@ export function createCopilot({ folder, fetchFn = fetch, parts = { own: ownCopil
       let first: string | null;
       try {
         const { system, prompt } = asPrompt(messages);
-        ({ forget } = await askCopilot(copilot, folder, { cwd: join(folder, "empty"), prompt, system: { mode: "replace", content: `${system || "Answer the person."}\n\nYou can't run code, read files or use tools here. Answer in text.` } }));
+        ({ forget } = await askCopilot(copilot, folder, { cwd: join(folder, "empty"), prompt, system: { mode: "replace", content: `${system || "Answer the person."}\n\n${NO_TOOLS_OF_ITS_OWN}` } }));
         first = await next();
       } catch (err) {
         if (err instanceof GatewayError) throw err;

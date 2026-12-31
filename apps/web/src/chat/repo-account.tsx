@@ -39,9 +39,12 @@ export function useWorksAs(repo: TaskRepo | null, all = false): WorksAs | null {
     };
     again();
     window.addEventListener(CHANGED, again);
+    // Back from giving access on GitHub.
+    window.addEventListener("focus", again);
     return () => {
       turn = -1;
       window.removeEventListener(CHANGED, again);
+      window.removeEventListener("focus", again);
     };
   }, [read, state]);
   if (!app || !several || !answer || answer.repo !== name) return null;
@@ -187,6 +190,7 @@ export function AddForChat({ app, onClose }: { app: App; onClose: () => void }) 
 }
 
 const Ok = z.object({ ok: z.literal(true) });
+const GRANT = "Give it access on GitHub";
 const NOT_NOW = "Not now";
 /** Chats where the person said not now, until the app is opened again. */
 const quiet = new Set<string>();
@@ -212,7 +216,7 @@ export function RepoAccountAsk({ repo }: { repo: TaskRepo }) {
   const other = [...at.app.accounts].sort((a, b) => Number(b.id === at.owner) - Number(a.id === at.owner)).find((it) => it.id !== by.id && at.can[it.id]);
   const share = `Share it with ${name}`;
   const instead = other && `Work as ${nameIn(at, other)} in this chat`;
-  const fix = at.stuck === "signed-out" ? "Reconnect" : at.owner && at.owner !== by.id ? share : null;
+  const fix = at.stuck === "signed-out" ? "Reconnect" : at.owner && at.owner !== by.id ? share : at.grant ? GRANT : null;
   const run = async () => {
     setBusy(true);
     setProblem(null);
@@ -231,7 +235,8 @@ export function RepoAccountAsk({ repo }: { repo: TaskRepo }) {
     if (label === NOT_NOW) {
       quiet.add(key);
       hush((n) => n + 1);
-    } else if (label === share) void run();
+    } else if (label === GRANT) window.open(at.grant!, "_blank", "noopener");
+    else if (label === share) void run();
     else if (label === "Reconnect") void signIn.start(at.app, by);
     else if (other) void pick(nameIn(at, other), other.id);
   };

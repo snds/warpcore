@@ -10,7 +10,15 @@ export type SandboxLimits = { memoryMb?: number; cpus?: number; workDiskGb?: num
 
 export type SandboxClient = {
   /** The key goes to the manager, which adds it to model calls outside the VM. It doesn't come back. */
-  create(input: { repo: { remote: string; baseRef: string } | null; gatewayKey?: string; limits?: SandboxLimits; sources?: TaskSource[] }): Promise<RemoteSandbox>;
+  create(input: { repo: { remote: string; baseRef: string } | null; gatewayKey?: string; limits?: SandboxLimits; sources?: TaskSource[]; /** The task whose copy of the repo this is. Where copies are kept, its next run carries on in the same one. */ keep?: string }): Promise<RemoteSandbox>;
+  /** Removes every kept copy but these tasks'. A VM keeps none. */
+  keepOnly?(tasks: string[]): Promise<void>;
+  /** The person changed a file themselves, or the Checker did. A kept copy that can't take the change goes, and is made again from the task's changes. */
+  change?(task: string, file: { path: string; before: string; after: string } | { path: string; /** Null when the file isn't as it should be. */ edit: (text: string) => string | null }): Promise<void>;
+  /** The folder of a task's kept copy, for the person to work in beside its agent. Made again from its changes when it's gone. Null while it's in use. */
+  openCopy?(task: string, work: { repo: { remote: string; baseRef: string } | null; diff: string }): Promise<string | null>;
+  /** All the changes in a copy the person opened, when they changed something there since it was last kept. `keep` once they're saved. */
+  byHand?(task: string): Promise<{ diff: string; keep: () => Promise<void> } | null>;
 };
 
 export class SandboxError extends Error {
@@ -109,7 +117,7 @@ export function createSandboxClient(config: { url: string; token: string }, fetc
   }
 
   return {
-    async create(input) {
+    async create({ keep: _keep, ...input }) {
       let response: Response;
       try {
         response = await fetchFn(`${config.url}/sandboxes`, { method: "POST", headers, body: JSON.stringify(input), signal: AbortSignal.timeout(CREATE_TIMEOUT_MS) });

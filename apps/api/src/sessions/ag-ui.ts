@@ -32,6 +32,8 @@ export function agUiTranslator(threadId: string, runId: string) {
   /** The text message open now: a new one starts after each round of tool calls. */
   let open: string | null = null;
   let round = 0;
+  /** A call that comes again only says how far it is, which AG-UI has no event for. */
+  const called = new Set<string>();
 
   const closeText = (out: AgUiEvent[]) => {
     if (open) out.push({ type: "TEXT_MESSAGE_END", messageId: open });
@@ -54,6 +56,8 @@ export function agUiTranslator(threadId: string, runId: string) {
         out.push({ type: "TEXT_MESSAGE_CONTENT", messageId: open, delta: event.text });
         break;
       case "tool_call": {
+        if (called.has(event.call.id)) break;
+        called.add(event.call.id);
         const parent = open ?? undefined;
         closeText(out);
         out.push({ type: "TOOL_CALL_START", toolCallId: event.call.id, toolCallName: event.call.name, ...(parent ? { parentMessageId: parent } : {}) });

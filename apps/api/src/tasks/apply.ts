@@ -276,6 +276,11 @@ export function createGitHub(config: { token: string | ((repo: string) => Promis
     async aheadOf(r: RepoRef, sha: string, branch: string): Promise<number> {
       return z.object({ ahead_by: z.number().int().nonnegative() }).parse(await ok("GET", `${repoPath(r)}/compare/${sha}...${encodePath(branch)}`)).ahead_by;
     },
+    /** A branch's open pull request. */
+    async openPull(r: RepoRef, branch: string): Promise<string | null> {
+      const query = new URLSearchParams({ state: "open", head: `${r.owner}:${branch}` });
+      return z.array(PullBody).parse(await ok("GET", `${repoPath(r)}/pulls?${query}`))[0]?.html_url ?? null;
+    },
     async pullRequest(r: RepoRef, input: { title: string; head: string; base: string; body: string }) {
       return PullBody.parse(await ok("POST", `${repoPath(r)}/pulls`, input)).html_url;
     },
@@ -287,7 +292,7 @@ export type GitHub = ReturnType<typeof createGitHub>;
 // Accept
 
 export type Applied = { how: Conduct; branch: string; url: string };
-export type ApplyTask = { id: string; title: string; instructions: string; repoRemote: string | null; repoBaseRef: string | null; /** The chat and project it's for, which may have an account of their own. */ sessionId?: string | null; projectId?: string | null };
+export type ApplyTask = { id: string; ownerSub?: string; title: string; instructions: string; repoRemote: string | null; repoBaseRef: string | null; /** The chat and project it's for, which may have an account of their own. */ sessionId?: string | null; projectId?: string | null };
 
 export const NO_TOKEN = "Accept needs a GitHub token on the server. Save the patch to apply it yourself.";
 export const NO_REPO = "This work has no repo, so its files stay with it. Save them, or mark it done.";
@@ -330,13 +335,13 @@ export function createApplier(options: { github: GitHub | null; /** GitHub as th
       if (!github || !repo || !task.repoBaseRef) return null;
       return github.aheadOf(repo, sha, task.repoBaseRef).catch(() => null);
     },
-    async apply(task: ApplyTask, diff: string, leaveOut: readonly string[] = []): Promise<Applied> {
+    async apply(task: ApplyTask, diff: string, leaveOut: readonly string[] = [], as?: "pull_request"): Promise<Applied> {
       if (!task.repoRemote || !task.repoBaseRef) throw new PatchError(NO_REPO);
       const repo = githubRepo(task.repoRemote);
       if (!github) throw new PatchError(NO_TOKEN);
       if (!repo) throw new PatchError(NOT_GITHUB);
       const hub = options.as ? await options.as(task, repo) : github;
-      const conduct = conductFor(profileFor(repo, options.personalOwners));
+      const conduct = as ?? conductFor(profileFor(repo, options.personalOwners));
       const out = new Set(leaveOut);
       const files = parsePatch(diff).filter((file) => !out.has(file.path) && !out.has(file.fromPath));
       if (files.length === 0) throw new PatchError(ALL_LEFT_OUT);

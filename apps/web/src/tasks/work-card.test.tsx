@@ -118,6 +118,25 @@ describe("work asked for in a chat", () => {
     expect(showChanges).toHaveBeenLastCalledWith(TASK, "b.tsx");
   });
 
+  it("says who reviewed the changes, and opens what they found", async () => {
+    const waiting = ready().waiting!;
+    const reviews = [{ by: "front_end", passes: true, words: "" }, { by: "back_end", passes: false, words: "a.ts: no check." }, { by: "checker", passes: null, words: "" }];
+    const { card } = show(task({ ...ready(), waiting: { ...waiting, reviews } as typeof waiting }));
+    const list = within(card).getByRole("list", { name: "Reviews" });
+    expect(within(list).getAllByRole("listitem").map((it) => it.textContent)).toEqual(["Back end found problemsa.ts: no check.", "Front end passed it", "Not reviewed by Checker"]);
+    expect(within(list).getByText("a.ts: no check.")).not.toBeVisible();
+    fireEvent.click(within(list).getByRole("button", { name: "Back end found problems" }));
+    expect(within(list).getByText("a.ts: no check.")).toBeVisible();
+  });
+
+  it("shows the small things the Checker fixed", () => {
+    const reviews = [{ by: "checker", passes: true, words: "", fixed: [{ path: "a.md", was: "Teh notes", now: "The notes" }] }];
+    const { card } = show(task({ ...ready(), waiting: { ...ready().waiting!, reviews } as TaskView["waiting"] }));
+    expect(within(card).getByText("Teh notes")).not.toBeVisible();
+    fireEvent.click(within(card).getByRole("button", { name: "Checker fixed one small thing" }));
+    expect(within(card).getByText("The notes")).toBeVisible();
+  });
+
   it("says only what it is and how far while its changes stand beside it", () => {
     const { card } = show(ready(), undefined, "changes");
     expect(within(card).getByRole("status")).toHaveTextContent("Ready for you · 5 files");

@@ -9,6 +9,7 @@ import { AnswerQuestionRequest } from "@warpcore/contracts/question";
 import { RewriteRequest, SearchQuery, SessionsQuery, StartReplyRequest, UpdateSessionRequest } from "@warpcore/contracts/session-requests";
 import type { AccessVariables } from "../access";
 import type { Replies } from "./replies";
+import type { CommentStore } from "./comments";
 import type { SessionStore } from "./store";
 
 const SessionId = z.string().uuid();
@@ -25,7 +26,7 @@ const readBody = (c: Context): Promise<unknown> => c.req.json().catch(() => unde
 
 export type AnswerNearMiss = (identity: Identity, sessionId: string, callId: string, answer: NearMissAnswer) => Promise<Message | null | "gone">;
 
-export function sessionRoutes(store: SessionStore, replies: Replies, answerNearMiss: AnswerNearMiss | null = null) {
+export function sessionRoutes(store: SessionStore, replies: Replies, answerNearMiss: AnswerNearMiss | null = null, comments: CommentStore | null = null) {
   const app = new Hono<{ Variables: AccessVariables }>();
 
   /** A quote's link, kept only to a message of this chat; the quoted words stay either way. */
@@ -96,6 +97,7 @@ export function sessionRoutes(store: SessionStore, replies: Replies, answerNearM
     if (!body.success) return invalid(c, "That message can't be sent. It needs text, within the size limit.");
     const replyTo = await linkFor(id.data, body.data.replyTo);
     const message = await store.append(c.get("identity").sub, id.data, { role: "user", content: body.data.content, alias: body.data.alias ?? null, about: body.data.about ?? null, ...replyTo });
+    if (message && body.data.comments) await comments?.sent(id.data, body.data.comments, message.id);
     return message ? c.json({ message }, 201) : notFound(c);
   });
 

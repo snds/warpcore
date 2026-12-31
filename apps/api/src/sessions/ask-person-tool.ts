@@ -36,7 +36,6 @@ export function askPersonTool(): ChatTool {
       },
       required: ["question", "choices"],
     },
-    written: true,
     ends: true,
     keepCall: (args) => readQuestion(parse(args)) !== null,
     async run(args) {

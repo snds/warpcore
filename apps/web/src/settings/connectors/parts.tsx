@@ -8,6 +8,7 @@ import { RowGroup } from "../../shell/row-group";
 import { useViewer } from "../../shell/status";
 import { WaitForSignIn } from "../connected-apps";
 import { Choice } from "../integrations/shared";
+import { openSignIn, signsInOutside } from "../../shell/open-sign-in";
 import { wordsFor } from "../models/words";
 import { changeAccount, choose, pickedIn, readApps, removeAccounts, usedIn, type App } from "./store";
 
@@ -45,8 +46,9 @@ export function useAccountSignIn(onAdded: (account: ConnectedAppView) => void, {
     try {
       const answer = again ? await apiRequest(AddAppResponse, `/connectors/apps/${again.id}/sign-in`, { project, chat }) : await apiRequest(AddAppResponse, "/connectors/apps", { url: app.url, another: true, project: app.accounts.length ? project : undefined, chat });
       if ("signIn" in answer) {
-        if (here) setWait({ app, at: answer.signIn, code: answer.code, again: again !== undefined, before: new Map(app.accounts.map((it) => [it.id, it.changedAt])) });
-        if (!answer.opened) window.location.assign(answer.signIn);
+        if (here || answer.code || signsInOutside()) setWait({ app, at: answer.signIn, code: answer.code, again: again !== undefined, before: new Map(app.accounts.map((it) => [it.id, it.changedAt])) });
+        // With a code to type, the page opens from the dialog, beside the code.
+        if (!answer.opened && !answer.code) void openSignIn(answer.signIn);
       } else {
         await readApps();
         if (!again) onAdded(answer.app);
@@ -62,6 +64,7 @@ export function useAccountSignIn(onAdded: (account: ConnectedAppView) => void, {
     <WaitForSignIn
       name={wait.app.name}
       code={wait.code}
+      page={here || !wait.code ? undefined : wait.at}
       done={async () => {
         const now = (await readApps()).find((it) => it.url === wait.app.url);
         came.current = now?.accounts.find((it) => it.state === "connected" && wait.before.get(it.id) !== it.changedAt);
@@ -72,7 +75,7 @@ export function useAccountSignIn(onAdded: (account: ConnectedAppView) => void, {
         setWait(null);
         if (came.current && !wait.again) onAdded(came.current);
       }}
-      onAgain={() => window.location.assign(wait.at)}
+      onAgain={() => void openSignIn(wait.at)}
     />
   );
   return { start, busy, problem, waiting };
@@ -224,8 +227,14 @@ export function Reach({ account }: { account: ConnectedAppView }) {
   const [all, setAll] = useState(false);
   useEffect(() => {
     let live = true;
-    apiRequest(ReachResponse, `/connectors/apps/${account.id}/repos`).then((it) => live && setReach(it), (err: unknown) => live && setProblem(wordsFor(err)));
-    return () => void (live = false);
+    const read = () => apiRequest(ReachResponse, `/connectors/apps/${account.id}/repos`).then((it) => live && (setReach(it), setProblem(null)), (err: unknown) => live && setProblem(wordsFor(err)));
+    void read();
+    // Back from picking repos on GitHub.
+    window.addEventListener("focus", read);
+    return () => {
+      live = false;
+      window.removeEventListener("focus", read);
+    };
   }, [account.id]);
   if (problem) return <Banner tone="warning" size="compact" title="Its repos couldn't be read" body={problem} />;
   if (!reach) return <Skeleton variant="row" />;
@@ -237,6 +246,7 @@ export function Reach({ account }: { account: ConnectedAppView }) {
         <ListRow key={it.repo} role="listitem" size="compact" metaStyle="plain" leading={<Icon name="git--repo" tone="muted" />} title={it.repo} action={<span className="type-meta text-text-secondary">{it.change ? "Can change" : "Can read"}</span>} />
       ))}
       {!all && rest > 0 && <ListRow role="listitem" size="compact" metaStyle="plain" leading={<Icon name="chevron--down" tone="muted" />} title={`Show ${rest}${reach.more ? " or more" : ""} more`} onClick={() => setAll(true)} />}
+      {reach.grant && <ListRow role="listitem" size="compact" metaStyle="plain" leading={<Icon name="launch" tone="muted" />} title="Pick repos on GitHub" onClick={() => window.open(reach.grant, "_blank", "noopener")} />}
     </RowGroup>
   );
 }
@@ -284,6 +294,7 @@ export function ProjectPicks({ app, choices, onClose }: { app: App; choices: rea
 
 /** Removing one of several: whatever uses it is shown, and gets another or none. */
 export function RemoveAccount({ app, account, choices, onClose, onRemoved }: { app: App; account: ConnectedAppView; choices: readonly AccountChoice[]; onClose: () => void; onRemoved: () => void }) {
+  const here = onThisComputer(useViewer());
   const projects = useProjectNames();
   const rest = app.accounts.filter((it) => it.id !== account.id);
   const using = [...projects].filter(([id]) => pickedIn(choices, app.url, id) === account.id);
@@ -333,7 +344,7 @@ export function RemoveAccount({ app, account, choices, onClose, onRemoved }: { a
           </RowGroup>
         )}
         <ConfirmDialogConsequences>
-          {app.url === GITHUB_URL ? (
+          {app.url === GITHUB_URL && here ? (
             <ConfirmDialogConsequence icon="checkmark">Git on this computer stays signed in.</ConfirmDialogConsequence>
           ) : (
             <>

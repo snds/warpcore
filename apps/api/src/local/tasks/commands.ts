@@ -7,6 +7,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import type { WorkKit } from "../../tasks/work-tools";
 import { type Running, start } from "./run";
 
 /**
@@ -208,9 +209,14 @@ const isTool = (name: unknown): name is ToolName => typeof name === "string" && 
 export const toolsNote = (named: (name: ToolName) => string) => (Object.keys(TOOLS) as ToolName[]).map((it) => `${named(it)}: ${TOOLS[it].description} It takes ${JSON.stringify(TOOLS[it].inputSchema)}`).join("\n");
 const LONGEST = 1024 * 1024;
 
-/** The door, in the protocol agents use for tools (MCP), as much of it as a few tools need. */
+type Behind = { doing: Omit<Doing, "gone"> | null; kit: WorkKit | null };
+/**
+ * The door, in the protocol agents use for tools (MCP), as much of it as a few tools need. Behind it: commands, for an
+ * agent whose own are off, and for any agent the person's connected apps and skills (tasks/work-tools.ts). A pass opens
+ * only what its run was given.
+ */
 export function createCommandDoor() {
-  const passes = new Map<string, Omit<Doing, "gone">>();
+  const passes = new Map<string, Behind>();
   let server: Promise<Server> | null = null;
 
   const read = async (req: IncomingMessage) => {
@@ -235,9 +241,14 @@ export function createCommandDoor() {
     const say = (it: object) => void res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ jsonrpc: "2.0", id, ...it }));
     if (method === "initialize") return say({ result: { protocolVersion: params?.protocolVersion ?? "2025-11-25", capabilities: { tools: {} }, serverInfo: { name: SERVER, version: "1" } } });
     if (method === "ping") return say({ result: {} });
-    if (method === "tools/list") return say({ result: { tools: Object.entries(TOOLS).map(([name, { description, inputSchema }]) => ({ name, description, inputSchema })) } });
-    if (method !== "tools/call" || !isTool(params?.name)) return say({ error: { code: -32601, message: "Not here." } });
-    const { isError = false, text } = await TOOLS[params.name].use({ ...its, gone: gone.signal }, params.arguments).catch((): Said => ({ isError: true, text: "It couldn't be done." }));
+    if (method === "tools/list") return say({ result: { tools: [...(its.doing ? Object.entries(TOOLS).map(([name, it]) => ({ ...it, name })) : []), ...(its.kit?.tools ?? [])].map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) } });
+    const name = method === "tools/call" ? params?.name : undefined;
+    const { doing, kit } = its;
+    const own = doing && isTool(name) ? () => TOOLS[name].use({ ...doing, gone: gone.signal }, params?.arguments) : null;
+    const given = kit?.tools.find((it) => it.name === name);
+    const does = own ?? (given && (() => given.use(params?.arguments, gone.signal)));
+    if (!does) return say({ error: { code: -32601, message: "Not here." } });
+    const { isError = false, text } = await does().catch((): Said => ({ isError: true, text: "It couldn't be done." }));
     if (!res.destroyed) say({ result: { content: [{ type: "text", text }], isError } });
   };
 
@@ -255,11 +266,13 @@ export function createCommandDoor() {
     }));
 
   return {
-    let: (run: Run): { pass: string; end: () => void } => {
+    /** `run`: how its commands run. Null: it has its own. */
+    let: (run: Run | null, kit: WorkKit | null = null): { pass: string; end: () => void; give: (kit: WorkKit | null) => void } => {
       const pass = randomBytes(32).toString("base64url");
       let last: Promise<unknown> = Promise.resolve();
-      passes.set(pass, { run, inTurn: (job) => (last = last.then(job, job)) as ReturnType<typeof job> });
-      return { pass, end: () => void passes.delete(pass) };
+      const its: Behind = { doing: run && { run, inTurn: (job) => (last = last.then(job, job)) as ReturnType<typeof job> }, kit };
+      passes.set(pass, its);
+      return { pass, end: () => void passes.delete(pass), give: (it) => void (its.kit = it) };
     },
     /** Opened the first time it's needed. */
     port: async () => ((await open()).address() as AddressInfo).port,

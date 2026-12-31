@@ -65,6 +65,18 @@ function parse(line: string): Json | null {
 const PREAMBLE = ["<command-", "<local-command-", "<system-reminder>", "<environment_context>", "<user_instructions>", "<permissions", "<turn_aborted>", "<task-notification>", "# AGENTS.md instructions", "Caveat: The messages below", "[Request interrupted by user"];
 const spoken = (role: string, text: string) => text.trim() !== "" && !(role === "user" && PREAMBLE.some((it) => text.trimStart().startsWith(it)));
 
+/** Claude's projects wrap what a person wrote in an envelope for the agent. */
+const ENVELOPE = /^\s*<(?:wake\s|coordinator-relay>)/;
+const ENTITIES: Record<string, string> = { "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#34;": '"', "&#39;": "'", "&apos;": "'", "&amp;": "&" };
+/** Only the person's words from one. Empty: it was an event, or another agent's note. */
+const unwrapped = (text: string) =>
+  ENVELOPE.test(text)
+    ? [...text.matchAll(/<message\b(?=[^>]*\btrigger="true")(?=[^>]*\bfrom="human")[^>]*>([\s\S]*?)<\/message>|<cited author="user"[^>]*>([\s\S]*?)<\/cited>/g)]
+        .map((it) => (it[1] ?? it[2] ?? "").replace(/&(?:lt|gt|quot|apos|amp|#34|#39);/g, (e) => ENTITIES[e]!).trim())
+        .filter(Boolean)
+        .join("\n\n")
+    : text;
+
 const textOf = (content: unknown, kinds: readonly string[]) =>
   typeof content === "string"
     ? content
@@ -91,7 +103,8 @@ export async function readLog(app: AgentApp, file: LogFile): Promise<Chat | null
   let [id, cwd, named, given] = ["", "", "", ""];
   let [lines, understood, helper] = [0, 0, false];
   const messages: ImportMessage[] = [];
-  const add = (role: string, text: string, at: unknown) => {
+  const add = (role: string, said: string, at: unknown) => {
+    const text = role === "user" ? unwrapped(said) : said;
     if ((role === "user" || role === "assistant") && spoken(role, text)) messages.push({ role, text, at: str(at) || null });
   };
   for await (const line of createInterface({ input: createReadStream(file.path, "utf8"), crlfDelay: Infinity })) {

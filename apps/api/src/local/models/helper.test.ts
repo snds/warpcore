@@ -60,15 +60,16 @@ function setUp({ free = 1e12, weights = Buffer.from("weights ".repeat(5_000)) } 
     }
     return new Response(new Uint8Array(data), { status: range ? 206 : 200 });
   }) as unknown as typeof fetch;
+  const parts = { engine: { name: "engine", url: "https://test/engine", bytes: engine.length, sha256: sha(engine) }, model: { url: "https://test/model", bytes: weights.length, sha256: sha(weights) }, free: async () => disk.free, spawn };
   const helper = createHelper({
     folder: join(root, "helper"),
     fetchFn,
     waits: { retry: [20], full: 20, idle: 100 },
-    parts: { engine: { name: "engine", url: "https://test/engine", bytes: engine.length, sha256: sha(engine) }, model: { url: "https://test/model", bytes: weights.length, sha256: sha(weights) }, free: async () => disk.free, spawn },
+    parts,
   });
   made.push(helper);
   folders.set(helper, join(root, "helper"));
-  return { helper, net, disk, folder: join(root, "helper") };
+  return { helper, net, disk, parts, folder: join(root, "helper") };
 }
 const ready = (helper: Helper) => vi.waitFor(() => expect(helper.status().state).toBe("ready"), { timeout: 5_000 });
 const say = async (helper: Helper, content: string) => {
@@ -90,12 +91,12 @@ describe.skipIf(process.platform === "win32")("the helper model", () => {
   });
 
   it("stays off once turned off, also after a restart, and comes back", async () => {
-    const { helper, folder } = setUp();
+    const { helper, folder, parts } = setUp();
     helper.get();
     await ready(helper);
     await helper.turn(false);
     expect([helper.ready(), helper.status().state]).toEqual([false, "off"]);
-    const again = createHelper({ folder });
+    const again = createHelper({ folder, parts });
     await again.start();
     expect(again.status().state).toBe("off");
     await helper.turn(true);

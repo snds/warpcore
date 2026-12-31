@@ -39,6 +39,7 @@ export function toProject(row: ProjectRow): Project {
     defaultRepo: row.defaultRepo,
     linear: row.linear,
     notify: row.notify,
+    skills: row.skills,
     context: { kind: row.contextKind, path: row.contextKind === "default" ? null : row.contextPath, confirmed: row.contextConfirmedAt !== null },
   };
 }
@@ -115,6 +116,7 @@ export function createProjectStore(db: Db) {
         repos?: { remote: string; baseRef: string }[];
         defaultRepo?: string | null;
         linear?: boolean;
+        skills?: string[];
         notify?: "needs_you" | "needs_you_and_done" | "nothing";
         context?: { kind: "default" } | { kind: "workspace" | "folder"; path: string };
         contextConfirmed?: true;
@@ -148,6 +150,7 @@ export function createProjectStore(db: Db) {
           ...(change.instructions !== undefined ? { instructions: change.instructions.trim() } : {}),
           ...(change.repos !== undefined || change.defaultRepo !== undefined ? { repos, defaultRepo } : {}),
           ...(change.linear !== undefined ? { linear: change.linear } : {}),
+          ...(change.skills !== undefined ? { skills: [...new Set(change.skills)] } : {}),
           ...(change.notify !== undefined ? { notify: change.notify } : {}),
           // Picking a folder is an answer too, so a found folder isn't offered after the person chose one.
           ...(change.context ? { contextKind: change.context.kind, contextPath: "path" in change.context ? change.context.path : null } : {}),

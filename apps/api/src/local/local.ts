@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { Hono, type Handler } from "hono";
 import { CONNECTED } from "../devices/connect";
 import { signedInPage } from "../connectors/signed-in-page";
+import { SignInFailed } from "../linear/sign-in";
 import { createDoor } from "./door";
 import { holdFolder } from "./lock";
 import { webFiles } from "./web";
@@ -43,6 +44,8 @@ export function createLocal({ key, port, databaseUrl, web = WEB }: { key: string
 
   return {
     door,
+    /** The app's built files. */
+    web,
     /** Where this computer's own files go, beside the database. */
     folder: folder ? dirname(folder) : null,
     /** Before the database opens: its folder, made if it's new, and held by this server alone. */
@@ -57,14 +60,21 @@ export function createLocal({ key, port, databaseUrl, web = WEB }: { key: string
       artifacts.server.unref();
       const app = new Hono();
       // A provider's sign-in ends in the person's own browser, which doesn't hold the key. What lets it in is the state
-      // this server made for that one sign-in, which works once. It learns only whether it worked.
+      // this server made for that one sign-in, which works once. It learns only whether it worked, and why not.
       const back = (finish: FinishApp | null): Handler => async (c) => {
         c.header("Cache-Control", "no-store");
         c.header("Referrer-Policy", "no-referrer");
         if (c.req.header("host") !== `127.0.0.1:${port}`) return c.text("Not here.", 403);
         const query = new URL(c.req.url).searchParams;
-        const done = finish && query.get("state") ? await finish(query).then(() => true, () => false) : false;
-        return c.html(signedInPage(done), done ? 200 : 400);
+        let why: string | undefined;
+        const failed = (err: unknown) => {
+          if (err instanceof SignInFailed) why = err.message;
+          return false;
+        };
+        const done = finish && query.get("state") ? await finish(query).then(() => true, failed) : false;
+        // Only the app's own window holds the key. It has no Back button, so there the page has a way out.
+        const inApp = door.keyFrom({ host: c.req.header("host"), cookie: c.req.header("cookie") }) === key;
+        return c.html(signedInPage(done, inApp ? "/settings/connectors" : undefined, why), done ? 200 : 400);
       };
       const bringing = (finish: Finish | null, field: string): FinishApp | null =>
         finish && (async (query) => {
@@ -80,7 +90,7 @@ export function createLocal({ key, port, databaseUrl, web = WEB }: { key: string
       app.all("/api/*", async (c) => {
         const answer = await api.fetch(c.req.raw, c.env);
         // What the person's own server also keeps, changed here.
-        if (c.req.method !== "GET" && answer.ok && /^\/api\/(me|projects|sessions|this-computer\/projects)(\/|$)/.test(c.req.path)) server?.changed();
+        if (c.req.method !== "GET" && answer.ok && /^\/api\/(me|projects|sessions|sync\/choices|this-computer\/projects)(\/|$)/.test(c.req.path)) server?.changed();
         return answer;
       });
       app.all("*", webFiles(web, () => artifacts.origin));

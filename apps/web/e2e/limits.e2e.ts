@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoBlockingViolations } from "./support/axe";
-import { chatApi, id, limitsApi, NOW, paused, PROJECT } from "./support/limits-api";
+import { chatApi, id, limitsApi, NOW, paused, PROJECT, providers } from "./support/limits-api";
 import { FIRST } from "./support/panel-api";
 
 /** On one computer each agent holds its own limits, in Providers, and what's left shows where work is asked for (Sean, 2026-12-26). */
@@ -55,6 +55,50 @@ test("a limit for one kind of work is added inside its agent", async ({ page }) 
   await expect(form).toBeHidden();
   expect(api.puts.at(-1).budgets.at(-1)).toMatchObject({ agentId: "claude-code", keepPercent: 30, uses: ["helpers"], capUsd: null });
   await expect(page.getByText("Stops at 30% left")).toBeVisible();
+});
+
+test("each agent on the person's own server is a row with its own limits, used or not used from here", async ({ page }) => {
+  const { api } = await start(page);
+  const [claudeCode, , , , groq] = providers();
+  let connected = true;
+  const list = () => ({ json: { providers: [claudeCode, { ...groq!, keysUrl: "", plans: [], aliases: [{ alias: "general", model: "groq/gpt-oss-120b" }], onServer: true, connected }], hidden: [], canEdit: true } });
+  api.budgets.budgets.push({ ...api.budgets.budgets[1]!, id: id(9), name: "groq", agentId: "groq" });
+  api.budgets.order.general.push(id(9));
+  api.usage.agents.push({ ...api.usage.agents[1]!, id: "groq", name: "Groq", kind: "key", left: "known", limits: [{ id: "requests", period: "day", hours: null, model: "gpt-oss-120b", leftPercent: 72, dollars: null, resetsAt: null, level: "ok" }] } as never);
+  await page.route("**/api/providers", (r) => r.fulfill(list()));
+  await page.route("**/api/providers/groq/key", (r) => ((connected = false), r.fulfill(list())));
+  await page.route("**/api/providers/restore", (r) => ((connected = true), r.fulfill(list())));
+  await page.goto("/settings/models");
+  const row = page.locator("[data-agent-order] [data-agent]", { hasText: "Groq" });
+  await expect(row).toContainText("On your server");
+  await expect(row).toContainText("72% left");
+  await expect(page.locator('[data-not-connected] [data-provider="groq"]')).toHaveCount(0);
+  await row.getByText("Groq").click();
+  const detail = page.getByRole("dialog", { name: "Groq" });
+  await expect(detail.getByText("Connected on your server")).toBeVisible();
+  await expect(detail.getByText("72% left")).toBeVisible();
+  await expect(detail.getByRole("button", { name: "Save" })).toHaveCount(0);
+  await expectNoBlockingViolations(page);
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/detail.png` });
+  await detail.getByRole("button", { name: "Disconnect" }).click();
+  await page.getByRole("dialog", { name: "Disconnect Groq?" }).getByRole("button", { name: "Disconnect" }).click();
+  await page.getByRole("button", { name: "Connect Groq" }).click();
+  await expect(row).toContainText("On your server");
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/list.png` });
+});
+
+test("a paid limit says work spends up to it without asking; a share of a plan costs nothing more, so it doesn't", async ({ page }) => {
+  await start(page);
+  await page.goto("/settings/models/claude-code");
+  const said = "When this is off, work spends up to your limit without asking.";
+  await page.getByRole("button", { name: "Add a limit" }).click();
+  const share = page.getByRole("dialog", { name: "Add a limit for Claude Code" });
+  await expect(share.getByRole("switch", { name: /Ask before moving on to it/ })).toBeVisible();
+  await expect(share.getByText(said)).toHaveCount(0);
+  await share.getByRole("button", { name: "Cancel" }).click();
+  await page.locator('[data-slot="field-row"]', { hasText: "Past the plan" }).getByRole("button", { name: "Change" }).click();
+  const paid = page.getByRole("dialog", { name: "Claude Code, past the plan" });
+  await expect(paid.getByText(said)).toBeVisible();
 });
 
 test("Copilot and Grok Build say what they need before they download", async ({ page }) => {

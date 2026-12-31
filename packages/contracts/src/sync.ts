@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { Answered, MessageSource, LineNote, Partition, SessionKind, ThreadLink, ToolCall } from "./index";
+import { Answered, MessageSource, LineNote, Partition, ProviderPlan, SessionKind, ThreadLink, ToolCall } from "./index";
+import { AgentUsage } from "./usage";
 
 /** How the desktop app and the person's server keep the same chats. Kept apart so the web app never downloads it. */
 
@@ -73,3 +74,86 @@ export const PutChatRequest = z
   .strict()
   .refine((v) => v.messages.every((it, i) => it.seq > (v.messages[i - 1]?.seq ?? v.after) && it.seq <= v.chat.lastSeq), "messages go in order");
 export type PutChatRequest = z.infer<typeof PutChatRequest>;
+
+/** One provider connected on a server, and what's left on it. */
+export const ServerAgent = z.object({
+  id: z.string().regex(/^[a-z0-9-]{1,40}$/),
+  label: z.string().max(80),
+  plan: ProviderPlan,
+  /** It may train on what it reads. */
+  trains: z.boolean(),
+  aliases: z.array(z.object({ alias: z.string().max(60), model: z.string().max(200) })).max(40),
+  usageUrl: z.url().nullable(),
+  ...AgentUsage.pick({ left: true, limits: true, extra: true, credits: true }).shape,
+});
+export type ServerAgent = z.infer<typeof ServerAgent>;
+
+/** The agents connected on a server, as the person's desktop app may ask them. */
+export const ServerAgents = z.object({
+  /** Each on its own. Missing from a server that can only be asked by job. */
+  agents: z.array(ServerAgent).max(60).optional(),
+  // The rest is for a desktop app from before `agents`, which shows them as one.
+  /** Who's connected there, by name. */
+  names: z.array(z.string().max(80)).max(60),
+  /** One of them may train on what it reads. */
+  trains: z.boolean(),
+  aliases: z.array(z.object({ alias: z.string().max(60), model: z.string().max(200) })).max(40),
+});
+export type ServerAgents = z.infer<typeof ServerAgents>;
+
+const Call = z.object({ id: z.string().max(200), name: z.string().max(200), arguments: z.string() });
+/** One prompt for the server's agents. Nothing of it is kept there but the count of what it used. */
+export const AskServerAgent = z
+  .object({
+    alias: z.string().max(60),
+    /** The one to ask. Missing: the server picks. */
+    agent: z.string().regex(/^[a-z0-9-]{1,40}$/).optional(),
+    messages: z
+      .array(
+        z.discriminatedUnion("role", [
+          z.object({ role: z.enum(["system", "user"]), content: z.string() }),
+          z.object({ role: z.literal("assistant"), content: z.string(), toolCalls: z.array(Call).optional() }),
+          z.object({ role: z.literal("tool"), toolCallId: z.string().max(200), content: z.string() }),
+        ]),
+      )
+      .min(1)
+      .max(5_000),
+    thinking: z.literal(false).optional(),
+    tools: z.array(z.object({ name: z.string().max(200), description: z.string(), parameters: z.record(z.string(), z.unknown()) })).max(200).optional(),
+  })
+  .strict();
+export type AskServerAgent = z.infer<typeof AskServerAgent>;
+
+/** The answer, a line at a time: who answers, then what they say, then the end or what went wrong. */
+export const ServerAgentPiece = z.union([
+  z.object({ model: z.string(), routing: z.enum(["primary", "fallback"]) }),
+  z.object({ text: z.string() }),
+  z.object({ usage: z.object({ inputTokens: z.number().nullable(), outputTokens: z.number().nullable(), costUsd: z.number().nullable(), estimatedUsd: z.number().optional() }) }),
+  z.object({ toolCalls: z.array(Call) }),
+  z.object({ done: z.literal(true) }),
+  z.object({ failed: z.enum(["budget_exceeded", "gateway_error", "unreachable", "offline"]) }),
+]);
+export type ServerAgentPiece = z.infer<typeof ServerAgentPiece>;
+
+/**
+ * A person's own choices, kept the same on their devices: how Warpcore looks and behaves, and later how code mode is set
+ * up. One flat list, each under a name like `app/theme`, so two devices that changed different things both get their way.
+ */
+export const Choices = z.record(z.string().min(1).max(300).refine(noNul), z.string().max(200_000).refine(noNul));
+export type Choices = z.infer<typeof Choices>;
+export const ChoiceDevice = z.object({ id: z.string().min(8).max(64), name: z.string().trim().min(1).max(60), kind: z.enum(["computer", "phone", "tablet"]) });
+export type ChoiceDevice = z.infer<typeof ChoiceDevice>;
+/**
+ * PUT /api/sync/choices: `mine` is what a device has now, and `base` what it was last answered, which says what changed
+ * there since. A name it doesn't know stays in both as it was. The answer is what everyone has now.
+ */
+export const JoinChoicesRequest = z.object({ device: ChoiceDevice, base: Choices, mine: Choices });
+export const ChoicesResponse = z.object({ choices: Choices });
+/** What one change did, each name with its value before and after. Null: it wasn't there. */
+export const ChoiceChange = z.object({ id: z.string(), at: When, device: z.string(), changes: z.record(z.string(), z.tuple([z.string().nullable(), z.string().nullable()])) });
+export type ChoiceChange = z.infer<typeof ChoiceChange>;
+/** GET /api/sync/choices: the devices, and every change kept, both the latest first. `here`: which one the desktop app's computer is. */
+export const ChoicesKept = z.object({ here: z.string().nullable().optional(), devices: z.array(ChoiceDevice.extend({ at: When })), changes: z.array(ChoiceChange) });
+export type ChoicesKept = z.infer<typeof ChoicesKept>;
+/** POST /api/sync/choices/back: everything as it was right after that change. */
+export const ChoicesBackRequest = z.object({ to: z.string().max(64), device: ChoiceDevice });

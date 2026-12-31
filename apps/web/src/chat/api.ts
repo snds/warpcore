@@ -1,4 +1,4 @@
-import { ChatContext, QueuedMessage, type QueueMessageRequest, type AddProviderRequest, AliasesResponse, type EditProviderRequest, type AnswerTaskRequest, type CreateTaskRequest, TaskResponse, TasksResponse, TaskView, type TaskRepo, type TaskRunState, Doc, DocChangesResponse, DocResponse, DownloadSourceView, LibraryItem, PagesResponse, Message, ProvidersResponse, ScanResponse, Reply, SearchResult, Session, SourcesResponse, Spend, SpendCaps, type AliasInfo, type CreateSourceRequest, type UpdateSourceRequest, type DocKind, type Partition, type UpdateDocRequest, type UpdateSessionRequest, UpdateStatus, type UpdateMode, SuggestionsResponse, ContinueResponse, ProjectChatResponse, ProjectResponse, ProjectContextResponse, ContextMoveResponse, WorkspaceFoldersResponse, type UpdateProjectRequest, AutomationResponse, AutomationRunResponse, AutomationRunsResponse, AutomationsResponse, type CreateAutomationRequest, type UpdateAutomationRequest, type TaskAutonomy, type LineNote } from "@warpcore/contracts";
+import { ChatContext, QueuedMessage, type QueueMessageRequest, type AddProviderRequest, AliasesResponse, type EditProviderRequest, type AnswerTaskRequest, type CreateTaskRequest, type EditTaskRequest, TaskResponse, TasksResponse, TaskView, type TaskRepo, type TaskRunState, Doc, DocChangesResponse, DocResponse, DownloadSourceView, LibraryItem, MadeResponse, PagesResponse, Message, ProvidersResponse, ScanResponse, Reply, SearchResult, Session, SourcesResponse, Spend, SpendCaps, type AliasInfo, type CreateSourceRequest, type UpdateSourceRequest, type DocKind, type Partition, type UpdateDocRequest, type UpdateSessionRequest, UpdateStatus, type UpdateMode, SuggestionsResponse, ContinueResponse, ProjectChatResponse, ProjectResponse, ProjectContextResponse, ContextMoveResponse, WorkspaceFoldersResponse, type UpdateProjectRequest, AutomationResponse, AutomationRunResponse, AutomationRunsResponse, AutomationsResponse, type CreateAutomationRequest, type UpdateAutomationRequest, type TaskAutonomy, type LineNote } from "@warpcore/contracts";
 import type { AnswerQuestionRequest } from "@warpcore/contracts/question";
 import { LatestFix, RepoFiles, RepoFileText } from "@warpcore/contracts/repo-files";
 import { z } from "zod";
@@ -77,7 +77,7 @@ export const AUTOMATIONS_CHANGED = "warpcore:automations-changed";
 /** For calls that live beside the page that makes them, so they load with it (T2.7's notes). */
 export const apiRequest = <T,>(schema: { parse: (value: unknown) => T }, path: string, body?: unknown, verb?: "PUT" | "PATCH" | "DELETE") => request(schema, path, body, verb);
 
-async function request<T>(schema: { parse: (value: unknown) => T }, path: string, body?: unknown, verb?: "PUT" | "PATCH" | "DELETE"): Promise<T> {
+export async function request<T>(schema: { parse: (value: unknown) => T }, path: string, body?: unknown, verb?: "PUT" | "PATCH" | "DELETE"): Promise<T> {
   // Reading changes nothing on the server, so only the rest counts.
   if (body === undefined && verb === undefined) return exchange(schema, path, body, verb);
   sending += 1;
@@ -128,7 +128,7 @@ export const OPEN_PAGE = 200;
 export const EARLIER_PAGE = 100;
 
 export const api = {
-  aliases: (): Promise<AliasInfo[]> => request(AliasesResponse, "/aliases").then((r) => r.aliases),
+  aliases: () => request(AliasesResponse, "/aliases"),
   sessions: () => request(z.object({ sessions: z.array(Session) }), "/sessions").then((r) => r.sessions),
   archivedSessions: () => request(z.object({ sessions: z.array(Session) }), "/sessions?archived=true").then((r) => r.sessions),
   search: (text: string) => request(z.object({ results: z.array(SearchResult) }), `/sessions/search?q=${encodeURIComponent(text)}`).then((r) => r.results),
@@ -146,8 +146,8 @@ export const api = {
   /** One message by its seq (a page beside the chat whose reply isn't loaded), or null when there's none. */
   messageAt: (sessionId: string, seq: number) =>
     request(z.object({ messages: z.array(Message) }), `/sessions/${sessionId}/messages?after=${Math.max(0, seq - 1)}&limit=1`).then((r) => r.messages.find((m) => m.seq === seq) ?? null),
-  send: (sessionId: string, content: string, alias: string, replyTo?: { id: string; excerpt: string }, about?: LineNote) =>
-    request(z.object({ message: Message }), `/sessions/${sessionId}/messages`, { content, alias, ...(replyTo && { replyTo }), ...(about && { about }) }).then((r) => r.message),
+  send: (sessionId: string, content: string, alias: string, replyTo?: { id: string; excerpt: string }, about?: LineNote, comments?: string[]) =>
+    request(z.object({ message: Message }), `/sessions/${sessionId}/messages`, { content, alias, ...(replyTo && { replyTo }), ...(about && { about }), ...(comments && { comments }) }).then((r) => r.message),
   /** pi-desktop's context meter. */
   chatContext: (sessionId: string) => request(z.object({ context: ChatContext }), `/sessions/${sessionId}/context`).then((r) => r.context),
   /** pi-desktop's suggested next steps for a reply: waits a few seconds for ones still being written. */
@@ -219,6 +219,8 @@ export const api = {
   },
   /** G6: the pages chats made, newest first; `before` reads the next lot. */
   pages: (before?: string) => request(PagesResponse, `/pages${before ? `?before=${encodeURIComponent(before)}` : ""}`),
+  /** What a project's chats made, newest first. */
+  made: (projectId: string) => request(MadeResponse, `/projects/${projectId}/made`).then((r) => r.items),
   /** One doc by its id, with its chat's title (Warpcore 13): what `/docs/<id>` opens on. */
   doc: (id: string) => request(DocResponse, `/docs/${id}`).then((r) => r.doc),
   /** What a doc said after each sitting, newest first: its Changes tab (SCR-doc). */
@@ -246,6 +248,8 @@ export const api = {
   latestFix: (id: string) => request(LatestFix, `/tasks/${id}/latest-fix`).then((r) => r.diff),
   /** One of its files as it was when the work started. Null for one that can't be shown. */
   taskFile: (id: string, path: string) => request(RepoFileText, `/tasks/${id}/files/text?path=${encodeURIComponent(path)}`).then((r) => r.text),
+  /** A line of work's changes, changed by hand before they're sent. */
+  editTaskLine: (id: string, edit: EditTaskRequest) => request(z.object({ task: TaskView }), `/tasks/${id}/edit`, edit).then((r) => r.task),
   /** Every file in the chat's repo. */
   chatFiles: (sessionId: string) => request(RepoFiles, `/sessions/${sessionId}/files`),
   chatFile: (sessionId: string, path: string) => request(RepoFileText, `/sessions/${sessionId}/files/text?path=${encodeURIComponent(path)}`).then((r) => r.text),
@@ -264,7 +268,7 @@ export const api = {
   /** ↓N: commits the task's base branch has gained since it started, or null when that can't be known. */
   taskBehind: (id: string) => request(z.object({ behind: z.number().int().nonnegative().nullable() }), `/tasks/${id}/behind`).then((r) => r.behind),
   /** Accept, without the files the person left out at review. */
-  approveTask: (id: string, leaveOut: string[]) => request(z.object({ task: TaskView }), `/tasks/${id}/approve`, { leaveOut }).then((r) => r.task),
+  approveTask: (id: string, leaveOut: string[], as?: "pull_request") => request(z.object({ task: TaskView }), `/tasks/${id}/approve`, { leaveOut, ...(as && { as }) }).then((r) => r.task),
   /** T1.6: projects this conversation looks like, if any. */
   suggestions: (sessionId: string) => request(SuggestionsResponse, `/sessions/${sessionId}/suggestions`).then((r) => r.suggestions),
   /** TH.3: rename a project, archive it, or set its icon and colour (null goes back to the defaults). */

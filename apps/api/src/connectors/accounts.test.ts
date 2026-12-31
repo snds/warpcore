@@ -240,6 +240,18 @@ describe("the agent picks", () => {
     await apps.choose("ann", { place: { in: "project", id: P1! }, app: app.url, account: null });
     const ask = (await tools(apps, true, P1)).all.find((t) => t.name === CONNECT_TOOL)!;
     expect(JSON.parse(ask.keepAs!(JSON.stringify({ needs: [{ app: appKey(app.url), why: "The plan is there" }] })))).toMatchObject({ project: P1, needs: [{ had: [] }] });
+    // By the project's name, with a way to have it in this thread alone. An integration is asked for the same way.
+    const said = { needs: [{ app: appKey(app.url), why: "The plan is there" }] };
+    const named = { ...chat(P1), projectTag: "Client site", kind: "conversation" } as Session;
+    const mine = (await appTools(apps, "ann", named, true, null, async () => [{ id: "openui", name: "OpenUI" }])).find((t) => t.name === CONNECT_TOOL)!;
+    const asked = (needs: object) => questionIn([{ id: "1", name: CONNECT_TOOL, arguments: mine.keepAs!(JSON.stringify(needs)) }])!;
+    expect(asked(said)).toMatchObject({ question: expect.stringMatching(/^Use .+ in Client site\?$/), choices: [{ label: "Use it" }, { label: "Only in this thread" }, { label: "Not now" }] });
+    expect(asked({ needs: [{ app: "integration:openui", why: "It draws screens" }, { app: "integration:made-up", why: "x" }] })).toMatchObject({ question: "Use OpenUI in Client site?", connect: { needs: [{ integration: "openui", had: [] }] } });
+    // One added for another project is there to use here too, not to sign in to again.
+    await apps.choose("ann", { place: { in: "project", id: P1! }, app: app.url });
+    await apps.change("ann", (await apps.list("ann"))[0]!.id, { onlyProject: P2! });
+    const other = (await appTools(apps, "ann", named, true)).find((t) => t.name === CONNECT_TOOL)!;
+    expect(JSON.parse(other.keepAs!(JSON.stringify(said)))).toMatchObject({ needs: [{ outOf: "Client site", had: [] }] });
   });
 
   it("can't turn to an account kept for another project", async () => {
@@ -267,7 +279,7 @@ it("lists this computer's GitHub accounts with the rest, and never signs out of 
   expect(said).toEqual([[{ in: "default" }, id]]);
   // It gives chats nothing to do. They can only ask for it.
   expect((await appTools(apps, "ann", chat(), true)).map((t) => t.name)).toEqual([CONNECT_TOOL]);
-  await expect(apps.reach(id)).rejects.toMatchObject({ code: "no_answer" });
+  await expect(apps.reach("ann", id)).rejects.toMatchObject({ code: "no_answer" });
   await expect(apps.change("ann", CHAT!, {})).rejects.toMatchObject({ code: "not_found" });
   await apps.remove("ann", id);
 });
@@ -282,4 +294,22 @@ it("knows whose account it is only from an ability made for that, and one clear 
 
 it("leaves an app with no accounts here without an answer", () => {
   expect(pick([], [], "https://x.example.com/mcp", { id: CHAT!, projectId: null })).toEqual({ off: false, account: null, free: [], ask: [] });
+});
+
+it("an app put in a chat by hand is used there, whatever its project leaves out", () => {
+  const app = "https://x.example.com/mcp";
+  const one = (id: string, more: object = {}) => ({ id, account: id, usedBy: "agents" as const, kind: null, onlyProject: null, enabled: true, state: "connected" as const, ...more });
+  const [a, b] = [one(P1!), one(P2!, { usedBy: "me", kind: "work" })];
+  const off = [{ place: { in: "project" as const, id: P1! }, app, account: null }];
+  const added = [{ kind: "app" as const, id: app, name: "X", by: "you" as const, out: false }];
+  const where = { id: CHAT!, projectId: P1! };
+  expect(pick([a], off, app, where).off).toBe(true);
+  expect(pick([a], off, app, { ...where, added })).toMatchObject({ off: false, account: a });
+  // What an agent found opens nothing.
+  expect(pick([a], off, app, { ...where, added: [{ ...added[0]!, by: "agent" }] }).off).toBe(true);
+  // Its only account needs no second yes. One of several still does, and one turned off stays off.
+  expect(pick([b], [], app, { ...where, added })).toMatchObject({ account: b, ask: [] });
+  expect(pick([a, b], [], app, { ...where, added })).toMatchObject({ account: a, ask: [b] });
+  expect(pick([one(P1!, { onlyProject: P2 })], [], app, { ...where, added }).account).not.toBeNull();
+  expect(pick([one(P1!, { enabled: false })], [], app, { ...where, added }).account).toBeNull();
 });

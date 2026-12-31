@@ -1,0 +1,111 @@
+{
+ "fonts": [
+  {
+   "id": "ms",
+   "src": [
+    {
+     "path": "./ms.woff2",
+     "format": "woff2"
+    }
+   ],
+   "weight": "normal",
+   "style": "normal"
+  }
+ ],
+ "iconDefinitions": {
+  "folder": {
+   "fontCharacter": "\\e2c7",
+   "fontId": "ms",
+   "fontSize": "125%"
+  },
+  "open": {
+   "fontCharacter": "\\e2c8",
+   "fontId": "ms",
+   "fontSize": "125%"
+  },
+  "file": {
+   "fontCharacter": "\\e873",
+   "fontId": "ms",
+   "fontSize": "125%"
+  },
+  "code": {
+   "fontCharacter": "\\e86f",
+   "fontId": "ms",
+   "fontSize": "125%"
+  },
+  "css": {
+   "fontCharacter": "\\eb93",
+   "fontId": "ms",
+   "fontSize": "125%"
+  },
+  "json": {
+   "fontCharacter": "\\ead3",
+   "fontId": "ms",
+   "fontSize": "125%"
+  },
+  "md": {
+   "fontCharacter": "\\ef42",
+   "fontId": "ms",
+   "fontSize": "125%"
+  },
+  "test": {
+   "fontCharacter": "\\ea4b",
+   "fontId": "ms",
+   "fontSize": "125%"
+  },
+  "img": {
+   "fontCharacter": "\\e3f4",
+   "fontId": "ms",
+   "fontSize": "125%"
+  },
+  "nb": {
+   "fontCharacter": "\\f53e",
+   "fontId": "ms",
+   "fontSize": "125%"
+  },
+  "git": {
+   "fontCharacter": "\\e97a",
+   "fontId": "ms",
+   "fontSize": "125%"
+  },
+  "env": {
+   "fontCharacter": "\\e899",
+   "fontId": "ms",
+   "fontSize": "125%"
+  }
+ },
+ "file": "file",
+ "folder": "folder",
+ "folderExpanded": "open",
+ "rootFolder": "folder",
+ "rootFolderExpanded": "open",
+ "hidesExplorerArrows": false,
+ "fileExtensions": {
+  "ts": "code",
+  "tsx": "code",
+  "js": "code",
+  "mjs": "code",
+  "html": "code",
+  "css": "css",
+  "json": "json",
+  "md": "md",
+  "test.tsx": "test",
+  "test.ts": "test",
+  "svg": "img",
+  "png": "img",
+  "ipynb": "nb",
+  "env": "env"
+ },
+ "fileNames": {
+  ".gitignore": "git"
+ },
+ "languageIds": {
+  "typescript": "code",
+  "typescriptreact": "code",
+  "javascript": "code",
+  "css": "css",
+  "json": "json",
+  "jsonc": "json",
+  "markdown": "md"
+ }
+}

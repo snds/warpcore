@@ -12,6 +12,8 @@ const Done = z.object({
 });
 const Usage = z.object({ model: z.string(), inputTokens: z.number().optional(), outputTokens: z.number().optional() });
 const Event = z.object({ type: z.string(), data: z.record(z.string(), z.unknown()) });
+/** Warpcore's own tools (tasks/work-tools.ts), as Copilot names them. */
+const OURS = "warpcore-";
 /** What Copilot adds under a command's output, for its model. */
 const ENDING = /\n?<shellId: [^\n]*>(\n<this failure [^\n]*>)?\s*$/;
 
@@ -22,6 +24,7 @@ const ENDING = /\n?<shellId: [^\n]*>(\n<this failure [^\n]*>)?\s*$/;
  */
 export function copilotReader(): (raw: string) => EngineLine | null {
   const commands = new Map<string, string>();
+  const ours = new Map<string, { tool: string; arguments: Record<string, unknown> }>();
   return (raw) => {
     let json: unknown;
     try {
@@ -34,7 +37,13 @@ export function copilotReader(): (raw: string) => EngineLine | null {
     const { type, data } = event.data;
     if (type === "tool.execution_start") {
       const it = Tool.safeParse(data);
-      if (!it.success || it.data.toolName !== "bash") return null;
+      if (!it.success) return null;
+      if (it.data.toolName.startsWith(OURS)) {
+        const about = { tool: it.data.toolName.slice(OURS.length), arguments: it.data.arguments ?? {} };
+        ours.set(it.data.toolCallId, about);
+        return { type: "item.started", item: { id: it.data.toolCallId, type: "mcp_tool_call", ...about } };
+      }
+      if (it.data.toolName !== "bash") return null;
       const command = String(it.data.arguments?.command ?? "");
       commands.set(it.data.toolCallId, command);
       return { type: "item.started", item: { id: it.data.toolCallId, type: "command_execution", command } };
@@ -43,6 +52,11 @@ export function copilotReader(): (raw: string) => EngineLine | null {
       const it = Done.safeParse(data);
       if (!it.success) return null;
       const { toolCallId: id, success, result, error, shellExecution, fileEdits } = it.data;
+      const about = ours.get(id);
+      if (about) {
+        ours.delete(id);
+        return { type: "item.completed", item: { id, type: "mcp_tool_call", ...about, status: success ? "completed" : "failed" } };
+      }
       const command = commands.get(id);
       if (command !== undefined) {
         commands.delete(id);

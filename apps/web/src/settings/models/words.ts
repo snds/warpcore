@@ -16,6 +16,8 @@ export const PLAN_WORDS: Record<ProviderPlan, string> = {
 export const CAPTION = "Your messages go to the provider that answers.";
 export const READ_ONLY = "Only owners can change providers.";
 export const TRAINS = "May learn from what you send. Never used for work in your repos.";
+/** Connected on the person's own server, and asked through it. */
+export const ON_SERVER = "On your server";
 export const KEY_SAVED = "Saved. Never shown again.";
 export const SIGN_IN_FAILED = "OpenRouter sign-in didn't finish.";
 export const SIGNED_IN = "Connected OpenRouter";
@@ -125,7 +127,7 @@ export function disconnectEffects(provider: ProviderInfo, providers: ProviderInf
 }
 
 /** "Groq", "Groq and OpenRouter", "Groq, OpenRouter and Gemini". */
-const list = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+export const list = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
 /**
  * A job group's chain, in the order the gateway tries it (U-22, Job groups): the desktop's own model

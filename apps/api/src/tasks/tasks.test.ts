@@ -117,7 +117,9 @@ const sandboxes: SandboxClient = {
     created.push({ repo: input.repo, ...(input.sources ? { sources: input.sources } : {}) });
     return { id: "s", workdir: "/work", gateway: { baseUrl: "http://gw", apiKey: "placeholder" }, exec: async function* () {}, stop: async () => undefined };
   },
+  keepOnly: async (tasks) => void (wanted = tasks),
 };
+let wanted: string[] = [];
 const keys: TaskKeys = { issue: async () => "sk-task", revoke: async () => 0.01 };
 const SOURCE: TaskSource = { id: "src", scheme: "https", host: "gitlab.example.com", pathPrefix: "/team/" };
 
@@ -168,6 +170,23 @@ beforeEach(async () => {
 });
 
 describe("tasks", () => {
+  it("keeps a task's copy of its repo while its changes wait, and lets go once they're discarded", async () => {
+    const { call, runner } = setup();
+    const sessionId = await newSession(call);
+    engine.scripts = [proposes];
+    const { id } = (await call("alice", "POST", `/sessions/${sessionId}/tasks`, { instructions: "Say hi", repo: REPO })).body.task;
+    await runner.sweep();
+    // Planned: nothing was made yet.
+    expect(wanted).toEqual([]);
+    await runner.start(id);
+    await runner.settled();
+    await runner.sweep();
+    expect(wanted).toEqual([id]);
+    await runner.reject(id);
+    await runner.sweep();
+    expect(wanted).toEqual([]);
+  });
+
   it("shows the plan first and never starts on its own", async () => {
     const { call, runner } = setup();
     const sessionId = await newSession(call);
@@ -391,6 +410,30 @@ describe("tasks", () => {
     expect(JSON.stringify(shown.body.trace)).toContain("started without asking");
     // Once is not always: nothing is remembered for the project.
     expect(await store.allowances("alice", "warpcore")).toEqual([]);
+  });
+
+  it("asks before an app's ability even when started without asking, and takes a yes for the next run only", async () => {
+    const { call, runner, store } = setup();
+    const sessionId = await newSession(call, "alice", "warpcore");
+    const question = 'Can this use "Create page" in Notion?';
+    for (const answer of [{ how: "once" }, { how: "reply", text: "Yes, go ahead" }]) {
+      const id = (await call("alice", "POST", `/sessions/${sessionId}/tasks`, { instructions: "Write it down", repo: REPO })).body.task.id;
+      let during: unknown;
+      engine.scripts.push(asks(question), async function* (given) {
+        during = await store.lastYes(id);
+        yield* asks("Which page?")(given);
+      }, finishes);
+      await call("alice", "POST", `/tasks/${id}/start`, { autonomy: "auto" });
+      await runner.settled();
+      expect((await call("alice", "GET", `/tasks/${id}`)).body.task.waiting).toMatchObject({ kind: "question", question, permission: true });
+      expect(await store.lastYes(id)).toBeNull();
+      await call("alice", "POST", `/tasks/${id}/answer`, answer);
+      await runner.settled();
+      expect(during).toMatchObject({ question });
+      await call("alice", "POST", `/tasks/${id}/answer`, { how: "reply", text: "The first" });
+      await runner.settled();
+      expect(await store.lastYes(id)).toBeNull();
+    }
   });
 
   it("carries Done when to the engine in the person's words, and it can be changed before Start", async () => {
@@ -657,6 +700,19 @@ describe("task helpers", () => {
 
   it("puts the person's words first, then the plan, then the rule for quoted data", () => {
     expect(composeInstructions({ instructions: "Do it", plan: ["one", "two"] }, [])).toBe(`Do it\n\nPlan:\n1. one\n2. two\n\n${DATA_RULE}`);
+  });
+
+  it("carries the project's instructions, as its chats do, unless there's no room", () => {
+    const task = { instructions: "Do it", plan: ["one"], projectInstructions: " Use tabs.\n" };
+    expect(composeInstructions(task, [])).toMatch(/^Do it\n\nThe person's instructions for all work in this project\.[^\n]*\nUse tabs\.\n\nPlan:/);
+    expect(composeInstructions({ ...task, instructions: "x".repeat(50_000) }, [])).not.toContain("Use tabs.");
+    expect(composeInstructions({ ...task, projectInstructions: "" }, [])).toBe(composeInstructions({ instructions: "Do it", plan: ["one"] }, []));
+  });
+
+  it("says who's in charge, after the person's words", () => {
+    const text = composeInstructions({ instructions: "Do it", plan: ["one"], expert: "back_end" }, []);
+    expect(text).toMatch(/^Do it\n\nYou're the Back end expert/);
+    expect(composeInstructions({ instructions: "Do it", plan: ["one"], expert: "one from a newer version" }, [])).toBe(composeInstructions({ instructions: "Do it", plan: ["one"] }, []));
   });
 
   // A model wrote these questions, maybe after reading a file that told it what to ask.

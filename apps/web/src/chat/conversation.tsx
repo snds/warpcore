@@ -87,6 +87,9 @@ function ConversationHeader({ fresh, thread }: { fresh: boolean; thread: boolean
 }
 
 // The Chat sheet loads on its first opening: most visits never open it.
+const Crew = lazy(() => import("./crew").then((m) => ({ default: m.Crew })));
+const ExpertChip = lazy(() => import("./expert-chip").then((m) => ({ default: m.ExpertChip })));
+const AddedNote = lazy(() => import("./added-tools").then((m) => ({ default: m.AddedNote })));
 const RepoAccountAsk = lazy(() => import("./repo-account").then((m) => ({ default: m.RepoAccountAsk })));
 const PausedCard = lazy(() => import("./paused-card").then((m) => ({ default: m.PausedCard })));
 const AppAsk = lazy(() => import("./app-ask").then((m) => ({ default: m.AppAsk })));
@@ -94,6 +97,7 @@ const ChatSheet = lazy(() => import("./chat-sheet").then((m) => ({ default: m.Ch
 const ChatDetailsSheet = lazy(() => import("./chat-sheet").then((m) => ({ default: m.ChatDetailsSheet })));
 
 const ThreadAsks = lazy(() => import("./project-ask").then((m) => ({ default: m.ThreadAsks })));
+const FactoryStepAsk = lazy(() => import("./factory-card").then((m) => ({ default: m.FactoryStepAsk })));
 const ThreadQuestion = lazy(() => import("./question-card").then((m) => ({ default: m.ThreadQuestion })));
 const WorkCard = lazy(() => import("../tasks/work-card").then((m) => ({ default: m.WorkCard })));
 
@@ -191,7 +195,12 @@ function PhoneThreadChrome({ fresh }: { fresh: boolean }) {
               <span className="truncate">{title}</span>
               <Icon name="chevron--down" size="sm" className="shrink-0 text-text-label" />
             </button>
-            {!fresh && session?.projectTag && (
+            {!fresh && session?.expert ? (
+              // Back already names the project.
+              <Suspense fallback={null}>
+                <ExpertChip session={session} />
+              </Suspense>
+            ) : !fresh && session?.projectTag && (
               <Badge tone="neutral" variant="outline" className="shrink-0">
                 {session.projectTag}
               </Badge>
@@ -394,6 +403,11 @@ function LiveMessage({ live, stopping }: { live: LiveReply; stopping: boolean })
     : { alias: null, model: null, routing: null, inputTokens: null, outputTokens: null, costUsd: null };
   return (
     <LiveChatMessage provenance={provenance} name={aliasLabel(live.reply.alias)} phase={phase} orb={orb} text={live.text} writingSeq={seq}>
+      {live.crews.map((call) => (
+        <Suspense key={call.id} fallback={null}>
+          <Crew call={call} />
+        </Suspense>
+      ))}
       <FoldedSteps steps={live.steps} />
       {live.ask && !stopping && (
         <Suspense fallback={null}>
@@ -506,6 +520,8 @@ const EARLIER_PX = 600;
 const AT_END_PX = 32;
 /** A smooth scroll that hasn't arrived by now, because text kept arriving, finishes in one step. */
 const SKIP_MS = 700;
+/** What opens under a press is done opening by then. */
+const OPENING_MS = 1_000;
 const distanceFromEnd = (el: HTMLElement) => el.scrollHeight - el.scrollTop - el.clientHeight;
 
 /** A limit stopped this chat before its newest message was answered: which one, and who could go on. Null otherwise. */
@@ -593,6 +609,8 @@ function MessageList({ stopping }: { stopping: boolean }) {
   const superseded = useMemo(() => supersededPartials(messages), [messages]);
   // This chat's tasks, each where it was made among the messages (chat workspace 01).
   // Each thread's question goes under the newest word of it here.
+  const waiting = sessions.find((it) => it.id === session?.id);
+  const factoryAsk = waiting?.factoryAsk?.run ? waiting : null;
   const reported = useMemo(() => {
     const at = new Map<string, string>();
     for (const m of messages) if (m.role === "assistant") for (const link of m.threads ?? []) if (link.way === "from") at.set(link.id, m.id);
@@ -623,6 +641,7 @@ function MessageList({ stopping }: { stopping: boolean }) {
   const pinned = useRef(reading.session === session?.id ? reading.pinned : true);
   // On screen as the arrow. `pinned` says what the reader wants; this says what they can see.
   const [atEnd, setAtEnd] = useState(true);
+  const pressedAt = useRef(-Infinity);
   const skipping = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // A chat that began with Write a doc: each of its replies can be opened as one, beside the chat.
@@ -697,7 +716,15 @@ function MessageList({ stopping }: { stopping: boolean }) {
       setAtEnd(distanceFromEnd(list.current) < AT_END_PX);
     });
     observer.observe(list.current);
-    return () => observer.disconnect();
+    // A card that loads after its message would end up under the box. Something the reader opened stays where it is.
+    const later = new ResizeObserver(() => {
+      if (list.current && pinned.current && !skipping.current && performance.now() - pressedAt.current > OPENING_MS) list.current.scrollTop = list.current.scrollHeight;
+    });
+    if (list.current.firstElementChild) later.observe(list.current.firstElementChild);
+    return () => {
+      observer.disconnect();
+      later.disconnect();
+    };
   }, [hasList]);
 
   if (messages.length === 0 && !live && !notice) {
@@ -723,6 +750,8 @@ function MessageList({ stopping }: { stopping: boolean }) {
         className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain pt-(--page-top) outline-none pointer-fine:fade-y pointer-fine:[scrollbar-gutter:stable_both-edges]"
         // A finger or wheel during a skip means they've changed their mind.
         onTouchStart={stopSkipping}
+        onPointerDownCapture={() => (pressedAt.current = performance.now())}
+        onKeyDownCapture={() => (pressedAt.current = performance.now())}
         onWheel={stopSkipping}
         onScroll={(e) => {
           const el = e.currentTarget;
@@ -773,6 +802,11 @@ function MessageList({ stopping }: { stopping: boolean }) {
             {placed.after.has(message.id) && <InlineTasks tasks={placed.after.get(message.id)!} />}
           </Fragment>
         ))}
+        {factoryAsk && !live && (
+          <Suspense fallback={null}>
+            <FactoryStepAsk chat={factoryAsk} />
+          </Suspense>
+        )}
         {live && <LiveMessage live={live} stopping={stopping} />}
         {pressed && (
           <MessageMenu
@@ -833,7 +867,8 @@ function useCanConnect(ask: boolean): boolean | null {
  * empty state holds Connect: one primary per screen, and a disabled control's reason is a line, not a second
  * button (Warpcore 15).
  */
-function SendOff({ models }: { models: number }) {
+function SendOff({ models, finding }: { models: number; finding: boolean }) {
+  if (finding) return <>Checking your models…</>;
   if (models > 0) return <>No model on this server answers work chats.</>;
   return <>Connect a model to send.</>;
 }
@@ -854,8 +889,7 @@ function WaitingLine({ id }: { id: string }) {
  * repository chips in a chat on desktop and medium. One line on a short screen.
  */
 function MessageBox({ stopping, onStop, strip, facts, chips }: { stopping: boolean; onStop: () => void; strip: AccessoryProps | null; facts: boolean; chips?: ReactNode }) {
-  const { alias, draft, setDraft, send, live, waitingToSend, cancelWaiting, putBack, modelCount, replyTo, setReplyTo, session, queue, queueDraft, checklist, answering, setAnswering, repo, partition } = useConversation();
-  const here = onThisComputer(useViewer()) && partition !== "work";
+  const { alias, draft, setDraft, send, live, waitingToSend, cancelWaiting, putBack, modelCount, findingModels, replyTo, setReplyTo, session, queue, queueDraft, checklist, answering, setAnswering, repo, partition } = useConversation();
   const box = useRef<HTMLTextAreaElement>(null);
   const { short } = useViewport();
   // A message put back to edit: the box takes it, with the caret at the end, ready to change.
@@ -938,7 +972,7 @@ function MessageBox({ stopping, onStop, strip, facts, chips }: { stopping: boole
       waiting={waitingToSend}
       onCancelWaiting={cancelWaiting}
       sendDisabled={noAlias}
-      disabledReason={noAlias ? <SendOff models={modelCount} /> : undefined}
+      disabledReason={noAlias ? <SendOff models={modelCount} finding={findingModels} /> : undefined}
       size={short ? "line" : "default"}
       sendKey={sendKey}
       status={status}
@@ -960,9 +994,14 @@ function MessageBox({ stopping, onStop, strip, facts, chips }: { stopping: boole
         </div>
       )}
       <div className="min-w-0 flex-1">
-        {here && !short && session && repo && (
+        {partition !== "work" && !short && session && repo && (
           <Suspense fallback={null}>
             <RepoAccountAsk key={session.id} repo={repo} />
+          </Suspense>
+        )}
+        {!short && session?.added?.some((it) => it.by === "you" && !it.out) && (
+          <Suspense fallback={null}>
+            <AddedNote />
           </Suspense>
         )}
         {composer}
@@ -976,10 +1015,10 @@ function MessageBox({ stopping, onStop, strip, facts, chips }: { stopping: boole
  * who answers and Work. With no model connected, in its place: connect one, or ask an owner to.
  */
 function NewChat({ canConnect }: { canConnect: boolean | null; headed?: boolean }) {
-  const { modelCount } = useConversation();
+  const { modelCount, findingModels } = useConversation();
   const { short } = useViewport();
   // Empty State's parts, flush with the composer under them (Desktop 08 draws one left edge for all three).
-  if (modelCount === 0) {
+  if (modelCount === 0 && !findingModels) {
     const owner = canConnect === true;
     return (
       <div className="flex flex-col items-start gap-6">
@@ -1009,7 +1048,7 @@ function NewChat({ canConnect }: { canConnect: boolean | null; headed?: boolean 
 }
 
 export function Conversation() {
-  const { status, live, session, messages, notice, missing, takingBack, stop, startNew, modelCount } = useConversation();
+  const { status, live, session, messages, notice, missing, takingBack, stop, startNew, modelCount, findingModels } = useConversation();
   const route = useRoute();
   const strip = useChatStrip();
   const { online } = useAppStatus();
@@ -1041,7 +1080,7 @@ export function Conversation() {
   const fresh = !session && messages.length === 0 && !live && !notice;
   // A phone's chat, open or new, is a pushed screen with one top row (coverage canvas, ChatThread).
   const thread = layout === "phone" && ((Boolean(session) && route.kind === "session") || (fresh && route.kind === "new"));
-  const canConnect = useCanConnect(status === "ready" && modelCount === 0);
+  const canConnect = useCanConnect(status === "ready" && modelCount === 0 && !findingModels);
 
   // Loading is the page head and skeleton rows (States 04). Signed out and nothing loaded close the whole app:
   // the shell shows those (shell/focus-frame.tsx).
@@ -1075,7 +1114,7 @@ export function Conversation() {
     return (
       <Home
         composer={
-          modelCount > 0 ? (
+          modelCount > 0 || findingModels ? (
             // The ways to start sit in one row right on top of the box, as on New chat (visual QA, 2026-11-29).
             <MessageBox stopping={false} onStop={onStop} strip={null} facts={false} chips={<NewChatChoices />} />
           ) : (

@@ -1,4 +1,5 @@
 import { spendState, type AliasInfo, type AliasSpend, type Spend } from "@warpcore/contracts";
+import { withAnyTools } from "./prompt/written-tools";
 import { errorType, SpanKind, tracer, type Tracer } from "./telemetry";
 
 /** A call the model asked for: its name and its arguments, as the JSON text it wrote. */
@@ -43,14 +44,17 @@ export type StreamOptions = {
   agents?: string[];
   /** The ones of them that may go on past the plan, where the person pays. */
   pastPlan?: string[];
-  /** Tools the model may call. Its calls come back as one `toolCalls` chunk, once the stream ends. */
+  /**
+   * Tools the model may call. Its calls come back as one `toolCalls` chunk, once the stream ends. One that takes none is
+   * told of them in words, and writes its calls down (./prompt/written-tools.ts), so every agent gets the same ones.
+   */
   tools?: ToolDefinition[];
-  /** The ones of `tools` that an agent on its own plan, which takes none, may call by writing it down (./local/models/written-tools.ts). */
-  written?: ToolDefinition[];
 };
 
 export type Gateway = {
   aliases: () => AliasInfo[];
+  /** Still finding out who can answer, so an empty list doesn't mean nobody can. */
+  looking?: () => boolean;
   stream: (alias: string, messages: ChatMessage[], signal: AbortSignal, options?: StreamOptions) => Promise<GatewayStream>;
   spend: () => Promise<Spend | null>;
   /** Spending is never counted here (a Warpcore on one computer), as against `spend` being null for now. */
@@ -62,7 +66,11 @@ export type Gateway = {
 /** Failures carry a code and never the gateway's own text, which can quote a person's messages. */
 export class GatewayError extends Error {
   override name = "GatewayError";
-  constructor(readonly code: "budget_exceeded" | "gateway_error" | "unreachable" | /** No internet, and nothing on this computer to ask instead. */ "offline") {
+  constructor(
+    readonly code: "budget_exceeded" | "gateway_error" | "unreachable" | /** No internet, and nothing on this computer to ask instead. */ "offline",
+    /** The gateway's own status, when it refused. */
+    readonly status?: number,
+  ) {
     super(code);
   }
 }
@@ -81,7 +89,7 @@ type RawChunk = {
 
 const toError = async (response: Response) => {
   const body = (await response.json().catch(() => null)) as RawChunk | null;
-  return new GatewayError(body?.error?.type === "budget_exceeded" ? "budget_exceeded" : "gateway_error");
+  return new GatewayError(body?.error?.type === "budget_exceeded" ? "budget_exceeded" : "gateway_error", response.status);
 };
 
 /** The gateway's stream, without its framing. Ending without `[DONE]` means it was cut off. */
@@ -129,6 +137,17 @@ export async function* readStream(body: ReadableStream<Uint8Array>): AsyncGenera
   throw new GatewayError("gateway_error");
 }
 
+/**
+ * A whole prompt as every server takes it. Qwen's own template, among others, refuses a system message anywhere but
+ * first, so the rules at the start go as one, and one that comes later (Continue's) goes as a turn.
+ */
+export function wireMessages(messages: ChatMessage[]): Record<string, unknown>[] {
+  const spoken = messages.findIndex((it) => it.role !== "system");
+  const rules = messages.slice(0, spoken < 0 ? messages.length : spoken);
+  const turns = messages.slice(rules.length).map((it) => toWire(it.role === "system" ? { role: "user", content: it.content } : it));
+  return rules.length ? [{ role: "system", content: rules.map((it) => it.content).join("\n\n") }, ...turns] : turns;
+}
+
 /** A turn as the OpenAI API spells it. */
 export function toWire(message: ChatMessage): Record<string, unknown> {
   if (message.role === "tool") return { role: "tool", tool_call_id: message.toolCallId, content: message.content };
@@ -146,6 +165,8 @@ export function toWire(message: ChatMessage): Record<string, unknown> {
 export function createGateway(
   config: { url: string; keys: Record<string, string>; aliases?: AliasInfo[] },
   fetchFn: typeof fetch = fetch,
+  /** Hears each answer's model and headers, where some providers say what's left. */
+  heard: (model: string, headers: Headers) => void = () => undefined,
 ): Gateway {
   const authorized = (key: string) => ({ authorization: `Bearer ${key}`, "content-type": "application/json" });
   let lastProbe: { at: number; up: boolean } | null = null;
@@ -156,34 +177,38 @@ export function createGateway(
     async stream(alias, messages, signal, options) {
       const key = config.keys[alias];
       if (!key) throw new GatewayError("gateway_error");
-      let response: Response;
-      try {
-        response = await fetchFn(`${config.url}/v1/chat/completions`, {
-          method: "POST",
-          headers: authorized(key),
-          signal,
-          body: JSON.stringify({
-            model: alias,
-            messages: messages.map(toWire),
-            stream: true,
-            stream_options: { include_usage: true },
-            max_tokens: MAX_REPLY_TOKENS,
-            ...(options?.localOnly && { disable_fallbacks: true }),
-            ...(options?.thinking === false && { reasoning_effort: "none" }),
-            ...(options?.tools?.length && { tools: options.tools.map((tool) => ({ type: "function", function: tool })) }),
-          }),
-        });
-      } catch (err) {
-        // A stop is a stop. Anything else before an answer means the gateway itself can't be reached (T1.8).
-        if (signal.aborted) throw err;
-        throw new GatewayError("unreachable");
-      }
-      if (!response.ok || !response.body) throw await toError(response);
-      return {
-        model: response.headers.get("x-litellm-model-name") ?? alias,
-        routing: Number(response.headers.get("x-litellm-attempted-fallbacks") ?? 0) > 0 ? "fallback" : "primary",
-        chunks: readStream(response.body),
-      };
+      return withAnyTools(messages, options?.tools, async (messages, tools) => {
+        let response: Response;
+        try {
+          response = await fetchFn(`${config.url}/v1/chat/completions`, {
+            method: "POST",
+            headers: authorized(key),
+            signal,
+            body: JSON.stringify({
+              model: alias,
+              messages: wireMessages(messages),
+              stream: true,
+              stream_options: { include_usage: true },
+              max_tokens: MAX_REPLY_TOKENS,
+              ...(options?.localOnly && { disable_fallbacks: true }),
+              ...(options?.thinking === false && { reasoning_effort: "none" }),
+              ...(tools?.length && { tools: tools.map((tool) => ({ type: "function", function: tool })) }),
+            }),
+          });
+        } catch (err) {
+          // A stop is a stop. Anything else before an answer means the gateway itself can't be reached (T1.8).
+          if (signal.aborted) throw err;
+          throw new GatewayError("unreachable");
+        }
+        if (!response.ok || !response.body) throw await toError(response);
+        const model = response.headers.get("x-litellm-model-name") ?? alias;
+        heard(model, response.headers);
+        return {
+          model,
+          routing: Number(response.headers.get("x-litellm-attempted-fallbacks") ?? 0) > 0 ? "fallback" : "primary",
+          chunks: readStream(response.body),
+        };
+      });
     },
 
     /** T1.8: LiteLLM's own liveness check, asked at most every 10 s. */

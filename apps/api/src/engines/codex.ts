@@ -21,7 +21,7 @@ import {
   scrub,
   writeFile,
 } from "./claude-code";
-import type { ModelUse } from "./claude-code-stream";
+import { type ModelUse, ourStep } from "./claude-code-stream";
 import { CallGuard, type Halt, haltFor, watchSilence } from "./run-guard";
 import { composeTaskFile, parseTaskFile } from "./task-file";
 
@@ -58,6 +58,8 @@ export function codexOverrides(baseUrl: string, alias: string): string[] {
     ["model_auto_compact_token_limit", String(Math.floor(Number(CONTEXT_TOKENS[alias] ?? DEFAULT_CONTEXT_TOKENS) * 0.8))],
     ["model_reasoning_summary", text("none")],
     ["web_search", text("disabled")],
+    // The task carries the repo's guide (repo-guide.ts), the same for every engine.
+    ["project_doc_max_bytes", "0"],
     ["history.persistence", text("none")],
     ["analytics.enabled", "false"],
     ["feedback.enabled", "false"],
@@ -88,6 +90,9 @@ const Item = z
     status: z.string().optional(),
     changes: z.array(z.object({ path: z.string(), kind: z.string() }).passthrough()).optional(),
     message: z.string().optional(),
+    /** One of Warpcore's tools (mcp_tool_call). */
+    tool: z.string().optional(),
+    arguments: z.unknown().optional(),
   })
   .passthrough();
 const Line = z.discriminatedUnion("type", [
@@ -301,8 +306,25 @@ export function createCodexAdapter(options: CodexOptions = {}): EngineAdapter {
               if (trip) run.halt(haltFor(trip));
               if (run.halted) break reading;
               if (!(yield* begin(`Run ${item.command ?? ""}`.trim()))) break reading;
+            } else if (line.type === "item.started" && line.item.type === "mcp_tool_call") {
+              const { id, tool = "", arguments: given } = line.item;
+              const input = given && typeof given === "object" ? (given as Record<string, unknown>) : {};
+              running.add(id);
+              const trip = guard.call({ id, name: tool, input });
+              if (trip) run.halt(haltFor(trip));
+              if (run.halted) break reading;
+              if (!(yield* begin(ourStep(tool, input) ?? tool))) break reading;
             } else if (line.type === "item.completed") {
               const item = line.item;
+              if (item.type === "mcp_tool_call") {
+                running.delete(item.id);
+                const trip = guard.result(item.id, item.status === "failed");
+                if (trip) {
+                  run.halt(haltFor(trip));
+                  break reading;
+                }
+                continue;
+              }
               if (item.type === "command_execution") {
                 running.delete(item.id);
                 const failed = item.status === "failed" || (typeof item.exit_code === "number" && item.exit_code !== 0);

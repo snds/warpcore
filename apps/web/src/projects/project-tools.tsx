@@ -1,85 +1,94 @@
-import { useState } from "react";
-import { Banner, Button, DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger, Icon, IconButton, StatusLabel } from "@unicron/ui";
+import { lazy, Suspense, useState } from "react";
+import { AdaptivePopover, Banner, Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger, Icon, IconButton, Skeleton, StatusLabel } from "@unicron/ui";
 import type { Project } from "@warpcore/contracts";
 import { GITHUB_URL, nameOfAccount, type AccountChoice, type ConnectedAppView } from "@warpcore/contracts/connected-apps";
 import { settingsPath } from "../chat/route";
+import { TOOL_ICONS } from "../chat/tool-kinds";
+import { giveProject, integrationIsHere, setProjectSkills } from "../chat/tool-store";
 import { CameBack, useAccountSignIn, useReturned, WhoUses } from "../settings/connectors/parts";
 import { appPath, choose, pickedIn, useApps, usedIn, type App } from "../settings/connectors/store";
+import { changeIntegration, useIntegrations } from "../settings/integrations/store";
 import { wordsFor } from "../settings/models/words";
 import { navigate } from "../shell/navigation";
 import { useUndoToast } from "../shell/toasts";
-import { Fact, Part } from "./about-parts";
+import { Line, Part } from "./about-parts";
+
+const ToolList = lazy(() => import("../chat/tool-list").then((m) => ({ default: m.ToolList })));
+
+type Its = Pick<Project, "id" | "name" | "partition" | "skills">;
 
 /**
- * The apps a project uses, and as whom (accounts canvas, approved 2026-12-28): change it, sign in to one more, or
- * stop using it here, in the midst of work. A new account starts in this project alone, and nothing here signs out.
+ * What a project's chats and threads have (add-by-hand canvas, approved 2026-12-30): its apps, and as whom, its
+ * integrations, and its skills. All of it changes in the midst of work, and nothing here signs out.
  */
-export function ProjectAccounts({ project }: { project: Pick<Project, "id" | "name" | "partition"> }) {
+export function ProjectTools({ project }: { project: Its }) {
   const state = useApps();
+  const integrations = useIntegrations().data?.integrations ?? [];
   const [came, setCame] = useReturned();
   const [tried, setTried] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const undoToast = useUndoToast();
   const signIn = useAccountSignIn((account) => setCame(account.id), { project: project.id });
-  // Work projects never use these. Someone who isn't an owner, or a server that can't keep a sign-in, has none.
-  if (project.partition === "work" || !state || "failed" in state || !state.available) return null;
-  const { apps, choices } = state;
+  // Work projects never use other apps. Someone who isn't an owner, or a server that can't keep a sign-in, has none.
+  const world = project.partition !== "work" && state && "apps" in state && state.available ? state : null;
+  const apps = world?.apps ?? [];
+  const choices = world?.choices ?? [];
   const start = (app: App, again?: ConnectedAppView) => {
     setTried(app.name);
     void signIn.start(app, again);
   };
-  const isUsed = (app: App) => pickedIn(choices, app.url, project.id) !== "none";
-  const here = apps.filter(isUsed);
-  const rest = apps.filter((app) => !isUsed(app));
+  const change = (doing: () => Promise<unknown>) => {
+    setProblem(null);
+    return doing().catch((err: unknown) => setProblem(wordsFor(err)));
+  };
+  const used = apps.filter((app) => pickedIn(choices, app.url, project.id) !== "none");
+  const its = integrations.filter((it) => it.on && integrationIsHere(it, project.id));
+  const skills = project.skills ?? [];
   const back = came ? apps.find((app) => app.accounts.some((it) => it.id === came)) : undefined;
+  const takeOut = (name: string, out: () => Promise<unknown>, undo: () => Promise<unknown>) =>
+    void change(async () => {
+      await out();
+      undoToast({ what: `${name} isn't used in ${project.name} now`, undo: () => void change(undo) });
+    });
+  const remove = (name: string, out: () => Promise<unknown>, undo: () => Promise<unknown>) => <IconButton size="icon-sm" icon="close" label={`Take out ${name}`} onClick={() => takeOut(name, out, undo)} />;
   return (
     <Part
-      title="Accounts"
+      title="Tools and skills"
       action={
-        <DropdownMenu>
-          <DropdownMenuTrigger render={<IconButton size="icon-sm" icon="add" label="Add an account" />} />
-          <DropdownMenuContent align="end" width="auto">
-            {rest.length > 0 && (
-              <>
-                <DropdownMenuGroup>
-                  <DropdownMenuLabel>Already signed in</DropdownMenuLabel>
-                  {rest.map((app) => (
-                    <DropdownMenuItem key={app.key} onClick={() => void choose(app.url, { in: "project", id: project.id }, "default")}>
-                      <Icon name="plug" />
-                      {app.name}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuGroup>
-                <DropdownMenuSeparator />
-              </>
-            )}
-            {here.length > 0 && (
-              <>
-                <DropdownMenuGroup>
-                  <DropdownMenuLabel>Sign in to</DropdownMenuLabel>
-                  {here.map((app) => (
-                    <DropdownMenuItem key={app.key} onClick={() => start(app)}>
-                      <Icon name="plug" />
-                      {`Another ${app.name} account`}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuGroup>
-                <DropdownMenuSeparator />
-              </>
-            )}
-            <DropdownMenuItem onClick={() => navigate(settingsPath("connectors"))}>
-              <Icon name="search" />
-              Find another app
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <AdaptivePopover open={adding} onOpenChange={setAdding} title="Add a tool or skill" align="end" trigger={<IconButton size="icon-sm" icon="add" label="Add a tool or skill" />}>
+          <Suspense fallback={<Skeleton variant="row" />}>
+            <ToolList
+              project={project}
+              partition={project.partition}
+              adding
+              onPick={(tool) => {
+                setAdding(false);
+                void change(() => giveProject(tool, project, { apps, choices, integrations }));
+              }}
+              onClose={() => setAdding(false)}
+            />
+          </Suspense>
+        </AdaptivePopover>
       }
     >
-      {here.length > 0 && (
-        <dl>
-          {here.map((app) => (
+      {used.length + its.length + skills.length > 0 && (
+        <ul>
+          {used.map((app) => (
             <Used key={app.key} app={app} project={project} choices={choices} onSignIn={(again) => start(app, again)} />
           ))}
-        </dl>
+          {its.map((it) => {
+            const { projects } = it;
+            // One that's for every project is changed on its own page, or it would be left out of the next project too.
+            const out = Array.isArray(projects) ? remove(it.name, () => changeIntegration(it.id, { projects: projects.filter((id) => id !== project.id) }), () => changeIntegration(it.id, { projects })) : undefined;
+            return <Line key={it.id} icon={TOOL_ICONS.integration} name={it.name} href={settingsPath("integrations", it.id)} action={out} />;
+          })}
+          {skills.map((name) => (
+            <Line key={name} icon={TOOL_ICONS.skill} name={name} action={remove(name, () => setProjectSkills(project.id, skills.filter((it) => it !== name)), () => setProjectSkills(project.id, skills))} />
+          ))}
+        </ul>
       )}
+      {problem && <Banner tone="critical" size="compact" title="That didn't change" body={problem} />}
       {signIn.problem && <Banner tone="critical" size="compact" title={`${tried} didn't connect`} body={signIn.problem} />}
       {signIn.waiting}
       {back && came && <CameBack app={back} id={came} project={project} onClose={() => setCame(null)} onAgain={() => start(back)} />}
@@ -107,7 +116,10 @@ function Used({ app, choices, project, onSignIn }: { app: App; choices: readonly
   };
   return (
     <>
-      <Fact label={app.name}>
+      <Line
+        icon={TOOL_ICONS.app}
+        name={app.name}
+        action={
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
@@ -117,7 +129,7 @@ function Used({ app, choices, project, onSignIn }: { app: App; choices: readonly
               </Button>
             }
           />
-          <DropdownMenuContent align="start" width="auto">
+          <DropdownMenuContent align="end" width="auto">
             {out && (
               <DropdownMenuItem onClick={() => onSignIn(using)}>
                 <Icon name="renew" />
@@ -151,8 +163,13 @@ function Used({ app, choices, project, onSignIn }: { app: App; choices: readonly
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-      </Fact>
-      {problem && <Banner tone="critical" size="compact" title="That didn't change" body={problem} />}
+        }
+      />
+      {problem && (
+        <li>
+          <Banner tone="critical" size="compact" title="That didn't change" body={problem} />
+        </li>
+      )}
     </>
   );
 }

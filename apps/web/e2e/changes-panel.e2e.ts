@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoBlockingViolations as clean } from "./support/axe";
-import { ABOUT, LATEST, withWork, work } from "./support/changes";
+import { ABOUT, LATEST, NOTES, withWork, work } from "./support/changes";
 import { FIRST, open } from "./support/panel-api";
 
 /**
@@ -75,19 +75,100 @@ test.describe("on a laptop", () => {
     await open(page, { kept: { state: "open", tab: "changes" }, has: withWork });
     const sent = await sends(page);
     await line(page, "color: var(--text-secondary);").hover();
-    await page.getByRole("button", { name: "Reply", exact: true }).last().click();
-    const box = page.getByRole("textbox", { name: "Reply about line 9" });
+    await page.getByRole("button", { name: "Comment", exact: true }).last().click();
+    const box = page.getByRole("textbox", { name: "Comment on line 9" });
     await expect(box).toBeFocused();
     await clean(page);
     await page.keyboard.press("Escape");
     await expect(box).toHaveCount(0);
     await expect(panel(page)).toHaveAttribute("data-state", "open");
     await line(page, "color: var(--text-secondary);").hover();
-    await page.getByRole("button", { name: "Reply", exact: true }).last().click();
+    await page.getByRole("button", { name: "Comment", exact: true }).last().click();
     await box.fill("Is this light enough?");
     await page.keyboard.press("Enter");
     await expect.poll(() => sent.messages).toHaveLength(1);
     expect(sent.messages[0]).toMatchObject({ content: "Is this light enough?", about: { taskId: TASK, path: CSS, line: 9, side: "new" } });
+  });
+
+  test("a comment kept as a note stays out of the chat; it can be reworded, sent, and deleted", async ({ page }) => {
+    await open(page, { kept: { state: "open", tab: "changes" }, has: withWork });
+    const sent = await sends(page);
+    const card = page.locator("[data-line-note]");
+    await line(page, "color: var(--text-secondary);").hover();
+    await page.getByRole("button", { name: "Comment", exact: true }).last().click();
+    const box = page.getByRole("textbox", { name: "Comment on line 9" });
+    await box.fill("Check this later");
+    await page.getByRole("checkbox", { name: "Send to agent" }).click();
+    await clean(page);
+    await page.getByRole("button", { name: "Save note" }).click();
+    await expect(card).toContainText("Check this later");
+    expect(sent.messages).toHaveLength(0);
+    await clean(page);
+    await card.getByRole("button", { name: "More for this note" }).click();
+    await page.getByRole("menuitem", { name: "Edit" }).click();
+    await expect(box).toHaveValue("Check this later");
+    await box.fill("Check this now");
+    await page.keyboard.press("Enter");
+    await expect(card).toContainText("Check this now");
+    await card.getByRole("button", { name: "Send to agent" }).click();
+    await expect.poll(() => sent.messages).toHaveLength(1);
+    expect(sent.messages[0]).toMatchObject({ content: "Check this now", about: { path: CSS, line: 9 }, comments: [expect.any(String)] });
+    await expect(card).toHaveCount(1);
+  });
+
+  test("every comment in one list: it leads to the line, several notes go together, and a resolved one can be opened again", async ({ page }) => {
+    await open(page, { kept: { state: "open", tab: "changes" }, has: { ...withWork, messages: ABOUT, comments: NOTES } });
+    const sent = await sends(page);
+    await page.getByRole("button", { name: "Comments, 3 open" }).click();
+    const rows = page.getByRole("list", { name: "Comments" }).getByRole("listitem");
+    await expect(rows).toHaveCount(3);
+    await expect(rows.filter({ hasText: "Is this gray" })).toContainText("Replied · settings.css, line 24");
+    await clean(page);
+    await page.getByRole("radio", { name: "Notes 2" }).click();
+    for (const name of [/^Pick Look at/, /^Pick Is this gap/]) await page.getByRole("checkbox", { name }).click();
+    await clean(page);
+    await page.getByRole("button", { name: "Send 2 to agent" }).click();
+    await expect.poll(() => sent.messages).toHaveLength(1);
+    expect(sent.messages[0]).toMatchObject({ content: expect.stringMatching(/line 9: [^]*Look at how[^]*line 24: [^]*Is this gap/), comments: [NOTES[0]!.id, NOTES[1]!.id] });
+    await page.getByRole("radio", { name: "Resolved 1" }).click();
+    await rows.getByRole("button", { name: "Open again" }).click();
+    await expect(page.getByText("Nothing resolved")).toBeVisible();
+    await page.getByRole("radio", { name: /^Open/ }).click();
+    await rows.getByRole("button", { name: /^Is this gray/ }).click();
+    await expect(page.locator("[data-line-note]", { hasText: "Is this gray" })).toBeInViewport();
+  });
+
+  test("a line can be changed by hand: Enter saves it, Escape leaves it, and what went wrong is said", async ({ page }) => {
+    await open(page, { kept: { state: "open", tab: "changes" }, has: withWork });
+    const edits: unknown[] = [];
+    let fails = true;
+    await page.route(/\/api\/tasks\/[0-9a-f-]{36}\/edit$/, (r) => {
+      edits.push(r.request().postDataJSON());
+      return fails ? r.fulfill({ status: 409, json: { error: { code: "conflict", message: "That line has changed since. Look at it again, then try once more." } } }) : r.fulfill({ json: { task: work() } });
+    });
+    const was = "  color: var(--text-secondary);";
+    const box = page.getByRole("textbox", { name: "Line 9" });
+    const start = async () => {
+      await line(page, was.trim()).hover();
+      await page.getByRole("button", { name: "Edit line" }).last().click();
+      await expect(box).toBeFocused();
+      await expect(box).toHaveValue(was);
+    };
+    await start();
+    await clean(page);
+    await page.keyboard.press("Escape");
+    await expect(box).toHaveCount(0);
+    await expect(panel(page)).toHaveAttribute("data-state", "open");
+    await start();
+    await box.fill("  color: var(--text-primary);");
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("That line has changed since.")).toBeVisible();
+    // Nothing typed is lost.
+    await expect(box).toHaveValue("  color: var(--text-primary);");
+    fails = false;
+    await page.keyboard.press("Enter");
+    await expect(box).toHaveCount(0);
+    expect(edits.at(-1)).toEqual({ path: CSS, line: 9, code: was, text: "  color: var(--text-primary);" });
   });
 
   test("after a fix, only what it changed shows first, with what was said where it was said; the chat's message leads to the line", async ({ page }) => {
@@ -161,7 +242,7 @@ for (const theme of ["light", "dark"] as const) {
   test.describe(`on a phone, ${theme}`, () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-    test("the list first, then one file at a time; a held line has Reply and Copy", async ({ page }) => {
+    test("the list first, then one file at a time; a held line has Comment, Edit, and Copy", async ({ page }) => {
       await open(page, { theme, has: withWork });
       await page.getByRole("button", { name: "See the changes" }).click();
       await expect(sheet(page)).toContainText("6 files");
@@ -173,10 +254,26 @@ for (const theme of ["light", "dark"] as const) {
       await line(page, ".settings-hint").dispatchEvent("pointerdown", { pointerType: "touch", bubbles: true });
       const held24 = page.getByRole("dialog", { name: "Line 24" });
       await expect(held24).toBeVisible();
-      await held24.getByRole("button", { name: "Reply" }).click();
-      await expect(page.getByRole("textbox", { name: "Reply about line 24" })).toBeVisible();
+      await expect(held24.getByRole("button", { name: "Edit line" })).toBeVisible();
+      await held24.getByRole("button", { name: "Comment" }).click();
+      await expect(page.getByRole("textbox", { name: "Comment on line 24" })).toBeVisible();
       await sheet(page).getByRole("button", { name: "Next file" }).click();
       await expect(sheet(page)).toContainText("File 4 of 6");
+      await sheet(page).getByRole("button", { name: "Back", exact: true }).click();
+      await expect(sheet(page).getByRole("button", { name: "Open pull request" })).toBeVisible();
+    });
+
+    test("the comments sit on top of the files; one leads to its line, and Back to the files", async ({ page }) => {
+      await open(page, { theme, has: { ...withWork, comments: NOTES } });
+      await page.getByRole("button", { name: "See the changes" }).click();
+      await sheet(page).getByRole("button", { name: /^Comments/ }).click();
+      await expect(sheet(page).getByRole("heading", { name: "Comments" })).toBeVisible();
+      await clean(page);
+      await sheet(page).getByRole("button", { name: /^Is this gap/ }).click();
+      await expect(page.locator("[data-line-note]", { hasText: "Is this gap" })).toBeInViewport();
+      await clean(page);
+      await sheet(page).getByRole("button", { name: "Back", exact: true }).click();
+      await sheet(page).getByRole("button", { name: /^Comments/ }).click();
       await sheet(page).getByRole("button", { name: "Back", exact: true }).click();
       await expect(sheet(page).getByRole("button", { name: "Open pull request" })).toBeVisible();
     });

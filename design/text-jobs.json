@@ -265,6 +265,11 @@
     "without": "People expect to add it again without signing in."
   },
   {
+    "text": "Projects and chats didn't sync. Trying again soon.",
+    "job": "state",
+    "without": "People could think an empty list means their chats are gone, when the server just hasn't sent them yet."
+  },
+  {
     "text": "Your server keeps its copy, and stops updating it.",
     "job": "consequence",
     "without": "People could think disconnecting deletes the files or the integrations on the server."
@@ -320,7 +325,7 @@
     "without": "A download from anywhere else fails, and nothing else here says so."
   },
   {
-    "text": "{…}, Warpcore works on: {…} It runs in {…}. The first run waits for your OK, since it spends money and may change a repo.",
+    "text": "{…}, {…} works on: {…} It runs in {…}. The first run waits for your OK, since it spends money and may change a repo.",
     "job": "limit",
     "without": "People expect it to start on schedule, and the first time it waits for them instead."
   },
@@ -423,5 +428,80 @@
     "text": "You said {…} is fine, {…}",
     "job": "state",
     "without": "Undo sits beside a name alone, with nothing to say what it takes back."
+  },
+  {
+    "text": "Part of a shared goal: {…}",
+    "job": "state",
+    "without": "The other project's chat shows one request, with nothing to say why it came or that others depend on it."
+  },
+  {
+    "text": "{…} joined the goal",
+    "job": "state",
+    "without": "Once answered, the question is gone and the message above still says it isn't part of the goal."
+  },
+  {
+    "text": "{…} was left out",
+    "job": "state",
+    "without": "Once answered, nothing says which way it was decided, here or from Home."
+  },
+  {
+    "text": "When this is off, work spends up to your limit without asking.",
+    "job": "consequence",
+    "without": "People can't tell that setting a limit also lets work spend their money."
+  },
+  {
+    "text": "{…} · {…}, line {…}",
+    "job": "state",
+    "without": "Nothing else in the list says whether the agent has a comment, has answered it, or never got it, or where it is."
+  },
+  {
+    "text": "Note Send to agent",
+    "job": "state",
+    "without": "A note looks like a comment the agent already has."
+  },
+  {
+    "text": "It downloads VS Code, about {…}. You only do this once.",
+    "job": "consequence",
+    "without": "People agree to a large download without knowing it, or think they'll wait for it every time."
+  },
+  {
+    "text": "New expert: {…}",
+    "job": "state",
+    "without": "Someone new leads work in every project, and the person never hears of it."
+  },
+  {
+    "text": ", on {…}",
+    "job": "state",
+    "without": "Two changes at the same thing look alike, so people go back to the wrong one."
+  },
+  {
+    "text": "Theme, text size, and choices like Finish with",
+    "job": "consequence",
+    "without": "A switch that only says Warpcore doesn't tell what stops being the same on other devices."
+  },
+  {
+    "text": "This device",
+    "job": "state",
+    "without": "Two computers can have one name, and nobody could tell which one they're on."
+  },
+  {
+    "text": "Your devices couldn't be loaded.",
+    "job": "state",
+    "without": "Missing devices look like none are connected."
+  },
+  {
+    "text": "Settings, shortcuts, snippets, and extensions",
+    "job": "consequence",
+    "without": "People turn it off without knowing their extensions stop coming along."
+  },
+  {
+    "text": "Nothing here called {…}",
+    "job": "state",
+    "without": "An empty list looks like one still loading."
+  },
+  {
+    "text": "{…} is in this chat",
+    "job": "state",
+    "without": "People think the whole project has it, and look for it in vain in another chat."
   }
 ]

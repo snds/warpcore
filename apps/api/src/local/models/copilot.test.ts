@@ -47,7 +47,7 @@ describe.runIf(process.platform !== "win32")("a GitHub Copilot plan on this comp
     const it = await signedIn();
     const reply = await it.stream("general", hi, never);
     expect(reply.model).toBe("copilot/gpt-test");
-    expect(await read(reply)).toEqual({ text: "Be brief.\n\nYou can't run code, read files or use tools here. Answer in text.|Hi\n\nTwo", usage: { inputTokens: 5, outputTokens: 2, costUsd: null } });
+    expect(await read(reply)).toEqual({ text: "Be brief.\n\nYou have no tools of your own here: you can't run code, open files or search. Answer in text.|Hi\n\nTwo", usage: { inputTokens: 5, outputTokens: 2, costUsd: null } });
     const { made, env, args } = JSON.parse(await readFile(join(dir, "seen"), "utf8"));
     expect(made).toMatchObject({ model: "auto", systemMessage: { mode: "replace" }, tools: { availableTools: [] }, permissions: { mode: "manual", sandbox: { enabled: true, allowBypass: false } }, mcp: { servers: {} }, github: { telemetryEnabled: false }, enableConfigDiscovery: false });
     expect(args).toContain("--no-auto-update");

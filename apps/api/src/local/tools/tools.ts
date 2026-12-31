@@ -32,6 +32,7 @@ const QUIET = { GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never", GIT_ASKPASS:
 const SIGN_IN_MS = 10 * 60_000;
 const API_MS = 8_000;
 const CREATE_MS = 20_000;
+const CHANGE_MS = 5 * 60_000;
 /** Owners asked about in one look. Past this, the rest ask the person. */
 const MAX_OWNERS = 12;
 
@@ -240,6 +241,12 @@ export function createTools({ file, synapseOff, fetchFn = fetch, parts }: { file
     git: async (dir: string, args: string[]) => {
       const git = await findGit();
       return git ? ask(git, ["-C", dir, ...args], { env: { ...QUIET, GIT_OPTIONAL_LOCKS: "0", GIT_NO_LAZY_FETCH: "1" }, most: 8 * 1024 * 1024 }) : null;
+    },
+
+    /** The same, for what the person just pressed: git's hooks run, and may take their time. */
+    change: async (dir: string, args: string[]) => {
+      const git = await findGit();
+      return git ? ask(git, ["-C", dir, ...args], { env: QUIET, timeout: CHANGE_MS, most: 8 * 1024 * 1024 }) : null;
     },
 
     /** The same repos, one row each, for a list to pick from. */

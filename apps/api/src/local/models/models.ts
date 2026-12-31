@@ -1,16 +1,18 @@
 import { createHash, randomBytes } from "node:crypto";
 import { tryOrder, type AliasInfo, type ProviderInfo, type ProviderPlan } from "@warpcore/contracts";
+import type { ServerAgent } from "@warpcore/contracts/sync";
 import type { ThisComputer } from "@warpcore/contracts/this-computer";
-import { GatewayError, MAX_REPLY_TOKENS, readStream, toWire, type Gateway, type GatewayChunk, type GatewayStream, type StreamOptions } from "../../gateway";
+import { GatewayError, MAX_REPLY_TOKENS, readStream, wireMessages, type Gateway, type GatewayChunk, type GatewayStream, type StreamOptions } from "../../gateway";
 import { ProviderError, type ProviderList, type Providers } from "../../providers";
 import type { Sealer } from "../../sources/seal";
 import { jobsFor, lookForApps, type ModelApp } from "./apps";
 import { CLOUD, JOBS, wireModel, type CloudProvider } from "./catalog";
 import { CHATGPT, chatGptModels, type ChatGpt } from "./chatgpt";
 import { CLAUDE_CODE, claudeModels, type ClaudeCode } from "./claude-code";
-import { withWrittenTools } from "./written-tools";
+import { withAnyTools, withWrittenTools } from "../../prompt/written-tools";
 import { COPILOT, copilotModels, type CopilotPlan } from "./copilot";
 import { GROK, grokModels, type GrokPlan } from "./grok";
+import { type AgentsThere, askServer } from "./server-agents";
 import { fromOpenRouter, type Reading } from "../../usage/limits";
 import type { Agent } from "../../usage/service";
 import type { KeyRoute } from "../tasks/model-door";
@@ -33,7 +35,9 @@ type Route = {
   alias: string;
   model: string;
   local: boolean;
-  /** An OpenAI-compatible address. Null: a program on this computer, Claude Code, Codex, Copilot or Grok Build. */
+  /** Asked through the person's own server. */
+  onServer?: true;
+  /** An OpenAI-compatible address. Null: a program on this computer, Claude Code, Codex, Copilot or Grok Build, or the person's own server. */
   http: { baseUrl: string; key: string | null; wire: string; plan: ProviderPlan; price: { input: number; output: number } | null } | null;
 };
 type View = { list: ProviderList; routes: Record<string, Route[]> };
@@ -64,6 +68,7 @@ export function createLocalModels({
   grok,
   helper,
   signedInUrl,
+  server = () => null,
   fetchFn = fetch,
   look = lookForApps,
   online = createOnline(),
@@ -77,6 +82,8 @@ export function createLocalModels({
   helper: Helper;
   /** Where a sign-in in the person's own browser comes back to. */
   signedInUrl: string;
+  /** The person's own server, once they sign in to it. */
+  server?: () => AgentsThere | null;
   fetchFn?: typeof fetch;
   look?: (fetchFn: typeof fetch) => Promise<ModelApp[]>;
   online?: Online;
@@ -91,6 +98,8 @@ export function createLocalModels({
   const planBy = (id: string) => plans.find((it) => it.id === id)?.plan;
   let apps: ModelApp[] = [];
   let appsAt = 0;
+  /** The first look, as the app opens. Each program takes a second or more to say if it's signed in. */
+  let looking = true;
   let view: View = { list: { providers: [], hidden: [] }, routes: {} };
 
   const planOf = (it: CloudProvider, state: ModelState): ProviderPlan => {
@@ -154,8 +163,21 @@ export function createLocalModels({
       if (connected) for (const { alias, model } of aliases) routes.push({ provider: id, alias, model, local: false, http: { baseUrl: it.baseUrl, key, wire: model, plan: "free", price: null } });
     }
 
+    // One provider is one row: with a key of its own here, or running here, it's asked from here.
+    for (const it of server()?.agents()?.agents ?? []) {
+      const at = providers.findIndex((p) => p.id === it.id);
+      if (state.hidden.includes(it.id) || providers[at]?.connected) continue;
+      const aliases = it.aliases.filter(({ alias }) => JOBS.some((job) => job.alias === alias));
+      if (aliases.length === 0) continue;
+      const connected = on(it.id);
+      const info: ProviderInfo = { ...base, id: it.id, label: it.label, connected, plan: it.plan, trains: it.trains, aliases, onServer: true };
+      if (at < 0) providers.push(info);
+      else providers[at] = info;
+      if (connected) for (const job of aliases) routes.push({ provider: it.id, ...job, local: false, onServer: true, http: null });
+    }
+
     const order = Object.fromEntries(JOBS.map(({ alias }) => [alias, state.order[alias] ?? FIRST.filter((id) => providers.some((p) => p.id === id))]));
-    const label = new Map([...CLOUD.map((it) => [it.id, it.label] as const), [CLAUDE_CODE, "Claude Code"] as const, ...plans.map((it) => [it.id, it.label] as const), ...apps.map((it) => [it.id, it.label] as const)]);
+    const label = new Map([...(server()?.agents()?.agents ?? []).map((it) => [it.id, it.label] as const), ...CLOUD.map((it) => [it.id, it.label] as const), [CLAUDE_CODE, "Claude Code"] as const, ...plans.map((it) => [it.id, it.label] as const), ...apps.map((it) => [it.id, it.label] as const)]);
     return {
       list: { providers, hidden: state.hidden.map((id) => ({ id, label: label.get(id) ?? id })), order },
       routes: Object.fromEntries(
@@ -172,7 +194,7 @@ export function createLocalModels({
   /** Looks for what's on this computer again, if it has been a while. */
   const refresh = async (now = false) => {
     const stale = now || Date.now() - appsAt > APPS_STALE_MS;
-    await Promise.all([
+    const parts = [
       now ? claudeCode.look() : claudeCode.refresh(),
       ...plans.map(({ plan }) => (now ? plan.look() : plan.refresh())),
       stale &&
@@ -180,7 +202,9 @@ export function createLocalModels({
           apps = found;
           appsAt = Date.now();
         }),
-    ]);
+    ];
+    // As the app opens, whoever is ready can answer without waiting for the slowest.
+    await Promise.all(looking ? parts.map(async (part) => (await part, void (await rebuild()))) : parts);
     await rebuild();
   };
 
@@ -190,7 +214,9 @@ export function createLocalModels({
     return view.list;
   };
 
-  const askHttp = async (http: NonNullable<Route["http"]>, route: Route, messages: Parameters<Gateway["stream"]>[1], signal: AbortSignal, options?: StreamOptions): Promise<GatewayStream> => {
+  const askHttp = (http: NonNullable<Route["http"]>, route: Route, messages: Parameters<Gateway["stream"]>[1], signal: AbortSignal, options?: StreamOptions): Promise<GatewayStream> =>
+    withAnyTools(messages, options?.tools, (messages, tools) => askOnce(http, route, messages, signal, { ...options, tools }));
+  const askOnce = async (http: NonNullable<Route["http"]>, route: Route, messages: Parameters<Gateway["stream"]>[1], signal: AbortSignal, options: Omit<StreamOptions, "tools"> & { tools: StreamOptions["tools"] | undefined }): Promise<GatewayStream> => {
     let response: Response;
     try {
       response = await fetchFn(`${http.baseUrl}/chat/completions`, {
@@ -200,13 +226,13 @@ export function createLocalModels({
         signal,
         body: JSON.stringify({
           model: http.wire,
-          messages: messages.map(toWire),
+          messages: wireMessages(messages),
           stream: true,
           stream_options: { include_usage: true },
           // A free plan counts the room asked for against its limit, so only a paid one gets a ceiling on what a reply can cost.
           ...(http.plan === "paid" && { max_tokens: MAX_REPLY_TOKENS }),
-          ...(route.provider === "ollama" && options?.thinking === false && { reasoning_effort: "none" }),
-          ...(options?.tools?.length && { tools: options.tools.map((tool) => ({ type: "function", function: tool })) }),
+          ...(route.provider === "ollama" && options.thinking === false && { reasoning_effort: "none" }),
+          ...(options.tools?.length && { tools: options.tools.map((tool) => ({ type: "function", function: tool })) }),
         }),
       });
     } catch (err) {
@@ -215,7 +241,7 @@ export function createLocalModels({
     }
     if (!response.ok || !response.body) {
       await response.body?.cancel().catch(() => undefined);
-      throw new GatewayError("gateway_error");
+      throw new GatewayError("gateway_error", response.status);
     }
     const { price } = http;
     // Free, unless it's an address the person added: nobody knows what that costs.
@@ -231,9 +257,9 @@ export function createLocalModels({
     return { model: route.model, provider: route.provider, routing: "primary", chunks: chunks(response.body) };
   };
 
-  /** An address the person added may be on their own network, so it's worth asking with no internet. */
+  /** An address the person added, or their server, may be on their own network, so it's worth asking with no internet. */
   const isCustom = (route: Route) => view.list.providers.some((it) => it.id === route.provider && it.custom);
-  const needsInternet = (route: Route) => !route.local && !isCustom(route);
+  const needsInternet = (route: Route) => !route.local && !isCustom(route) && !route.onServer;
 
   /** Who can answer right now. With no internet, that's what runs here: for the job asked for, or failing that, any job. */
   const inReach = async (routes: Route[], leftOut: Set<string>, options?: StreamOptions): Promise<Route[]> => {
@@ -249,9 +275,11 @@ export function createLocalModels({
   };
 
   const gateway: Gateway = {
+    looking: () => looking,
     aliases(): AliasInfo[] {
       // Asked on every page: a model server started since shows within the minute.
-      void refresh().catch(() => undefined);
+      // The first look is already on its way.
+      if (!looking) void refresh().catch(() => undefined);
       return JOBS.flatMap(({ alias, description }) => {
         const routes = view.routes[alias] ?? [];
         const [first] = routes;
@@ -276,7 +304,8 @@ export function createLocalModels({
       }
       for (const route of routes) {
         try {
-          const opened = route.http ? await askHttp(route.http, route, messages, signal, options) : await withWrittenTools(messages, options?.written, (words) => (planBy(route.provider) ?? claudeCode).stream(alias, words, signal, { quick: options?.thinking === false, mayPay: options?.pastPlan?.includes(route.provider) ?? false }));
+          const there = route.onServer ? server() : null;
+          const opened = there ? await askServer(there, route.provider, alias, messages, signal, options) : route.http ? await askHttp(route.http, route, messages, signal, options) : await withWrittenTools(messages, options?.tools, (words) => (planBy(route.provider) ?? claudeCode).stream(alias, words, signal, { quick: options?.thinking === false, mayPay: options?.pastPlan?.includes(route.provider) ?? false }));
           return route === asked[0] ? opened : { ...opened, routing: "fallback" };
         } catch (err) {
           if (signal.aborted || !(err instanceof GatewayError)) throw err;
@@ -312,6 +341,7 @@ export function createLocalModels({
   const known = (id: string) => {
     if (!view.list.providers.some((p) => p.id === id)) throw new ProviderError("not_found");
   };
+  const onServer = (id: string) => view.list.providers.some((it) => it.id === id && it.onServer);
   const keep = (id: string, key: string) => {
     if (!store.canKeepKeys) throw new ProviderError("unavailable");
     if (!KEY_SHAPE.test(key)) throw new ProviderError("invalid");
@@ -343,7 +373,7 @@ export function createLocalModels({
     async edit(id, { label, plan, models }) {
       known(id);
       const cloud = CLOUD.find((it) => it.id === id);
-      if (id === CLAUDE_CODE || planBy(id) || (plan && !cloud?.plans[plan])) throw new ProviderError("invalid");
+      if (id === CLAUDE_CODE || onServer(id) || planBy(id) || (plan && !cloud?.plans[plan])) throw new ProviderError("invalid");
       if (Object.keys(models ?? {}).some((alias) => !JOBS.some((it) => it.alias === alias))) throw new ProviderError("invalid");
       return change((state) => {
         const custom = state.custom[id];
@@ -376,10 +406,11 @@ export function createLocalModels({
         await rebuild();
         return view.list;
       }
+      const there = onServer(id);
       return change((state) => {
         delete state.keys[id];
-        // What's on this computer has no key to take out, so it's remembered as off.
-        if (!CLOUD.some((it) => it.id === id)) state.off = [...without(state.off, id), id];
+        // What's on this computer, or on the server, has no key here to take out, so it's remembered as off.
+        if (there || !CLOUD.some((it) => it.id === id)) state.off = [...without(state.off, id), id];
       });
     },
     restore: async (id) =>
@@ -460,6 +491,12 @@ export function createLocalModels({
     return fromOpenRouter(await response.json(), free);
   };
 
+  /** What the server last said is left on one of its own. */
+  const leftThere = ({ left, limits, extra, credits }: ServerAgent): Reading => {
+    if (left === "known" || left === "stale") return { left: "known", limits, extra, credits };
+    return { left: left === "signed-out" ? "unavailable" : left };
+  };
+
   /** Everyone who can answer here, and how to ask what's left. */
   const agents = async (): Promise<Agent[]> => {
     await refresh();
@@ -468,6 +505,8 @@ export function createLocalModels({
       const app = apps.some((a) => a.id === it.id);
       const signedIn = planBy(it.id);
       const plan = it.id === CLAUDE_CODE || signedIn !== undefined;
+      const there = it.onServer ? server()?.agents()?.agents?.find((a) => a.id === it.id) : undefined;
+      if (there) return { id: it.id, name: it.label, kind: "key", cost: it.id === OPENROUTER ? "charged" : "estimate", usageUrl: there.usageUrl, connected: it.connected, read: async () => leftThere(there) };
       const read = it.id === CLAUDE_CODE ? claudeCode.left : signedIn ? signedIn.left : it.id === "openrouter" ? () => openRouterLeft(it.plan === "free") : null;
       return { id: it.id, name: it.label, kind: app ? "local" : plan ? "plan" : "key", cost: it.id === "openrouter" ? "charged" : "estimate", usageUrl: USAGE_PAGES[it.id] ?? (it.keysUrl || null), connected: it.connected, read };
     });
@@ -570,9 +609,13 @@ export function createLocalModels({
       /** OpenRouter's sign-in page, for the person's own browser. */
       openRouter: () => providers.startSignIn(signedInUrl),
     },
-    start: () => {
+    start: async () => {
       void helper.start();
-      return refresh(true);
+      try {
+        await refresh(true);
+      } finally {
+        looking = false;
+      }
     },
     stop: () => {
       claudeCode.stop();

@@ -1,14 +1,17 @@
 import { and, asc, desc, eq, gt, gte, inArray, lt, isNotNull, isNull, or, sql } from "drizzle-orm";
-import { searchWords, type ChatIntegration, type MessageSource, type CreateSessionRequest, type LineNote, type Message, type QueuedMessage, type SearchResult, type Session, type ThreadLink, type ToolCall, type UpdateSessionRequest } from "@warpcore/contracts";
+import { alias } from "drizzle-orm/pg-core";
+import { expertOf, searchWords, type ChatIntegration, type MessageSource, type CreateSessionRequest, type LineNote, type Message, type QueuedMessage, type SearchResult, type Session, type ThreadLink, type ToolCall, type UpdateSessionRequest } from "@warpcore/contracts";
+import { ADDED_MAX, type AddedTool } from "@warpcore/contracts/chat-integration";
 import { ASK_FORM_TOOL } from "@warpcore/contracts/ask-form";
 import { NEAR_MISS_CALL, type NearMiss, type NearMissAnswer, readNearMiss } from "@warpcore/contracts/near-miss";
 import type { IntegrationTalk } from "../integrations/in-chat";
 import { OPEN_ASK_STATES } from "@warpcore/contracts/project-asks";
 import { questionIn, type AnswerQuestionRequest } from "@warpcore/contracts/question";
 import type { Db } from "../db/client";
-import { asks, docs, messageSummaries, messages, projectAsks, projects, queuedMessages, replyDrafts, searchVector, sessions, tasks } from "../db/schema";
+import { asks, docs, experts, factories, factoryRuns, factoryRunSteps, goalParts, goals, messageSummaries, messages, projectAsks, projects, queuedMessages, replyDrafts, searchVector, sessions, tasks } from "../db/schema";
 import type { Lessons } from "../learning/lessons";
 import type { Summary } from "./compactor";
+import { choicesIn } from "./factories";
 import { createProjectStore } from "../projects/store";
 
 /** What the server records for a turn. Only the server fills in model, routing, tokens and cost. */
@@ -31,6 +34,8 @@ export type NewMessage = {
   threads?: ThreadLink[] | null;
 };
 
+const same = (a: Pick<AddedTool, "kind" | "id">, b: Pick<AddedTool, "kind" | "id">) => a.kind === b.kind && a.id === b.id;
+
 const toSession = (row: typeof sessions.$inferSelect): Session => ({
   id: row.id,
   title: row.title,
@@ -40,6 +45,7 @@ const toSession = (row: typeof sessions.$inferSelect): Session => ({
   namedBy: row.namedBy,
   movedToId: row.movedToId,
   budgetId: row.budgetId,
+  expert: row.expert,
   partition: row.partition,
   lastSeq: row.lastSeq,
   createdAt: row.createdAt.toISOString(),
@@ -51,6 +57,7 @@ const toSession = (row: typeof sessions.$inferSelect): Session => ({
   asking: false,
   checklist: row.checklist ?? null,
   integrations: row.integrations ?? null,
+  added: row.added,
   imported: row.importSource ? { source: row.importSource, url: row.importUrl } : null,
   hasBrief: Boolean(row.importBrief),
   repo: row.repoRemote && row.repoBaseRef ? { remote: row.repoRemote, baseRef: row.repoBaseRef } : null,
@@ -151,6 +158,32 @@ export function createSessionStore(db: Db, lessons: Pick<Lessons, "renamed" | "n
         .where(and(eq(projectAsks.ownerSub, ownerSub), inArray(projectAsks.state, [...OPEN_ASK_STATES])))
         .orderBy(asc(projectAsks.createdAt));
       const permits = new Map(out.filter((it) => it.state === "draft").reverse().map((it) => [it.chat, { askId: it.id, project: it.project, words: it.words }]));
+      // Goals the person hasn't started, and parts they haven't let in.
+      const waiting = await db
+        .select({ chat: goals.sessionId, goalId: goals.id, title: goals.title, state: goals.state, part: goalParts.id, project: projects.name, words: goalParts.words })
+        .from(goals)
+        .leftJoin(goalParts, and(eq(goalParts.goalId, goals.id), eq(goalParts.state, "offered")))
+        .leftJoin(projects, eq(projects.id, goalParts.projectId))
+        .where(and(eq(goals.ownerSub, ownerSub), or(eq(goals.state, "draft"), and(inArray(goals.state, ["working", "done"]), isNotNull(goalParts.id)))))
+        .orderBy(desc(goals.createdAt), desc(goalParts.position));
+      const goalAsks = new Map(waiting.map((it) => [it.chat, { goalId: it.goalId, title: it.title, part: it.state !== "draft" && it.part ? { id: it.part, project: it.project!, words: it.words! } : null }]));
+      // Factories they haven't kept, and steps of a run that are theirs.
+      const before = alias(factoryRunSteps, "before");
+      const [drafts, steps] = await Promise.all([
+        db.select({ chat: factories.sessionId, id: factories.id, factory: factories.name }).from(factories).where(and(eq(factories.ownerSub, ownerSub), eq(factories.state, "draft"))),
+        db
+          .select({ chat: factoryRuns.sessionId, id: factories.id, factory: factories.name, run: factoryRuns.id, step: factoryRunSteps.id, title: sql<string>`${factoryRunSteps.step}->>'title'`, subject: factoryRuns.subject, state: factoryRunSteps.state, result: factoryRunSteps.result, before: before.result })
+          .from(factoryRunSteps)
+          .innerJoin(factoryRuns, eq(factoryRuns.id, factoryRunSteps.runId))
+          .innerJoin(factories, eq(factories.id, factoryRuns.factoryId))
+          .leftJoin(before, and(eq(before.runId, factoryRunSteps.runId), eq(before.position, sql`${factoryRunSteps.position} - 1`)))
+          .where(and(eq(factoryRuns.ownerSub, ownerSub), eq(factoryRuns.state, "working"), inArray(factoryRunSteps.state, ["needs_you", "not_passed"])))
+          .orderBy(desc(factoryRuns.updatedAt)),
+      ]);
+      const factoryAsks = new Map<string, NonNullable<Session["factoryAsk"]>>([
+        ...drafts.map(({ chat, ...it }) => [chat ?? "", { ...it, run: null }] as const),
+        ...steps.map(({ chat, id, factory, run, step, title, subject, state, result, before: made }) => [chat, { id, factory, run: { id: run, step, title, subject, choices: state === "needs_you" ? choicesIn(made) : [], found: state === "needs_you" ? null : (result ?? "") } }] as const),
+      ]);
       return rows.map(({ session, role, status, toolCalls, needsYou, working, ask, answeredByWork }) => ({
         ...toSession(session),
         replyState: (role === "user" && !answeredByWork) || status === "interrupted" ? "failed" : null,
@@ -158,8 +191,10 @@ export function createSessionStore(db: Db, lessons: Pick<Lessons, "renamed" | "n
         working: Boolean(working),
         ask,
         // The newest word is the model's ask form or question: the chat waits on the person (audit G4).
-        asking: role === "assistant" && ((toolCalls ?? []).some((call) => call.name === ASK_FORM_TOOL) || questionIn(toolCalls) !== null) || permits.has(session.id),
+        asking: role === "assistant" && ((toolCalls ?? []).some((call) => call.name === ASK_FORM_TOOL) || questionIn(toolCalls) !== null) || permits.has(session.id) || goalAsks.has(session.id) || factoryAsks.has(session.id),
         permit: permits.get(session.id) ?? null,
+        goalAsk: goalAsks.get(session.id) ?? null,
+        factoryAsk: factoryAsks.get(session.id) ?? null,
         waitingFor: [...new Set(out.filter((it) => it.chat === session.id && it.state !== "draft").map((it) => it.project))],
         question: role === "assistant" ? questionIn(toolCalls) : null,
       }));
@@ -189,8 +224,12 @@ export function createSessionStore(db: Db, lessons: Pick<Lessons, "renamed" | "n
 
     /** Leaves `updatedAt` alone: this isn't anything new being said. */
     async update(ownerSub: string, id: string, change: UpdateSessionRequest): Promise<Session | null> {
-      const [before] = await db.select({ projectId: sessions.projectId, title: sessions.title, namedBy: sessions.namedBy, project: sessions.projectTag, integrations: sessions.integrations, talk: sessions.integrationTalk }).from(sessions).where(owned(ownerSub, id));
+      const [before] = await db.select({ projectId: sessions.projectId, title: sessions.title, namedBy: sessions.namedBy, project: sessions.projectTag, integrations: sessions.integrations, added: sessions.added, talk: sessions.integrationTalk }).from(sessions).where(owned(ownerSub, id));
       if (!before) return null;
+      if (change.expert && !expertOf(change.expert)) {
+        const [own] = await db.select({ id: experts.id }).from(experts).where(and(eq(experts.id, change.expert), eq(experts.ownerSub, ownerSub), isNull(experts.removedAt)));
+        if (!own) return null;
+      }
       // Where it moves (D17): by id, or by name through its tag (T1.1, A4). Null takes it out of every project.
       let moving = false;
       let project: Awaited<ReturnType<typeof projectStore.ensure>> | null = null;
@@ -211,7 +250,19 @@ export function createSessionStore(db: Db, lessons: Pick<Lessons, "renamed" | "n
         await db.update(tasks).set({ projectId: to }).where(and(eq(tasks.sessionId, id), eq(tasks.ownerSub, ownerSub), eq(tasks.projectId, from)));
         await db.update(docs).set({ projectId: to }).where(and(eq(docs.sessionId, id), eq(docs.ownerSub, ownerSub), eq(docs.projectId, from)));
       }
-      const { integration } = change;
+      const { add, takeOut } = change;
+      let integration = change.integration;
+      let added = before.added;
+      if (takeOut) {
+        const it = added.find((one) => same(one, takeOut));
+        // What the agent found stays out. Taking out what the person added only undoes that.
+        added = it?.by === "agent" ? added.map((one) => (one === it ? { ...one, out: true } : one)) : added.filter((one) => one !== it);
+      }
+      if (add) {
+        added = [...added.filter((one) => !same(one, add)), { ...add, by: "you" as const, out: false }].slice(-ADDED_MAX);
+        // One left out before is wanted again.
+        if (add.kind === "integration") integration ??= { id: add.id, out: false };
+      }
       const [row] = await db
         .update(sessions)
         .set({
@@ -219,10 +270,12 @@ export function createSessionStore(db: Db, lessons: Pick<Lessons, "renamed" | "n
           ...(change.title !== undefined && { title: change.title, namedBy: "person" as const }),
           ...(moving && { projectTag: project?.name ?? null, projectId: project?.id ?? null }),
           ...(change.repo !== undefined && { repoRemote: change.repo?.remote ?? null, repoBaseRef: change.repo?.baseRef ?? null }),
+          ...((add || takeOut) && { added }),
           ...(integration && { integrations: before.integrations?.map((it) => (it.id === integration.id ? { ...it, out: integration.out } : it)) ?? null }),
           // Brought back by hand, it counts again for every phrase.
           ...(integration && !integration.out && before.talk && { integrationTalk: { ...before.talk, setAside: before.talk.setAside.filter(([it]) => it !== integration.id) } }),
           ...(change.budgetId !== undefined && { budgetId: change.budgetId }),
+          ...(change.expert !== undefined && { expert: change.expert }),
           ...(change.pinned !== undefined && { pinnedAt: change.pinned ? sql`now()` : null }),
           ...(change.archived !== undefined && { archivedAt: change.archived ? sql`now()` : null }),
         })
@@ -475,6 +528,15 @@ export function createSessionStore(db: Db, lessons: Pick<Lessons, "renamed" | "n
       const list = [...had.map((it) => used.find((u) => u.id === it.id) ?? it), ...used.filter((u) => !had.some((it) => it.id === u.id))];
       await db.update(sessions).set({ integrations: list }).where(owned(ownerSub, sessionId));
       return list;
+    },
+
+    /** A skill the agent opened joins the chat's list, unless the person put it there or took it out. Null: nothing changed. */
+    async foundSkill(ownerSub: string, sessionId: string, name: string): Promise<AddedTool[] | null> {
+      const [row] = await db.select({ added: sessions.added, projectId: sessions.projectId }).from(sessions).where(owned(ownerSub, sessionId));
+      if (!row || row.added.length >= ADDED_MAX || row.added.some((it) => same(it, { kind: "skill", id: name }))) return null;
+      const added: AddedTool[] = [...row.added, { kind: "skill", id: name, name, by: "agent", out: false }];
+      await db.update(sessions).set({ added }).where(owned(ownerSub, sessionId));
+      return added;
     },
 
     async integrationTalk(sessionId: string): Promise<IntegrationTalk | null> {

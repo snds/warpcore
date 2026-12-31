@@ -91,6 +91,15 @@ describe("Accept, against a fake GitHub", () => {
     expect(hub.seen.every((call) => !call.url.includes(TOKEN) && !call.body.includes(TOKEN))).toBe(true);
   });
 
+  it("opens a pull request on a personal repo when that's what was asked for", async () => {
+    const hub = fakeGitHub({ token: TOKEN, owner: "snds", repo: "hello", files: { README } });
+    const applier = createApplier({ github: createGitHub({ token: TOKEN }, hub.fetchFn), personalOwners: ["snds"] });
+    const applied = await applier.apply(task("https://github.com/snds/hello.git"), CHANGE, [], "pull_request");
+    expect(applied.how).toBe("pull_request");
+    expect(hub.filesOn("main")).toEqual({ README });
+    expect(hub.pulls[0]).toMatchObject({ head: "warpcore/task-22222222", base: "main" });
+  });
+
   it("opens a pull request instead when a personal branch has moved, and overwrites nothing", async () => {
     const hub = fakeGitHub({ token: TOKEN, owner: "snds", repo: "hello", files: { README, "other.txt": "a\n" } });
     const github = createGitHub({ token: TOKEN }, hub.fetchFn);

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ChatIntegration } from "./chat-integration";
+import { AddedTool, ChatIntegration } from "./chat-integration";
 import { MessageSource } from "./citation";
 import { SessionKind } from "./projects";
 import { Spend } from "./spend";
@@ -88,6 +88,8 @@ export const Session = z.object({
   archivedAt: z.string().datetime().nullable().default(null),
   /** The budget picked for this chat, or null for the first that covers it. */
   budgetId: z.string().uuid().nullable().optional(),
+  /** The expert in charge of it (experts.ts). Null: nobody in particular. */
+  expert: z.string().nullable().optional(),
   /** Only the list reports this: a reply under way, or a person's turn left with no answer. */
   replyState: z.enum(["running", "failed"]).nullable().default(null),
   /** One of its tasks waits on a person, with a question or changes to review. Server state, so it's the same on every device. */
@@ -98,6 +100,18 @@ export const Session = z.object({
   question: Question.extend({ callId: z.string() }).nullable().optional(),
   /** Only the list reports this: what it would ask another project, waiting for the person's OK. */
   permit: z.object({ askId: z.string().uuid(), project: z.string(), words: z.string() }).nullable().optional(),
+  /** Only the list reports this: a shared goal waiting for the person to start it, or to let one more part (`part`) join. */
+  goalAsk: z.object({ goalId: z.string().uuid(), title: z.string(), part: z.object({ id: z.string().uuid(), project: z.string(), words: z.string() }).nullable() }).nullable().optional(),
+  /** Only the list reports this: a factory waiting for the person to keep it (`run` is null), or a step of a run that's theirs. */
+  factoryAsk: z
+    .object({
+      id: z.string().uuid(),
+      factory: z.string(),
+      /** `found`: what the Checker sent back once too often. Null on a step of the person's own. */
+      run: z.object({ id: z.string().uuid(), step: z.string().uuid(), title: z.string(), subject: z.string(), choices: z.array(z.string()), found: z.string().nullable() }).nullable(),
+    })
+    .nullable()
+    .optional(),
   /** Only the list reports this: the projects it waits on for an answer. */
   waitingFor: z.array(z.string()).optional(),
   /** Only the list reports these: an agent is at work on what was asked in it, and how what its project's chat asked of it last stands. */
@@ -107,6 +121,8 @@ export const Session = z.object({
   checklist: z.array(z.object({ text: z.string(), done: z.boolean() })).nullable().optional(),
   /** The integrations its replies have used. */
   integrations: z.array(ChatIntegration).nullable().optional(),
+  /** Tools and skills it has besides its project's. */
+  added: z.array(AddedTool).optional(),
   /** Brought in from another app (import canvas, decision 2): where it came from and where it opens there. Resumable here. */
   imported: z.object({ source: z.enum(["claude", "claude-code", "codex"]), url: z.string().nullable() }).nullable().optional(),
   /** It carries a resume brief, which its replies read first (decision 20). */
@@ -254,13 +270,23 @@ export const WorkspaceGlanceResponse = z.object({ glance: WorkspaceGlance.nullab
 export type WorkspaceGlanceResponse = z.infer<typeof WorkspaceGlanceResponse>;
 /** POST /api/connectors/linear (G3): a Linear OAuth app's client id and secret, and the team its tasks go to. */
 /** GET /api/connectors/linear/sign-in: how the sign-in on Linear's own page is going. */
-export const LinearSignInView = z.discriminatedUnion("state", [z.object({ state: z.enum(["none", "waiting", "done", "failed"]) }), z.object({ state: z.literal("choose"), teams: z.array(z.object({ key: z.string(), name: z.string() })) })]);
+export const LinearSignInView = z.discriminatedUnion("state", [z.object({ state: z.enum(["none", "waiting", "done", "failed"]), /** What happened when it failed, to show as it is. */ why: z.string().optional() }), z.object({ state: z.literal("choose"), teams: z.array(z.object({ key: z.string(), name: z.string() })) })]);
 export type LinearSignInView = z.infer<typeof LinearSignInView>;
 export const ChooseLinearTeamRequest = z.object({ teamKey: z.string().min(1).max(10) }).strict();
 export const ConnectLinearRequest = z.object({ clientId: z.string().trim().min(1).max(200), clientSecret: z.string().trim().min(1).max(500), teamKey: z.string().trim().min(1).max(10) }).strict();
 
 /** GET /api/pages: `more` when there may be older ones, read with `before` the last one's time. */
 export const PagesResponse = z.object({ items: z.array(LibraryPage), more: z.boolean() });
+/** How much of a canvas or a note its picture is drawn from. */
+export const MADE_TEXT = 600;
+/** One thing a project made: a canvas or note with something in it, or a page a reply made. */
+export const MadeItem = z.discriminatedUnion("kind", [
+  z.object({ kind: z.enum(["canvas", "note"]), id: z.string(), sessionId: z.string().nullable(), title: z.string(), text: z.string(), at: z.string() }),
+  z.object({ kind: z.literal("page"), sessionId: z.string(), seq: z.number().int(), n: z.number().int(), title: z.string(), at: z.string() }),
+]);
+export type MadeItem = z.infer<typeof MadeItem>;
+/** GET /api/projects/:id/made: newest first, at most 100. */
+export const MadeResponse = z.object({ items: z.array(MadeItem) });
 export const PagesQuery = z.object({ before: z.string().datetime({ offset: true }).optional() });
 
 /** POST /api/sessions/:id/docs */
@@ -309,6 +335,8 @@ export const ThreadLink = z.object({
   /** On `from`: it came from another project, by its name, as the ask with this id. On `asked`, `id` is the ask. */
   project: z.string().max(200).optional(),
   ask: z.string().uuid().optional(),
+  /** On an ask: the shared goal it's part of, led by the project that asks. */
+  goal: z.string().max(200).optional(),
 });
 export type ThreadLink = z.infer<typeof ThreadLink>;
 
@@ -376,6 +404,8 @@ export const SendMessageRequest = z.object({
   alias: storableText(100).optional(),
   replyTo: ReplyToRequest.optional(),
   about: LineNote.optional(),
+  /** Notes on what the chat makes, which this message sends. */
+  comments: z.array(z.string().uuid()).max(50).optional(),
 });
 export type SendMessageRequest = z.infer<typeof SendMessageRequest>;
 
@@ -425,6 +455,8 @@ export const ProviderInfo = z.object({
   needsAccountId: z.boolean().default(false),
   custom: z.boolean().default(false),
   baseUrl: z.string().optional(),
+  /** Connected on the person's own server, and asked through it from their desktop app. Its key stays there. */
+  onServer: z.boolean().optional(),
 });
 export type ProviderInfo = z.infer<typeof ProviderInfo>;
 
@@ -500,7 +532,11 @@ export const ScanResponse = z.object({ found: z.array(FoundComputer).max(200) })
 export type ScanResponse = z.infer<typeof ScanResponse>;
 
 /** GET /api/aliases. Empty until a gateway is connected. */
-export const AliasesResponse = z.object({ aliases: z.array(AliasInfo) });
+export const AliasesResponse = z.object({
+  aliases: z.array(AliasInfo),
+  /** The app on a computer has just opened and is still finding out who's signed in there, so more may come. */
+  looking: z.boolean().optional(),
+});
 export type AliasesResponse = z.infer<typeof AliasesResponse>;
 
 /** A reply being generated. It runs on the server, whether or not a device is listening. */
@@ -551,6 +587,8 @@ export const ReplyEvent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("tool_result"), toolCallId: z.string(), content: z.string() }),
   /** What the chat has used so far, as a reply picks up an integration. */
   z.object({ type: z.literal("integrations"), items: z.array(ChatIntegration) }),
+  /** The chat's tools and skills besides its project's, once the agent has found one more. */
+  z.object({ type: z.literal("added"), items: z.array(AddedTool) }),
   /** The reply waits for the person to allow this tool call: the app it goes to, and what it does there. */
   z.object({ type: z.literal("ask"), toolCallId: z.string(), app: z.string(), action: z.string() }),
   z.object({ type: z.literal("ask_answered"), toolCallId: z.string(), answer: z.enum(["allowed", "refused", "no_answer"]) }),
@@ -589,7 +627,7 @@ export * from "./monitor";
 
 export * from "./updates";
 export * from "./glossary";
-export { ChatIntegration } from "./chat-integration";
+export { AddedTool, ChatIntegration } from "./chat-integration";
 export { MessageSource } from "./citation";
 export * from "./brain";
 export * from "./brain-wire";
@@ -600,3 +638,5 @@ export * from "./projects";
 export * from "./automations";
 export * from "./states";
 export * from "./imports";
+export * from "./experts";
+export * from "./crew";

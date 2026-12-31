@@ -24,3 +24,12 @@ Copyright Block, Inc., licensed under the Apache License, Version 2.0. One patte
 says which and why. The .ghost/ package was started with Ghost's `ghost init` (@design-intelligence/ghost
 0.37.0); its standard.model-defaults.md and checks/median-tells.md come from that starter, the second
 with one paragraph changed for Warpcore's declared accent.
+
+Code mode is VS Code, as code-server serves it (https://github.com/coder/code-server, MIT License, Copyright (c)
+Coder Technologies Inc.; VS Code itself is MIT, Copyright (c) Microsoft Corporation). Neither is in this repository or
+shipped with the app: the person's computer downloads code-server's own release when they first ask for it, and its
+licenses come with it. Warpcore adds a theme to that copy and leaves its files as they are.
+
+The icons in code mode are Material Symbols Rounded (https://github.com/google/material-design-icons), Copyright Google
+LLC, licensed under the Apache License, Version 2.0. The two fonts in apps/web/editor/icons were cut down from the
+material-symbols package, version 0.51.0, to the icons used, at one weight and size.

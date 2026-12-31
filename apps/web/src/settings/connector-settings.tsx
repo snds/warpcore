@@ -5,12 +5,14 @@ import { AddAppResponse, ConnectedAppsResponse, GITHUB_URL, LISTED_APPS, listedA
 import { z } from "zod";
 import { ApiFailure, apiRequest } from "../chat/api";
 import { AddApp, AddByAddress, changeApp, RemoveApp, WaitForSignIn } from "./connected-apps";
-import { appPath, byApp } from "./connectors/store";
+import { useAccountSignIn } from "./connectors/parts";
+import { type App, appPath, byApp } from "./connectors/store";
 import { wordsFor } from "./models/words";
 import { settingsPath, WORKSPACE_PATH } from "../chat/route";
 import { meta } from "../shell/format";
 import { connectorsChanged } from "../shell/ftu-setup";
 import { useFieldCheck } from "../layout/field-check";
+import { openSignIn, signsInOutside } from "../shell/open-sign-in";
 import { navigate } from "../shell/navigation";
 import { onThisComputer } from "../shell/projects";
 import { RowChevron, RowGroup } from "../shell/row-group";
@@ -58,13 +60,14 @@ export function ConnectLinear({ manual = false, pick, onClose, onDone }: { manua
   const [page, setPage] = useState<string | null>(null);
   const [teams, setTeams] = useState<LinearTeams | null>(pick ?? null);
   const [at, setAt] = useState<"starting" | "waiting" | "failed" | "manual">(manual ? "manual" : pick ? "waiting" : "starting");
+  const [why, setWhy] = useState<string>();
   const start = async () => {
     setAt("starting");
     try {
       const { signIn } = await apiRequest(SignInPage, "/connectors/linear/sign-in", {});
       setPage(signIn);
       setAt("waiting");
-      window.location.assign(signIn);
+      void openSignIn(signIn);
     } catch (err) {
       setAt(err instanceof ApiFailure && err.status === 409 ? "manual" : "failed");
     }
@@ -84,7 +87,7 @@ export function ConnectLinear({ manual = false, pick, onClose, onDone }: { manua
         open
         size="question"
         title="Linear didn't connect"
-        description="A Linear workspace admin has to approve it."
+        description={why}
         onOpenChange={(open) => !open && onClose()}
         footer={
           <>
@@ -103,12 +106,15 @@ export function ConnectLinear({ manual = false, pick, onClose, onDone }: { manua
         if (at !== "waiting") return false;
         const now = await apiRequest(LinearSignInView, "/connectors/linear/sign-in");
         if (now.state === "choose") setTeams(now.teams);
-        if (now.state === "failed" || now.state === "none") setAt("failed");
+        if (now.state === "failed" || now.state === "none") {
+          setWhy(now.why);
+          setAt("failed");
+        }
         return now.state === "done";
       }}
       onClose={onClose}
       onDone={onDone}
-      onAgain={() => page && window.location.assign(page)}
+      onAgain={() => page && void openSignIn(page)}
     />
   );
 }
@@ -248,6 +254,8 @@ export function ConnectorSettings() {
   const [problem, setProblem] = useState<string | null>(null);
   const [connecting, setConnecting] = useState<null | "sign-in" | "manual" | LinearTeams>(null);
   const [confirming, setConfirming] = useState(false);
+  /** The GitHub accounts of a server that signs in to them itself. */
+  const [hubs, setHubs] = useState<App | null>(null);
   const [apps, setApps] = useState<ConnectedAppView[] | null>(null);
   const [doing, setDoing] = useState<Doing | null>(null);
   const [appProblem, setAppProblem] = useState<string | null>(null);
@@ -259,6 +267,7 @@ export function ConnectorSettings() {
     // GitHub has its own row, which also says when git isn't here.
     const now = answer?.available ? answer.apps.filter((it) => it.url !== GITHUB_URL) : null;
     setApps(now);
+    setHubs(answer?.gitHub ? { key: "github", url: GITHUB_URL, name: "GitHub", accounts: answer.apps.filter((it) => it.url === GITHUB_URL) } : null);
     return now ?? [];
   };
   const read = () =>
@@ -286,6 +295,7 @@ export function ConnectorSettings() {
   useEffect(() => {
     if (canSignIn) void apiRequest(LinearSignInView, "/connectors/linear/sign-in").then((now) => now.state === "choose" && setConnecting(now.teams), () => {});
   }, [canSignIn]);
+  const hubSignIn = useAccountSignIn(() => void readApps());
   const waiting = gitHub?.state === "waiting";
   useEffect(() => {
     if (!waiting) return;
@@ -346,6 +356,11 @@ export function ConnectorSettings() {
   if (gitHub) {
     const signIn = () => void apiRequest(GitHubHere, "/this-computer/tools/github/sign-in", {}).then((r) => setGitHub(r.github), () => void readGitHub());
     rows.push({ id: "github", name: "GitHub", icon: "branch", line: gitHubLine(gitHub), installed: gitHub.state === "ready", onOpen: gitHub.state === "ready" ? () => navigate(settingsPath("connectors", "github")) : undefined, act: gitHub.state === "signed-out" && gitHub.canSignIn ? { label: "Sign in", urgent: false, onClick: signIn } : undefined });
+  } else if (hubs?.accounts.length) {
+    const out = hubs.accounts.find((it) => it.state === "needs_signin");
+    rows.push({ id: "github", name: "GitHub", icon: "branch", line: out ? <StatusLabel state="needs-you">{hubs.accounts.length > 1 ? `${out.account} is signed out` : "Signed out"}</StatusLabel> : meta("Repos and pull requests", hubs.accounts.length > 1 ? `${hubs.accounts.length} accounts` : hubs.accounts[0]!.account), installed: true, onOpen: () => navigate(settingsPath("connectors", "github")), act: out ? { label: "Reconnect", urgent: true, busy: hubSignIn.busy, onClick: () => void hubSignIn.start(hubs, out) } : undefined });
+  } else if (hubs) {
+    rows.push({ id: "github", name: "GitHub", icon: "branch", line: data.github ? "Repos and pull requests · the server's own sign-in" : "Repos and pull requests", installed: data.github, act: { label: "Sign in", urgent: false, busy: hubSignIn.busy, onClick: () => void hubSignIn.start(hubs) } });
   } else if (data.github) {
     rows.push({ id: "github", name: "GitHub", icon: "branch", line: "Repos and pull requests · the server's own sign-in", installed: true });
   }
@@ -357,8 +372,8 @@ export function ConnectorSettings() {
   const swap = (app: ConnectedAppView) => setApps((all) => all?.map((one) => (one.id === app.id ? app : one.url === app.url ? { ...one, enabled: app.enabled } : one)) ?? null);
   // A desktop app hands the page to the person's browser and waits; a server's own page goes there and comes back.
   const signIn = (name: string, url: string, at: string) => {
-    if (here) setDoing({ at: "wait", name, url, signIn: at, before: (apps ?? []).filter((app) => app.url === url).map((app) => app.changedAt) });
-    window.location.assign(at);
+    if (here || signsInOutside()) setDoing({ at: "wait", name, url, signIn: at, before: (apps ?? []).filter((app) => app.url === url).map((app) => app.changedAt) });
+    void openSignIn(at);
   };
   const reconnect = async (app: ConnectedAppView) => {
     setAppProblem(null);
@@ -485,6 +500,8 @@ export function ConnectorSettings() {
       {rows.length > 0 && matching.length === 0 && <EmptyState size="sm" icon="search" title="Nothing matches" body="If the app has an MCP address, add it by address." />}
       {group("Installed", true)}
       {group("Not installed", false)}
+      {hubSignIn.problem && <Banner tone="critical" size="compact" title="GitHub didn't connect" body={hubSignIn.problem} />}
+      {hubSignIn.waiting}
       {doing?.at === "address" && <AddByAddress onClose={() => setDoing(null)} onFound={(found) => setDoing({ at: "add", found })} />}
       {doing?.at === "add" && <AddApp found={doing.found} onClose={() => setDoing(null)} onAdded={added} onSignIn={(at) => signIn(doing.found.name, doing.found.url, at)} />}
       {doing?.at === "wait" && (
@@ -493,7 +510,7 @@ export function ConnectorSettings() {
           done={async () => (await readApps()).some((app) => app.url === doing.url && app.state === "connected" && !doing.before.includes(app.changedAt))}
           onClose={() => setDoing(null)}
           onDone={() => setDoing(null)}
-          onAgain={() => window.location.assign(doing.signIn)}
+          onAgain={() => void openSignIn(doing.signIn)}
         />
       )}
       {removing?.[0] && <RemoveApp name={removing[0].name} accounts={removing} onClose={() => setDoing(null)} onRemoved={added} />}

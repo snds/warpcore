@@ -7,6 +7,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod asks;
+mod bar;
 mod folders;
 mod keys;
 mod links;
@@ -118,6 +119,7 @@ pub fn show_app(app: &AppHandle, place: &Place) -> Result<(), String> {
             start_here(app)?
         }
     };
+    window::set_home(app, &url);
     window::allow(app, APP, &url).map_err(|why| why.to_string())?;
     let opened = match app.get_webview_window(APP) {
         Some(window) => window.navigate(url).and_then(|()| window.set_focus()),
@@ -171,7 +173,7 @@ fn main() {
         .plugin(tauri_plugin_autostart::Builder::new().app_name(name).build())
         .plugin(tauri_plugin_dialog::init())
         .manage(Here::default())
-        .manage(window::Claimed::default())
+        .manage(window::Showing::default())
         .invoke_handler(tauri::generate_handler![
             setup::setup_status,
             setup::setup_check_server,

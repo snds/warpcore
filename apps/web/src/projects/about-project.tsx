@@ -3,7 +3,8 @@ import { Button, IconButton } from "@unicron/ui";
 import type { BrainNotesResponse, BrainProposal, TaskView } from "@warpcore/contracts";
 import { nextWords } from "../automations/words";
 import { useAutomations } from "../automations/use-automations";
-import { Offline } from "../chat/api";
+import { FactoriesResponse, type Factory } from "@warpcore/contracts/project-asks";
+import { apiRequest, Offline } from "../chat/api";
 import { useConversation } from "../chat/conversation-state";
 import { AUTOMATIONS_PATH, notesPath, projectSettingsPath } from "../chat/route";
 import { notesApi } from "../notes/notes-api";
@@ -14,8 +15,8 @@ import { repoPath } from "../tasks/task-words";
 import { useAllTasks } from "../tasks/tasks-state";
 import { Fact, Line, Part } from "./about-parts";
 import { ContextAsk } from "./context-ask";
-import { ProjectAccounts } from "./project-accounts";
 import { ProjectLimits } from "./project-limits";
+import { ProjectTools } from "./project-tools";
 
 /** `warpcore 36`, from a pull request's address, or null when it isn't one. */
 export function prName(url: string): string | null {
@@ -51,6 +52,28 @@ function useKnowledge(projectId: string) {
     };
   }, [projectId, attempt]);
   return { read, reload: useCallback(() => setAttempt((n) => n + 1), []) };
+}
+
+/** The steps it repeats, each to where they're changed. A failed read shows none. */
+function FactoryLines({ projectId }: { projectId: string }) {
+  const [list, setList] = useState<Factory[]>([]);
+  useEffect(() => {
+    let live = true;
+    apiRequest(FactoriesResponse, `/projects/${projectId}/factories`).then((r) => live && setList(r.factories), () => live && setList([]));
+    return () => {
+      live = false;
+    };
+  }, [projectId]);
+  if (list.length === 0) return null;
+  return (
+    <Part title="Factories">
+      <ul>
+        {list.map((it) => (
+          <Line key={it.id} icon="flow" name={it.name} href={projectSettingsPath(projectId, "factories")} />
+        ))}
+      </ul>
+    </Part>
+  );
 }
 
 /** Something it wants to remember: what it would add, and a yes. */
@@ -127,7 +150,7 @@ export function AboutProject({ projectId }: { projectId: string }) {
         )}
         </dl>
       </Part>
-      {project && !project.unsorted && <ProjectAccounts project={project} />}
+      {project && !project.unsorted && <ProjectTools project={project} />}
       <Part
         title="What it knows"
         action={
@@ -158,6 +181,7 @@ export function AboutProject({ projectId }: { projectId: string }) {
           </ul>
         </Part>
       )}
+      {project && !project.unsorted && <FactoryLines projectId={projectId} />}
       {automations.length > 0 && (
         <Part title="Automations">
           <ul>

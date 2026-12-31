@@ -47,9 +47,20 @@ goes on with the next.
 Open an agent to set where it stops: for everything, or with **Add a limit** for automations, helpers,
 chats, or one project. The closest limit counts: a project's own, then one for a kind of work, then the
 agent's. **Past the plan** is what you pay once a plan is used up. It has its own limit and its own row.
+Work spends up to a paid limit without asking, unless you turn on **Ask before moving on to it**.
 
 The chat box shows who answers and what they have left. Pick another there for that chat. When a limit
 stops a chat, your message is kept, and a card offers the agents that can go on.
+
+## Your server's agents
+
+Signed in to your own Warpcore server (Settings → **Profile**)? Each provider connected there is in the list too, marked
+**On your server**. It has its own place in the order and its own limits, and answers chats. The keys stay on the
+server, and its daily cap shows as what's left on a paid provider. Work in your repos uses the agents on your computer.
+
+- **A key of your own for the same provider:** connect it on your computer, and that one is used instead.
+- **OpenRouter says Unavailable:** open it on your server's page and press **Sign in again** once.
+- **Groq** says what's left after it answers a chat. **Google AI Studio** and **Cloudflare** never say.
 
 ## Change, remove, restore
 

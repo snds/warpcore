@@ -17,7 +17,7 @@ export function missed(row: Pick<AutomationRow, "schedule" | "nextRunAt">, now: 
  * The parts that run kinds other than reminders. The app fills them in once it has built what they need (a check-in
  * needs the chat's replies), so the scheduler and the routes share one set.
  */
-export type AutomationRuntime = { checkin?: (row: AutomationRow) => Promise<RunResult>; task?: (row: AutomationRow) => Promise<RunResult> };
+export type AutomationRuntime = { checkin?: (row: AutomationRow) => Promise<RunResult>; task?: (row: AutomationRow) => Promise<RunResult>; /** Scheduled work with a factory. */ factory?: (row: AutomationRow) => Promise<RunResult> };
 
 /**
  * Runs one automation. A reminder needs no agent: its run is the notice itself. Other kinds get their runners in
@@ -29,6 +29,7 @@ export async function runAutomation(row: AutomationRow, runtime: AutomationRunti
   if (row.kind === "task") {
     // Its first run waits for the person's OK: it spends money and may change a repo.
     if (!row.approved) return { outcome: "needs_approval", message: `Needs your OK before it runs: ${row.title}` };
+    if (row.factoryId) return runtime.factory ? runtime.factory(row) : { outcome: "failed", message: "Factories can't run on this server." };
     return runtime.task ? runtime.task(row) : { outcome: "failed", message: "Work can't start on this server." };
   }
   return { outcome: "failed", message: `${row.kind} automations can't run yet.` };

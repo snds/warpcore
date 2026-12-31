@@ -9,11 +9,12 @@ import { migrate } from "drizzle-orm/pglite/migrator";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";
 import * as Y from "yjs";
-import { Doc, DocChangesResponse, DocResponse, LibraryItem, LibraryPage } from "@warpcore/contracts";
+import { Doc, DocChangesResponse, DocResponse, LibraryItem, LibraryPage, MadeResponse } from "@warpcore/contracts";
 import { ACCESS_HEADER } from "../access";
 import { createApp } from "../app";
 import type { Db } from "../db/client";
 import { messages } from "../db/schema";
+import { createProjectStore } from "../projects/store";
 import { createSessionStore } from "../sessions/store";
 import { createDocStore, KEPT_VERSIONS, SITTING_MS } from "./store";
 import { FRAGMENT, textOfState } from "./text";
@@ -354,6 +355,30 @@ describe("the Library", () => {
     expect((await pages(ALICE, `?before=${encodeURIComponent(mine[0]!.createdAt)}`)).map((p) => p.title)).toEqual(["Home", "About"]);
     expect(await pages(BOB)).toEqual([]);
     expect((await call(ALICE, "/pages?before=soon")).status).toBe(400);
+  });
+
+  it("lists what a project made, newest first: written docs and each page's latest, the owner's only", async () => {
+    const project = await createProjectStore(db).unsorted(ALICE);
+    const chat = await sessions.create(ALICE, { title: "Site chat", partition: "personal" });
+    await db.execute(sql`update sessions set project_id = ${project.id} where id = ${chat.id}`);
+    const page = (title: string) => "```html\n<title>" + title + "</title>\n<p>hi</p>\n```";
+    await db.insert(messages).values([
+      { sessionId: chat.id, seq: 1, role: "assistant", content: page("Home"), createdAt: new Date("2026-11-01T10:00:00Z") },
+      { sessionId: chat.id, seq: 2, role: "assistant", content: `${page("Home")}\n\n${page("About")}`, createdAt: new Date("2026-11-01T10:01:00Z") },
+      { sessionId: chat.id, seq: 3, role: "assistant", content: "```html\n<p>cut off", createdAt: new Date("2026-11-01T10:02:00Z") },
+    ]);
+    await docs.create(ALICE, chat.id, "Never written in");
+    const plan = (await docs.create(ALICE, chat.id, "Plan"))!;
+    await docs.saveState(plan.id, state("Server first"));
+    const made = async (viewer: string, id = project.id) => MadeResponse.parse(await (await call(viewer, `/projects/${id}/made`)).json()).items;
+    expect(await made(ALICE)).toMatchObject([
+      { kind: "canvas", id: plan.id, sessionId: chat.id, title: "Plan", text: expect.stringMatching(/^Server first/) },
+      { kind: "page", sessionId: chat.id, seq: 2, n: 1, title: "Home" },
+      { kind: "page", sessionId: chat.id, seq: 2, n: 2, title: "About" },
+    ]);
+    expect(await made(BOB)).toEqual([]);
+    expect(await made(ALICE, NO_SUCH_ID)).toEqual([]);
+    expect((await call(ALICE, "/projects/nope/made")).status).toBe(404);
   });
 
   it("G6: the next 100 docs come from before the last one shown", async () => {

@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { useHeard } from "./follow/heard";
+import { matchDesktopWindow } from "./shell/desktop-window";
 
 export type Theme = "light" | "dark" | "system";
 const KEY = "warpcore.theme";
@@ -52,6 +54,7 @@ function matchBrowserChrome(dark: boolean) {
  */
 export function useTheme() {
   const [theme, setTheme] = useState<Theme>(stored);
+  useHeard(useCallback(() => setTheme(stored()), []));
   useEffect(() => {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     const apply = () => {
@@ -68,5 +71,6 @@ export function useTheme() {
     }
     return () => mq.removeEventListener("change", apply);
   }, [theme]);
+  useEffect(() => matchDesktopWindow(theme), [theme]);
   return [theme, setTheme] as const;
 }

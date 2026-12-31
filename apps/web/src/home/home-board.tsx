@@ -20,6 +20,9 @@ import { RowChevron, RowGroup } from "../shell/row-group";
 const TaskPeek = lazy(() => import("../tasks/task-peek").then((m) => ({ default: m.TaskPeek })));
 const DeleteTaskAsk = lazy(() => import("../tasks/task-cancel").then((m) => ({ default: m.DeleteTaskAsk })));
 const ChatPermit = lazy(() => import("./chat-permit").then((m) => ({ default: m.ChatPermit })));
+const ChatGoalAsk = lazy(() => import("./shared-goals").then((m) => ({ default: m.ChatGoalAsk })));
+const ChatFactoryAsk = lazy(() => import("./factory-ask").then((m) => ({ default: m.ChatFactoryAsk })));
+const SharedGoals = lazy(() => import("./shared-goals").then((m) => ({ default: m.SharedGoals })));
 const ChatQuestion = lazy(() => import("./chat-question").then((m) => ({ default: m.ChatQuestion })));
 const TaskAsk = lazy(() => import("../tasks/task-ask").then((m) => ({ default: m.TaskAsk })));
 
@@ -236,9 +239,22 @@ export function HomeBoard({
     </Suspense>
   );
 
+  const goals = (
+    <Suspense fallback={null}>
+      <SharedGoals projects={projects} />
+    </Suspense>
+  );
+
   if (quiet)
     return (
-      <HomeEmpty setup={setup}>
+      <HomeEmpty
+        setup={
+          <>
+            {goals}
+            {setup}
+          </>
+        }
+      >
         {done}
         {layers}
       </HomeEmpty>
@@ -261,7 +277,17 @@ export function HomeBoard({
               <ChatPermit chat={chat} project={nameOf(chat.projectId)} />
             </Suspense>
           ))}
-          {asking.filter((it) => !it.question && !it.permit).map((chat) => (
+          {asking.filter((it) => it.goalAsk).map((chat) => (
+            <Suspense key={`${chat.goalAsk!.goalId}${chat.goalAsk!.part?.id}`} fallback={null}>
+              <ChatGoalAsk chat={chat} project={nameOf(chat.projectId)} />
+            </Suspense>
+          ))}
+          {asking.filter((it) => it.factoryAsk).map((chat) => (
+            <Suspense key={`${chat.factoryAsk!.id}${chat.factoryAsk!.run?.step}`} fallback={null}>
+              <ChatFactoryAsk chat={chat} project={nameOf(chat.projectId)} />
+            </Suspense>
+          ))}
+          {asking.filter((it) => !it.question && !it.permit && !it.goalAsk && !it.factoryAsk).map((chat) => (
             <ListRow
               key={chat.id}
               role="listitem"
@@ -291,6 +317,8 @@ export function HomeBoard({
           {grouped.working.map((task) => rowOf(task, "working"))}
         </RowGroup>
       )}
+
+      {goals}
 
       {setup}
 

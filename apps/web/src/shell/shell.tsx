@@ -43,6 +43,7 @@ const AutomationsPage = lazy(() => loadAgain(() => import("../automations/automa
 const SpendPage = lazy(() => loadAgain(() => import("../spend/spend-page")).then((m) => ({ default: m.SpendPage })));
 const ItemOffer = lazy(() => loadAgain(() => import("../workspace/item-offer")).then((m) => ({ default: m.ItemOffer })));
 const WorkspacePage = lazy(() => loadAgain(() => import("../workspace/glance")).then((m) => ({ default: m.WorkspacePage })));
+const ExpertChip = lazy(() => loadAgain(() => import("../chat/expert-chip")).then((m) => ({ default: m.ExpertChip })));
 const SettingsPage = lazy(() => loadAgain(() => import("../settings/settings-page")).then((m) => ({ default: m.SettingsPage })));
 const NotesPage = lazy(() => loadAgain(() => import("../notes/notes-page")).then((m) => ({ default: m.NotesPage })));
 const ProjectsPage = lazy(() => loadAgain(() => import("../projects/projects-page")).then((m) => ({ default: m.ProjectsPage })));
@@ -151,6 +152,16 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
     const idle = window.requestIdleCallback(fetchLayers, { timeout: 5_000 });
     return () => window.cancelIdleCallback(idle);
   }, [started]);
+  useEffect(() => {
+    if (!started) return;
+    let stop: (() => void) | undefined;
+    let left = false;
+    void import("../follow/follow").then((it) => void (!left && (stop = it.follow())), () => {});
+    return () => {
+      left = true;
+      stop?.();
+    };
+  }, [started]);
   // Search from anywhere (decision 10): on a desktop the Search layer, over the place it starts in; on a
   // phone the Search page. On the Search page already, the caret goes back to its field.
   const openSearch = () => {
@@ -210,6 +221,13 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
             parent={parent}
             current={title.current}
             currentMenu={titleMenu?.items}
+            status={
+              titleMenu && session?.expert ? (
+                <Suspense fallback={null}>
+                  <ExpertChip session={session} />
+                </Suspense>
+              ) : undefined
+            }
             sidebarToggle={
               sidebarHidden ? { label: "Show sidebar", onClick: () => setSidebarCollapsed(false), pressed: false } : undefined
             }

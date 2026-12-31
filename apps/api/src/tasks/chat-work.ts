@@ -1,12 +1,13 @@
-import { CreateTaskRequest, type Message, type Session } from "@warpcore/contracts";
+import { CreateTaskRequest, expertOf, type Message, type Session } from "@warpcore/contracts";
 import type { BudgetService } from "../budgets/service";
-import type { Gateway } from "../gateway";
+import { onlyAgents, type Gateway } from "../gateway";
 import { quoteData } from "../prompt/quote";
 import { spoken } from "../sessions/compactor";
 import { modelTitle, titleFromText } from "../sessions/naming";
 import type { SessionStore } from "../sessions/store";
 import type { Over } from "../sessions/threads";
 import type { WorkspaceContext } from "../workspace/context";
+import { reviewChanges, reviewText } from "./expert-review";
 import { TaskConflict, type TaskRunner } from "./runner";
 import type { TaskStore } from "./store";
 
@@ -110,6 +111,13 @@ export function createChatWork({ sessions, tasks, runner, gateway, taskCap, work
       return last !== null && (GOING.has(last.state) || last.state === "needs_you");
     },
 
+    /** Stops what's under way in this chat. Changes that already wait for the person stay. */
+    async stop(sessionId: string): Promise<void> {
+      const last = await tasks.lastAsked(sessionId);
+      // It may end by itself in between.
+      if (last && GOING.has(last.state)) await runner.stop(last.id).catch(() => undefined);
+    },
+
     /** Told each time a chat's work stops, with nothing more said for it to go on with. */
     whenOver(tell: NonNullable<typeof over>) {
       over = tell;
@@ -125,6 +133,16 @@ export function createChatWork({ sessions, tasks, runner, gateway, taskCap, work
   };
 
   runner.tellChats({
+    async review(row, { summary, diff, mayPolish }, stopped) {
+      const maker = expertOf(row.expert);
+      if (!row.expert || !gateway?.aliases().some((it) => it.alias === row.alias)) return [];
+      const session = row.sessionId ? await sessions.get(row.ownerSub, row.sessionId) : null;
+      const choice = await budgets?.choose(row.ownerSub, { alias: row.alias, use: "chats", projectId: row.projectId, picked: session?.budgetId ?? null, repo: false });
+      const changes = { asked: row.instructions, summary, diff, mayPolish, maker: maker?.id ?? "general", // One the person added has no files of its own, so every field it touched looks.
+        alias: row.alias };
+      // Out of budget, it's as unreviewed as when no model answers.
+      return reviewChanges(onlyAgents(gateway, choice && "agents" in choice ? choice : null), changes, choice && "paused" in choice ? AbortSignal.abort() : stopped);
+    },
     async said(row, text) {
       if (row.sessionId) await sessions.append(row.ownerSub, row.sessionId, { role: "assistant", content: text, alias: row.alias });
     },
@@ -139,7 +157,8 @@ export function createChatWork({ sessions, tasks, runner, gateway, taskCap, work
       if (messages.some((it) => it.role === "user" && it.seq > row.askedSeq!)) return void (await work.start(row.ownerSub, session, messages, row.alias));
       const state = row.state === "done" || row.state === "needs_you" ? row.state : "failed";
       const said = [...messages].reverse().find((it) => it.role === "assistant" && it.status === "complete" && it.seq > row.askedSeq!)?.content;
-      await over?.(row.ownerSub, session.id, { state, words: said ?? row.outcome });
+      const reviews = row.waiting?.kind === "proposal" ? row.waiting.reviews : null;
+      await over?.(row.ownerSub, session.id, { state, words: [said ?? row.outcome, reviews?.length && reviewText(reviews)].filter(Boolean).join("\n\n") || null });
     },
   });
 

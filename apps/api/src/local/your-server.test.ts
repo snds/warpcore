@@ -2,11 +2,14 @@ import { randomBytes } from "node:crypto";
 import { resolve } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
+import { Hono } from "hono";
 import { migrate } from "drizzle-orm/pglite/migrator";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Profile } from "@warpcore/contracts";
-import { ACCESS_HEADER } from "../access";
+import { ACCESS_HEADER, type AccessVariables } from "../access";
 import { createApp } from "../app";
+import { choiceRoutes } from "../choices/routes";
+import { createChoiceStore } from "../choices/store";
 import type { Db } from "../db/client";
 import { appSettings } from "../db/schema";
 import { makeDeviceKey, openWith, sealFor } from "../devices/envelope";
@@ -27,13 +30,15 @@ let db: Db;
 /** A Warpcore server with Cloudflare Access in front: the token comes in one header and reaches the API in another. */
 function server() {
   const profiles = memoryProfiles();
-  const at = { profiles, tokens: new Set([TOKEN]), up: true, chats: async (_path: string, _init?: RequestInit): Promise<Response> => Response.json({ chats: [] }) };
+  const at = { profiles, tokens: new Set([TOKEN]), up: true, agents: null as object | null, chats: async (_path: string, _init?: RequestInit): Promise<Response> => Response.json({ chats: [] }) };
   const ask = (async (input: string | URL | Request, init?: RequestInit) => {
     if (!at.up) throw new TypeError("fetch failed");
     const url = new URL(String(input));
     const token = new Headers(init?.headers).get("cf-access-token");
     if (url.pathname === "/build.json" || !token || !at.tokens.has(token)) return new Response(null, { status: 302, headers: { location: "https://team.cloudflareaccess.com/login" } });
     const sub = token === "other.token" ? "bo" : "ana";
+    if (url.pathname === "/api/sync/agents") return at.agents ? Response.json(at.agents) : new Response(null, { status: 404 });
+    if (url.pathname === "/api/sync/agents/ask") return new Response(String(init?.body));
     if (url.pathname.startsWith("/api/sync/")) return at.chats(url.pathname.slice("/api/sync".length) + url.search, init);
     if (url.pathname === "/api/projects") return Response.json({ projects: [] });
     if (url.pathname === "/api/me/profile") return Response.json({ profile: await profiles.put(sub, JSON.parse(String(init?.body)) as Profile) });
@@ -66,6 +71,60 @@ async function connect(it: ReturnType<typeof link>, token = TOKEN) {
 }
 
 describe("the person's own server, from the desktop app", () => {
+  it("knows who is connected there while the sign-in lasts, and asks them as the person", async () => {
+    const there = server();
+    there.at.agents = { names: ["Claude"], trains: false, aliases: [{ alias: "general", model: "m" }] };
+    const it = link(there, memoryProfiles());
+    expect(it.agents()).toBeNull();
+    await connect(it);
+    expect(it.agents()).toEqual(there.at.agents);
+    const body = { alias: "general", messages: [{ role: "user" as const, content: "hi" }] };
+    expect(await (await it.askAgent(body, AbortSignal.timeout(5_000))).json()).toEqual(body);
+    there.tokens.clear();
+    await expect(it.askAgent(body, AbortSignal.timeout(5_000))).rejects.toThrow();
+    expect(it.status().state).toBe("expired");
+    expect(it.agents()).toBeNull();
+  });
+
+  it("keeps the person's choices the same on both, and what was changed while apart", async () => {
+    const [there, mine, theirs] = [server(), createChoiceStore(db), createChoiceStore(db)];
+    const pages = choiceRoutes(theirs, null);
+    const app = new Hono<{ Variables: AccessVariables }>()
+      .use("*", async (c, next) => {
+        c.set("identity", { email: "ana@example.com", sub: "ana" });
+        await next();
+      })
+      .route("/choices", pages);
+    const chats = there.at.chats;
+    there.at.chats = async (path, init) => (path.startsWith("/choices") ? app.request(path, { method: init?.method, body: init?.body, headers: { "content-type": "application/json" } }) : chats(path, init));
+    const page = { id: "page-0000001", name: "Mac", kind: "computer" as const };
+    await theirs.join("ana", { id: "phone-000001", name: "iPhone", kind: "phone" }, {}, { "app/theme": "dark" });
+    await mine.join(HERE, page, {}, { "app/theme": "light", "app/text-size": "large" });
+    const it = link(there, memoryProfiles(), { choices: mine });
+    await connect(it);
+    await it.sync();
+    const both = { "app/theme": "dark", "app/text-size": "large" };
+    expect(await mine.choices(HERE)).toEqual(both);
+    expect(await theirs.choices("ana")).toEqual(both);
+    there.at.up = false;
+    await mine.join(HERE, page, both, { ...both, "app/theme": "system" });
+    await it.sync();
+    await theirs.join("ana", { id: "phone-000001", name: "iPhone", kind: "phone" }, both, { ...both, "app/text-size": "small" });
+    there.at.up = true;
+    await it.sync();
+    const now = { "app/theme": "system", "app/text-size": "small" };
+    expect(await mine.choices(HERE)).toEqual(now);
+    expect(await theirs.choices("ana")).toEqual(now);
+    expect((await theirs.kept("ana")).devices.map((one) => one.id)).toContain(it.device());
+  });
+
+  it("does without them on a server from before it shared them", async () => {
+    const it = link(server(), memoryProfiles());
+    await connect(it);
+    expect(it.status().state).toBe("on");
+    expect(it.agents()).toBeNull();
+  });
+
   it("signs in through the browser, and both show the same person", async () => {
     const there = server();
     await there.profiles.put("ana", { name: "Ana Ruiz", image: "data:image/png;base64,cGhvbmU=" });
@@ -134,6 +193,26 @@ describe("the person's own server, from the desktop app", () => {
     await it.sync();
     expect((await there.profiles.get("ana")).name).toBe("Ana");
     expect(it.status()).toMatchObject({ state: "on", reached: true });
+  });
+
+  it("says projects and chats didn't sync when the server did answer, and logs why without what was said", async () => {
+    const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const there = server();
+    const it = link(there, memoryProfiles());
+    await connect(it);
+    there.at.chats = async () => Response.json({ error: "the words of a chat" }, { status: 500 });
+    await it.sync();
+    await it.sync();
+    expect(it.status()).toMatchObject({ state: "on", reached: true, synced: false });
+    expect(said.mock.calls).toEqual([["syncing projects and chats with your server failed: the server said 500 to /sync/chats"]]);
+    // Restarting after an update isn't an answer.
+    there.at.chats = async () => new Response(null, { status: 502 });
+    await it.sync();
+    expect(it.status().reached).toBe(false);
+    there.at.chats = async () => Response.json({ chats: [] });
+    await it.sync();
+    expect(it.status()).toMatchObject({ reached: true, synced: true });
+    said.mockRestore();
   });
 
   it("keeps working with the server out of reach, and catches up", async () => {

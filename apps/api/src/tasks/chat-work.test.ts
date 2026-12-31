@@ -11,10 +11,12 @@ import { createApp } from "../app";
 import { agentsForWork, STOPPED } from "../budgets/for-work";
 import { type BudgetService, type Choice, createBudgets } from "../budgets/service";
 import type { Db } from "../db/client";
+import type { SandboxClient } from "../engines/sandbox-client";
 import { parseTaskFile } from "../engines/task-file";
 import type { Gateway } from "../gateway";
 import { createSessionStore } from "../sessions/store";
 import { createApplier } from "./apply";
+import { NOTHING_LEFT } from "./edit-line";
 import type { RepoReader } from "./repo-reader";
 import { createTaskRunner } from "./runner";
 import { createTaskStore } from "./store";
@@ -62,8 +64,9 @@ const asks = (question: string): Script =>
 const named: Gateway = {
   aliases: () => [{ alias: "coding", description: "", model: "claude-code/sonnet", fallback: "" }],
   spend: async () => null as never,
-  stream: async (_alias, messages) => ({ model: "m", routing: "primary", chunks: (async function* () { yield { text: messages[0]!.content.startsWith("Name this") ? "Greeting file" : "A model's reply" }; })() }),
+  stream: async (_alias, messages) => ({ model: "m", routing: "primary", chunks: (async function* () { yield { text: messages[0]!.content.startsWith("Name this") ? "Greeting file" : messages[0]!.content.includes("you review them") ? (await reviewer(messages)) : "A model's reply" }; })() }),
 };
+let reviewer: (messages: { content: string }[]) => string | Promise<string>;
 
 let engine: Engine;
 let blocked: string | null;
@@ -73,11 +76,11 @@ const reader: RepoReader = {
   text: async (remote, branch, path, at) => (read.push(`${path} at ${at ?? branch}`), path === "README.md" ? "Hello\n" : null),
 };
 /** `owner`: who runs this Warpcore, and so may read its repos. */
-function setup(budgets: BudgetService | null = null, { owner = "alice" }: { owner?: string } = {}) {
+function setup(budgets: BudgetService | null = null, { owner = "alice", copy = {} }: { owner?: string; copy?: Pick<SandboxClient, "openCopy" | "byHand"> } = {}) {
   const store = createTaskStore(db);
   const runner = createTaskRunner({
     store,
-    parts: { adapter: engine, sandboxes: { create: async () => ({ id: "s", workdir: "/w", gateway: { baseUrl: "", apiKey: "" }, exec: async function* () {}, stop: async () => undefined }) }, keys: { issue: async () => "k", revoke: async () => null }, blocked: () => blocked },
+    parts: { adapter: engine, sandboxes: { ...copy, create: async () => ({ id: "s", workdir: "/w", gateway: { baseUrl: "", apiKey: "" }, exec: async function* () {}, stop: async () => undefined }) }, keys: { issue: async () => "k", revoke: async () => null }, blocked: () => blocked },
     applier: createApplier({ github: null, personalOwners: [] }),
   });
   const parts: unknown[] = [{ verify: async (sub: string) => ({ sub, email: `${sub}@example.com` }) }, createSessionStore(db), named, null, null, undefined, null, { store, runner, files: reader }, null, null, { service: {}, isOwner: (it: Identity) => it.sub === owner }];
@@ -103,6 +106,163 @@ beforeAll(() => migrate(drizzle(client), { migrationsFolder: resolve(import.meta
 beforeEach(() => {
   engine = new Engine();
   blocked = null;
+  reviewer = () => "PASS";
+});
+
+describe("work an expert is in charge of", () => {
+  const code = (word: string): Script => async function* () {
+    yield { type: "step_started", step: 0, title: "Write" };
+    yield { type: "proposal", step: 0, proposalId: "p:0", summary: `Wrote ${word}.`, diff: `diff --git a/api/a.ts b/api/a.ts\n--- a/api/a.ts\n+++ b/api/a.ts\n@@ -1 +1 @@\n-old\n+${word}\n` };
+    yield { type: "step_done", step: 0, summary: `Wrote ${word}.` };
+  };
+  const reviewsOf = (task: TaskView) => (task.waiting?.kind === "proposal" ? task.waiting.reviews?.map((it) => [it.by, it.passes]) : null);
+  const withExpert = async (it: ReturnType<typeof setup>) => {
+    const { id } = await it.chat();
+    await it.call("PATCH", `/sessions/${id}`, { expert: "back_end" });
+    return id;
+  };
+
+  it("goes back to it with what the review found, and reaches the person once it passes", async () => {
+    const it_ = setup();
+    const id = await withExpert(it_);
+    engine.scripts.push(code("one"), code("two"));
+    reviewer = (messages) => (messages[1]!.content.includes("+one") ? "FIX\napi/a.ts: one is wrong." : "PASS");
+    await it_.say(id, "Write it.");
+    await it_.runner.settled();
+    await later();
+    expect(engine.given).toHaveLength(2);
+    expect(engine.given[1]).toContain("one is wrong");
+    expect(engine.work[1]).toContain("+one");
+    // The first try stays between the experts.
+    expect(await it_.messages(id)).toEqual(["user: Write it.", "assistant: Wrote two."]);
+    const [task] = await it_.tasks(id);
+    expect([task!.state, reviewsOf(task!)]).toEqual(["needs_you", [["back_end", true], ["checker", true]]]);
+    expect((await it_.call<{ diff: string; earlier: string | null }>("GET", `/tasks/${task!.id}/diff`)).body.earlier).toBeNull();
+  });
+
+  it("goes back twice at most, and then says what's still open", async () => {
+    const it_ = setup();
+    const id = await withExpert(it_);
+    engine.scripts.push(code("one"), code("two"), code("three"), code("four"));
+    reviewer = () => "FIX\napi/a.ts: still wrong.";
+    await it_.say(id, "Write it.");
+    await it_.runner.settled();
+    expect(engine.given).toHaveLength(3);
+    const [task] = await it_.tasks(id);
+    expect(task!.waiting).toMatchObject({ kind: "proposal", reviews: [{ by: "back_end", passes: false, words: "api/a.ts: still wrong." }] });
+    // The person's own words start the count again.
+    engine.scripts.push(code("five"), code("six"));
+    await it_.say(id, "Try once more.");
+    await it_.runner.settled();
+    expect(engine.given).toHaveLength(6);
+  });
+
+  describe("small things the Checker fixes itself", () => {
+    const page = (words: string, path = "web/a.tsx"): Script => async function* () {
+      yield { type: "step_started", step: 0, title: "Write" };
+      yield { type: "proposal", step: 0, proposalId: "p:0", summary: "Wrote it.", diff: `diff --git a/${path} b/${path}\nindex 1..${words.length} 100644\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-old\n+  ${words}\n` };
+      yield { type: "step_done", step: 0, summary: "Wrote it." };
+    };
+    const polishing = (path: string, was: string, now: string) => (messages: { content: string }[]) =>
+      messages[0]!.content.includes("You're the Checker") ? `PASS\nCHANGE ${path}\n- ${was}\n+ ${now}` : "PASS";
+    const FIXED = [{ path: "web/a.tsx", was: "<p>Teh notes</p>", now: "<p>The notes</p>" }];
+    const go = async (...scripts: Script[]) => {
+      const it_ = setup();
+      const id = await withExpert(it_);
+      let asked = 0;
+      const answer = polishing("web/a.tsx", "<p>Teh notes</p>", "<p>The notes</p>");
+      reviewer = (messages) => (asked++, answer(messages));
+      engine.scripts.push(...scripts);
+      await it_.say(id, "Write it.");
+      await it_.runner.settled();
+      await later();
+      const [task] = await it_.tasks(id);
+      const { diff } = (await it_.call<{ diff: string }>("GET", `/tasks/${task!.id}/diff`)).body;
+      return { task: task!, diff, asked: () => asked, said: await it_.messages(id) };
+    };
+
+    it("tries them once more, and doesn't read the same changes twice", async () => {
+      const { task, diff, asked, said } = await go(page("<p>Teh notes</p>"), page("<p>The notes</p>"));
+      expect(engine.given).toHaveLength(2);
+      expect(engine.given[1]).toContain("tests that cover them");
+      expect(engine.work[1]).toContain("+  <p>The notes</p>");
+      expect(asked()).toBe(2);
+      expect(diff).toContain("+  <p>The notes</p>");
+      expect(task).toMatchObject({ state: "needs_you", waiting: { reviews: [{ by: "front_end" }, { by: "checker", passes: true, words: "", fixed: FIXED }] } });
+      expect(said).toEqual(["user: Write it.", "assistant: Wrote it."]);
+    });
+
+    it("has anything else that changed read again, and fixes nothing more", async () => {
+      const { task, asked } = await go(page("<p>Teh notes</p>"), page("<p>Teh notes</p>"));
+      expect(asked()).toBe(4);
+      expect(engine.given).toHaveLength(2);
+      expect(task.waiting).toMatchObject({ reviews: [{ passes: true }, { by: "checker", passes: true }] });
+      expect(JSON.stringify(task.waiting)).not.toContain("fixed");
+    });
+
+    it("keeps the finished work when the tests couldn't run", async () => {
+      const { task, diff } = await go(page("<p>Teh notes</p>"), async function* () {
+        yield { type: "failed", step: 0, message: "Out of budget.", retryable: false };
+      });
+      expect(task).toMatchObject({ state: "needs_you", waiting: { kind: "proposal", summary: "Wrote it.", reviews: [{}, { fixed: FIXED }] } });
+      expect(diff).toContain("+  <p>The notes</p>");
+    });
+
+    it("has no tests to run for a document", async () => {
+      const it_ = setup();
+      const id = await withExpert(it_);
+      reviewer = polishing("docs/a.md", "Teh notes", "The notes");
+      engine.scripts.push(page("Teh notes", "docs/a.md"));
+      await it_.say(id, "Write it.");
+      await it_.runner.settled();
+      expect(engine.given).toHaveLength(1);
+      const [task] = await it_.tasks(id);
+      expect((await it_.call<{ diff: string }>("GET", `/tasks/${task!.id}/diff`)).body.diff).toContain("+  The notes");
+    });
+  });
+
+  it("stops while it's being reviewed", async () => {
+    const it_ = setup();
+    const id = await withExpert(it_);
+    engine.scripts.push(code("one"));
+    let reading!: () => void;
+    const began = new Promise<void>((done) => (reading = done));
+    reviewer = () => (reading(), new Promise((done) => setTimeout(() => done("PASS"), 400)));
+    const { body } = await it_.say(id, "Write it.");
+    await began;
+    expect((await it_.tasks(id))[0]!.state).toBe("thinking");
+    await it_.call("POST", `/tasks/${body.work}/stop`);
+    await it_.runner.settled();
+    expect((await it_.tasks(id))[0]!.state).toBe("stopped");
+  });
+
+  it("keeps finished changes when a restart cuts the review off", async () => {
+    const it_ = setup();
+    const id = await withExpert(it_);
+    engine.scripts.push(code("one"));
+    let reading!: () => void;
+    const began = new Promise<void>((done) => (reading = done));
+    let go!: (text: string) => void;
+    reviewer = () => (reading(), new Promise((done) => (go = done)));
+    await it_.say(id, "Write it.");
+    await began;
+    await setup().runner.recover();
+    expect((await it_.tasks(id))[0]).toMatchObject({ state: "needs_you", waiting: { kind: "proposal", summary: "Wrote one." } });
+    reviewer = () => "PASS";
+    go("PASS");
+    await it_.runner.settled();
+  });
+
+  it("leaves work nobody in particular has as it was", async () => {
+    const it_ = setup();
+    const { id } = await it_.chat();
+    engine.scripts.push(code("one"));
+    reviewer = () => "FIX\nNo.";
+    await it_.say(id, "Write it.");
+    await it_.runner.settled();
+    expect(engine.given).toHaveLength(1);
+    expect(reviewsOf((await it_.tasks(id))[0]!)).toBeUndefined();
+  });
 });
 
 describe("work asked for in a chat", () => {
@@ -314,6 +474,71 @@ describe("the changes beside the chat", () => {
     expect(fix).toContain("+hello!");
   });
 
+  it("takes a line changed by hand, and the agent goes on from it", async () => {
+    const { runner, call, chat, say } = setup();
+    const { id } = await chat();
+    engine.scripts.push(changes("Added a greeting.", "hi"), changes("Done.", "hi"));
+    const { body } = await say(id, "Add a greeting.");
+    await runner.settled();
+    const { diff } = (await call<{ diff: string }>("GET", `/tasks/${body.work}/diff`)).body;
+    const path = /^\+\+\+ b\/(.+)$/m.exec(diff)![1]!;
+    const line = Number(/^@@ -\S+ \+(\d+)/m.exec(diff)![1]) + diff.split("\n").slice(diff.split("\n").findIndex((it) => it.startsWith("@@")) + 1).filter((it) => !it.startsWith("-")).indexOf("+hi");
+    const edit = (over: object = {}) => call("POST", `/tasks/${body.work}/edit`, { path, line, code: "hi", text: "good day", ...over });
+    expect((await edit({ path: "../x" })).status).toBe(400);
+    expect((await edit({ code: "other" })).status).toBe(409);
+    expect((await edit()).status).toBe(200);
+    // Sent twice: the line says something else now.
+    expect((await edit()).status).toBe(409);
+    expect((await call<{ diff: string }>("GET", `/tasks/${body.work}/diff`)).body.diff).toContain("+good day");
+    await say(id, "Now the tests.");
+    await runner.settled();
+    expect(engine.work[1]).toContain("+good day");
+    expect(engine.given[1]).toContain(`The person changed lines in these files themselves, which are in your copy now. Keep what they changed, unless they ask for something else:\n- "${path}"`);
+  });
+
+  it("takes in what the person changed in its copy, before the agent goes on or it's sent", async () => {
+    let there: string | null = null;
+    const kept: string[] = [];
+    const { runner, call, chat, say } = setup(null, {
+      copy: {
+        openCopy: async (id) => `/copies/${id}`,
+        byHand: async () => {
+          const now = there;
+          return now === null ? null : { diff: now, keep: async () => void (kept.push(now), (there = null)) };
+        },
+      },
+    });
+    const { id } = await chat();
+    engine.scripts.push(changes("Added a greeting.", "hi"), changes("Done.", "mine"));
+    const { body } = await say(id, "Add a greeting.");
+    const work = body.work!;
+    await runner.settled();
+    expect(await runner.openCopy("alice", work)).toBe(`/copies/${work}`);
+    expect(await runner.openCopy("someone-else", work)).toBeNull();
+
+    const saved = async () => (await call<{ diff: string }>("GET", `/tasks/${work}/diff`)).body.diff;
+    const other = "diff --git a/other.txt b/other.txt\nnew file mode 100644\n--- /dev/null\n+++ b/other.txt\n@@ -0,0 +1 @@\n+x\n";
+    there = diff("mine") + other;
+    expect(await runner.bringIn(work)).toBe(true);
+    expect(await saved()).toBe(diff("mine") + other);
+    expect(kept).toHaveLength(1);
+    const { task } = (await call<{ task: TaskView }>("GET", `/tasks/${work}`)).body;
+    expect(task.waiting).toMatchObject({ kind: "proposal", files: [{ path: "hello.txt" }, { path: "other.txt" }] });
+
+    // Every change taken back: there's nothing to send, and the last ones stay to look at.
+    there = "";
+    const sent = await call<{ error: { message: string } }>("POST", `/tasks/${work}/approve`, {});
+    expect([sent.status, sent.body.error.message]).toEqual([409, NOTHING_LEFT]);
+    expect(await saved()).toContain("+mine");
+
+    // Saved just before the next message: the agent hears of it, each file once.
+    there = diff("last") + other;
+    await say(id, "Now the tests.");
+    await runner.settled();
+    expect(engine.work[1]).toBe(diff("last") + other);
+    expect(engine.given[1]!.match(/^- "hello\.txt"$/gm)).toHaveLength(1);
+  });
+
   it("reads no repo for anyone but the owner", async () => {
     const { runner, call, chat, say } = setup(null, { owner: "someone-else" });
     const { id } = await chat();
@@ -322,6 +547,7 @@ describe("the changes beside the chat", () => {
     await runner.settled();
     read.length = 0;
     for (const path of [`/sessions/${id}/files`, `/sessions/${id}/files/text?path=README.md`, `/tasks/${body.work}/files/text?path=README.md`]) expect((await call("GET", path)).status).toBe(404);
+    expect((await call("POST", `/tasks/${body.work}/edit`, { path: "README.md", line: 1, code: "hi", text: "x" })).status).toBe(404);
     expect(read).toEqual([]);
   });
 

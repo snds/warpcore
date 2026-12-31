@@ -25,12 +25,27 @@ Setup offers the same sign-in on its Tools step. When it runs out, the notificat
 | 3 | Messages are only ever added, so two sides join without a choice. A chat answered on both sides while apart becomes two chats: the server's, and "… (from this computer's name)" | Mixing two conversations would change what was said |
 | 4 | A project deleted on one device becomes inactive on the other, and never comes back by itself | Deleting takes its chats for good, and the other side may hold chats this one never showed |
 | 5 | A project's folder and repo paths on a computer stay on that computer | They mean nothing elsewhere |
-| 6 | Keys, provider sign-ins and the GitHub sign-in never travel | Each device keeps its own (TS32, TS33) |
+| 6 | Keys, provider sign-ins and the GitHub sign-in never travel | Each device keeps its own (TS32, TS33). The desktop can still use the server's agents: it asks the server, which asks them (Sean, 2026-12-29) |
 | 7 | Work projects follow the same rule as on the server: they sync only to a server the person signed in to | The person's own server already holds both sides |
 
 | 8 | A chat deleted on one device is deleted on the other, unless more was said in it there since | Deleting one chat is meant for that chat, everywhere |
 | 9 | A server with none of the chats both sides had is taken as set up again, and filled from the desktop | Losing every chat on the computer because the server was reset can't be undone. Someone who deletes their only chat on the phone sees it come back |
 | 10 | A chat waits while a reply is being written in it | Half a reply isn't what was said |
+
+## The server's agents, from the desktop
+
+Settings → Providers shows each provider connected on the server as an agent of its own, with what's left on it (Sean,
+2026-12-29: one joint row hid the limits). A chat's prompt goes to `/api/sync/agents/ask` as the person, naming the one to
+ask, and the answer comes back a line at a time.
+
+- **Reaching one provider.** The gateway's jobs pick who answers. So `provider-admin` issues a key that reaches one
+  provider's own deployments, and the API asks for a deployment by its id, with fallbacks off. The server's daily cap holds.
+- **What's left.** OpenRouter is asked with a sealed copy of its key that only `provider-admin` can open. Groq says in the
+  headers of each answer. A paid provider shows the server's daily cap. The others don't say.
+- **The same provider in both places.** A key on the computer wins, so each is listed once.
+
+The server keeps nothing of what was said. One from before this lists no providers, and none are shown. These agents
+answer chats. Work in a repo stays with the agents on the computer.
 
 ## Not shared yet
 

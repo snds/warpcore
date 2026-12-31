@@ -102,6 +102,21 @@ describe("reading an app's logs", () => {
     expect(chat!.messages.map((m) => m.text)).toEqual(["Fix the export\nIt does nothing.", "Looking."]);
   });
 
+  it("keeps the person's words from a Claude project's thread, not the envelope around them", async () => {
+    const { claude, mine } = await setup();
+    const at = "2026-12-01T09:00:00Z";
+    const wake = (messages: string) => `<wake reason="mention" current-time="${at}">\n  <project id="chan_1" type="project">\n    <thread ts="cmsg_1">\n${messages}\n    </thread>\n  </project>\n</wake>`;
+    const path = claude(1, [
+      said(1, mine, at, "user", `<coordinator-relay>\n<relay from="coordinator">\n<cited author="user" name="Ana">Fix the header &amp; footer</cited>\n<note>Start here.</note>\n</relay>\n</coordinator-relay>`),
+      said(1, mine, at, "assistant", "Done."),
+      said(1, mine, at, "user", wake('<message trigger="false" from="human">Older</message>\n<message trigger="true" from="human" author="Ana">Is &#34;a &lt; b&#34; right?</message>')),
+      said(1, mine, at, "user", '<wake reason="external-event"><event source="github">{}</event></wake>'),
+    ]);
+    const chat = await readLog("claude-code", { path, at: 0 } as Parameters<typeof readLog>[1]);
+    expect(chat?.title).toBe("Fix the header & footer");
+    expect(chat?.messages.map((it) => it.text)).toEqual(["Fix the header & footer", "Done.", 'Is "a < b" right?']);
+  });
+
   it("leaves out a subagent's own chats", async () => {
     const { home, mine, codex } = await setup();
     put(join(home, ".claude", "projects", "-p", id(1), "subagents", "agent-1.jsonl"), lines([said(1, mine, "2026-12-01T09:00:00Z", "user", "hi")]));

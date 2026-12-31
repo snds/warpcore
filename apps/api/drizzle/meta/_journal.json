@@ -407,6 +407,76 @@
       "when": 1798522654733,
       "tag": "0057_account_choices",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1798588243735,
+      "tag": "0058_session_expert",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1798600938861,
+      "tag": "0059_shared_goals",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1798606281454,
+      "tag": "0060_factories",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1798610691226,
+      "tag": "0061_automation_factory",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1798616646398,
+      "tag": "0062_comments",
+      "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1798618671272,
+      "tag": "0063_own_experts",
+      "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1798619262758,
+      "tag": "0064_expert_skills",
+      "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1798621971107,
+      "tag": "0065_skill_offers",
+      "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1798625152431,
+      "tag": "0066_factory_limit",
+      "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1798683144623,
+      "tag": "0067_wealthy_bullseye",
+      "breakpoints": true
     }
   ]
 }

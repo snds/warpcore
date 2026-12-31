@@ -3,8 +3,10 @@ import type { StoredContext } from "../workspace/context";
 import { sql, type SQL } from "drizzle-orm";
 import { bigint, boolean, customType, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Budgets } from "@warpcore/contracts/budgets";
-import type { AskEachOther, ProjectAskState } from "@warpcore/contracts/project-asks";
-import type { Answered, ChatIntegration, MessageSource, LineNote, Session, ThreadLink, Schedule, TaskAutonomy, TaskPolicy, ToolCall } from "@warpcore/contracts";
+import type { AskEachOther, FactoryRunState, FactoryState, FactoryStepState, GoalPartState, GoalState, ProjectAskState } from "@warpcore/contracts/project-asks";
+import type { CommentPlace } from "@warpcore/contracts/session-requests";
+import type { Answered, ExpertReview, ChatIntegration, MessageSource, LineNote, Session, TaskRepo, ThreadLink, Schedule, TaskAutonomy, TaskPolicy, ToolCall } from "@warpcore/contracts";
+import type { AddedTool } from "@warpcore/contracts/chat-integration";
 import type { AbilityRules, AccountKind, AccountUse, AppAbility } from "@warpcore/contracts/connected-apps";
 import type { NotificationAction, NotificationKind, NotificationTone } from "@warpcore/contracts/notifications";
 
@@ -49,6 +51,8 @@ export const projects = pgTable(
     /** Its repos (Project Settings, Repos and folders), and the one new tasks here start in when they name none. */
     repos: jsonb("repos").$type<{ remote: string; baseRef: string }[]>().notNull().default([]),
     defaultRepo: text("default_repo"),
+    /** Skills the person gave it, by name. */
+    skills: jsonb("skills").$type<string[]>().notNull().default([]),
     /** Its new tasks are filed in Linear when the server mirrors (Project Settings, Connectors). */
     linear: boolean("linear").notNull().default(true),
     /** What it tells the person about, as a toast (Project Settings, Notifications). */
@@ -119,6 +123,8 @@ export const sessions = pgTable(
     checklist: jsonb("checklist").$type<{ text: string; done: boolean }[]>(),
     /** The integrations its replies have used, and any the person left out. */
     integrations: jsonb("integrations").$type<ChatIntegration[]>(),
+    /** Tools and skills it has besides its project's: put there by the person, or found by its agent. */
+    added: jsonb("added").$type<AddedTool[]>().notNull().default([]),
     /** What choosing them for its next request needs to know. Never sent to the app. */
     integrationTalk: jsonb("integration_talk").$type<IntegrationTalk>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -133,6 +139,8 @@ export const sessions = pgTable(
     movedAt: timestamp("moved_at", { withTimezone: true }),
     /** The budget picked for this chat. One that's gone since counts as none picked. */
     budgetId: uuid("budget_id"),
+    /** The expert in charge (contracts, experts.ts): picked by the project's chat, or by the person. */
+    expert: text("expert"),
     /**
      * Brought in by an import (import canvas, decision 2): the source app, its id for the chat there, and where it
      * opens. It's a chat like any other here and can be resumed; the source's copy is never changed.
@@ -355,6 +363,25 @@ export const messages = pgTable(
   (t) => [unique("messages_session_seq").on(t.sessionId, t.seq), index("messages_search").using("gin", searchVector(t.content))],
 );
 
+/** What a person said on a place in what a chat makes. A message about a line is one too, with a row only once it's resolved. */
+export const comments = pgTable(
+  "comments",
+  {
+    /** For a message that was never a note, the message's own. */
+    id: uuid("id").primaryKey().defaultRandom(),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    place: jsonb("place").$type<CommentPlace>().notNull(),
+    body: text("body").notNull(),
+    /** The message that sent it. No reference: copying a chat between devices takes its messages out and puts them back. */
+    messageId: uuid("message_id"),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("comments_session").on(t.sessionId, t.createdAt)],
+);
+
 /** How an ask stands. `needs_you` isn't its end: it goes on once the person has answered. */
 export type AskState = NonNullable<Session["ask"]>;
 
@@ -409,6 +436,160 @@ export const projectAsks = pgTable(
     checkedAt: timestamp("checked_at", { withTimezone: true }),
   },
   (t) => [index("project_asks_from").on(t.fromSessionId, t.createdAt), index("project_asks_to").on(t.toSessionId)],
+);
+
+/** A goal several projects share: planned by the chat of the project that leads it, and started by the person's one OK. */
+export const goals = pgTable(
+  "goals",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerSub: text("owner_sub").notNull(),
+    projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+    /** The leading project's chat, which keeps the checklist. */
+    sessionId: uuid("session_id").notNull().references(() => sessions.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    state: text("state").$type<GoalState>().notNull().default("draft"),
+    alias: text("alias").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("goals_session").on(t.sessionId, t.createdAt)],
+);
+
+/** One project's part of a shared goal. How it goes is read from the ask or the thread that does it. */
+export const goalParts = pgTable(
+  "goal_parts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    goalId: uuid("goal_id").notNull().references(() => goals.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    words: text("words").notNull(),
+    /** For a part of the leading project's own: who's in charge of its thread. */
+    expert: text("expert"),
+    /** The same, when its thread changes files. */
+    repo: jsonb("repo").$type<TaskRepo>(),
+    /** The positions of the parts it waits for, which all come before it. */
+    needs: jsonb("needs").$type<number[]>().notNull().default([]),
+    state: text("state").$type<GoalPartState>().notNull().default("waiting"),
+    /** What does it: something asked of another project, or a thread here. */
+    askId: uuid("ask_id").references(() => projectAsks.id, { onDelete: "set null" }),
+    threadId: uuid("thread_id").references(() => sessions.id, { onDelete: "set null" }),
+    /** What it came to, in its own words. */
+    result: text("result"),
+  },
+  (t) => [unique("goal_parts_position").on(t.goalId, t.position)],
+);
+
+/** A step as it was written. `id` lasts through changes to the factory, so a run knows which of its steps are the same. */
+export type FactoryStep = { id: string; who: string; title: string; words: string; repo: TaskRepo | null };
+
+/** Steps a project repeats. Drafted by its chat, and only the person's press keeps them. */
+export const factories = pgTable(
+  "factories",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerSub: text("owner_sub").notNull(),
+    projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+    /** The chat that drafted it. The factory outlasts it. */
+    sessionId: uuid("session_id").references(() => sessions.id, { onDelete: "set null" }),
+    name: text("name").notNull(),
+    steps: jsonb("steps").$type<FactoryStep[]>().notNull(),
+    state: text("state").$type<FactoryState>().notNull().default("draft"),
+    /** How long one run may work. Null: no limit. */
+    limitMinutes: integer("limit_minutes"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("factories_project").on(t.projectId, t.createdAt), index("factories_session").on(t.sessionId, t.createdAt)],
+);
+
+/** An expert the person added. Theirs in every project. */
+export const experts = pgTable(
+  "experts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerSub: text("owner_sub").notNull(),
+    name: text("name").notNull(),
+    covers: text("covers").notNull(),
+    words: text("words").notNull().default(""),
+    /** The names of the workspace skills it was made from. */
+    skills: jsonb("skills").$type<string[]>().notNull().default([]),
+    /** Removed: kept for the chats it was in charge of. */
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("experts_owner").on(t.ownerSub, t.createdAt)],
+);
+
+/** A field a project needed and nobody has skills for. The person is asked once, whatever project it came up in. */
+export const skillOffers = pgTable(
+  "skill_offers",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerSub: text("owner_sub").notNull(),
+    /** The project's chat it last came up in. */
+    sessionId: uuid("session_id").notNull().references(() => sessions.id, { onDelete: "cascade" }),
+    field: text("field").notNull(),
+    covers: text("covers").notNull(),
+    /** Jobs that needed it so far. */
+    needed: integer("needed").notNull().default(0),
+    state: text("state").$type<"counting" | "asked" | "declined" | "making" | "made">().notNull().default("counting"),
+    /** The thread that makes them. */
+    threadId: uuid("thread_id").references(() => sessions.id, { onDelete: "set null" }),
+    /** The skills there were when it began, so new ones are told apart. */
+    before: jsonb("before").$type<string[]>().notNull().default([]),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("skill_offers_field").on(t.ownerSub, sql`lower(${t.field})`)],
+);
+
+/** One thing going through a factory. The same thing asked for again goes on with the same run. */
+export const factoryRuns = pgTable(
+  "factory_runs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerSub: text("owner_sub").notNull(),
+    factoryId: uuid("factory_id").notNull().references(() => factories.id, { onDelete: "cascade" }),
+    sessionId: uuid("session_id").notNull().references(() => sessions.id, { onDelete: "cascade" }),
+    subject: text("subject").notNull(),
+    /** What was asked for, then each change since. */
+    words: text("words").notNull(),
+    alias: text("alias").notNull(),
+    state: text("state").$type<FactoryRunState>().notNull().default("working"),
+    /** Times the Checker sent it back since the person last had a say. */
+    sentBack: integer("sent_back").notNull().default(0),
+    /** What another project asked, when it's made for that. */
+    forAskId: uuid("for_ask_id"),
+    /** Stopped at its limit, not by the person. */
+    atLimit: boolean("at_limit").notNull().default(false),
+    /** How long its threads had worked when it last started, in ms: going on after a stop gives it the whole limit again. */
+    workedBefore: bigint("worked_before", { mode: "number" }).notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("factory_runs_session").on(t.sessionId, t.createdAt), index("factory_runs_factory").on(t.factoryId, t.createdAt)],
+);
+
+/** One step of a run, with the step as it was when the run began. */
+export const factoryRunSteps = pgTable(
+  "factory_run_steps",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    runId: uuid("run_id").notNull().references(() => factoryRuns.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    step: jsonb("step").$type<FactoryStep>().notNull(),
+    state: text("state").$type<FactoryStepState>().notNull().default("waiting"),
+    threadId: uuid("thread_id").references(() => sessions.id, { onDelete: "set null" }),
+    /** A mark of all it was given. A finished step is kept while that's still the same. */
+    given: text("given"),
+    /** What it came to, in its own words. For the person's own step: what they decided. */
+    result: text("result"),
+  },
+  (t) => [index("factory_run_steps_run").on(t.runId, t.position)],
 );
 
 /**
@@ -490,7 +671,7 @@ export type StoredGaming = { how: "paused" | "migrated"; fromAlias: string; sinc
 
 export type StoredWaiting =
   | { kind: "question"; question: string; expiresAt: string }
-  | { kind: "proposal"; summary: string; files: { path: string; change: "added" | "modified" | "deleted" | "renamed" }[] }
+  | { kind: "proposal"; summary: string; files: { path: string; change: "added" | "modified" | "deleted" | "renamed" }[]; reviews?: ExpertReview[] }
   /** D13's outcome rule (T1.7): it stopped on words alone, with no changes and no question. The person looks, then marks it done. */
   | { kind: "result"; summary: string }
   | StoredMonitorHold;
@@ -671,6 +852,8 @@ export const automations = pgTable(
     /** A scheduled task's repo and per-run cap. */
     repoRemote: text("repo_remote"),
     spendCapUsd: numeric("spend_cap_usd"),
+    /** The factory a run starts. It outlasts the factory on purpose: without it, the run says so and never becomes other work. */
+    factoryId: uuid("factory_id"),
     /** The person's OK for runs that spend money or change a repo. Cleared when what it does changes. */
     approved: boolean("approved").notNull().default(false),
     nextRunAt: timestamp("next_run_at", { withTimezone: true }),

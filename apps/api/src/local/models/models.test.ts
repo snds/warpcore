@@ -14,8 +14,10 @@ import { createCopilot } from "./copilot";
 import { createGrok } from "./grok";
 import { noHelper, type Helper } from "./helper";
 import { createLocalModels } from "./models";
+import type { AgentsThere } from "./server-agents";
 import { createOnline } from "./online";
 import { ask, command, environment } from "./programs";
+import { NO_TOOLS_OF_ITS_OWN } from "../../prompt/written-tools";
 
 const secret = Buffer.alloc(32, 7).toString("base64");
 const never = new AbortController().signal;
@@ -25,7 +27,7 @@ beforeEach(async () => void (dir = await mkdtemp(join(tmpdir(), "warpcore-models
 afterEach(() => rm(dir, { recursive: true, force: true }));
 
 /** A stand-in for the real program: signed in once `signed-in` exists, and it answers with what it was given. */
-async function program(answer: "ok" | "limit" | "slow" | "pays" = "ok") {
+async function program(answer: "ok" | "limit" | "slow" | "pays" | "calls" = "ok") {
   const file = join(dir, "claude");
   await writeFile(
     file,
@@ -51,7 +53,8 @@ else {
     say({ type: "stream_event", event: { type: "message_start", message: { model: "claude-sonnet-test" } } });
     const text = (text) => say({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text } } });
     if (${JSON.stringify(answer)} === "pays") say({ type: "rate_limit_event", rate_limit_info: { status: "allowed", rateLimitType: "five_hour", overageStatus: "allowed", isUsingOverage: true } });
-    text(system + "|" + prompt + "|" + args[args.indexOf("--model") + 1]);
+    if (${JSON.stringify(answer)} === "calls") text("On it." + system.match(/<warpcore-call key="\\w+"/)[0] + ' name="linear_get-issue_2">{"id":"SEA-1"}</warpcore-call>' + (system.includes("find_skills") ? "" : "missing"));
+    else text(system + "|" + prompt + "|" + args[args.indexOf("--model") + 1]);
     if (${JSON.stringify(answer)} === "slow") setInterval(() => text("."), 20);
     else say({ type: "result", subtype: "success", is_error: false, total_cost_usd: 1, usage: { input_tokens: 2, cache_read_input_tokens: 3, output_tokens: 4 } });
   }
@@ -79,7 +82,7 @@ const read = async (stream: GatewayStream) => {
   }
   return { text, usage };
 };
-const models = async (over: { claude?: Awaited<ReturnType<typeof claude>>; chatGpt?: ReturnType<typeof createChatGpt>; helper?: Helper; apps?: ModelApp[]; fetchFn?: typeof fetch; keys?: boolean; online?: () => Promise<boolean> } = {}) => {
+const models = async (over: { claude?: Awaited<ReturnType<typeof claude>>; chatGpt?: ReturnType<typeof createChatGpt>; helper?: Helper; apps?: ModelApp[]; fetchFn?: typeof fetch; keys?: boolean; online?: () => Promise<boolean>; server?: AgentsThere; look?: () => Promise<ModelApp[]>; starting?: boolean } = {}) => {
   const it = createLocalModels({
     file: join(dir, "models.json"),
     sealer: over.keys === false ? null : createSealer(secret),
@@ -90,12 +93,89 @@ const models = async (over: { claude?: Awaited<ReturnType<typeof claude>>; chatG
     helper: over.helper ?? noHelper(),
     signedInUrl: "http://127.0.0.1:47310/signed-in/openrouter",
     fetchFn: over.fetchFn ?? (async () => words("hello")),
-    look: async () => over.apps ?? [],
+    look: over.look ?? (async () => over.apps ?? []),
     online: over.online ?? (async () => true),
+    server: () => over.server ?? null,
   });
-  await it.start();
+  const started = it.start();
+  if (!over.starting) await started;
   return it;
 };
+
+describe("the agents on the person's own server", () => {
+  const line = (...pieces: object[]) => new Response(pieces.map((it) => `data: ${JSON.stringify(it)}\n\n`).join(""));
+  const agent = (id: string, label: string, over = {}) => ({ id, label, plan: "free" as const, trains: false, aliases: [{ alias: "general", model: `${id}/m` }, { alias: "unknown-job", model: "x" }], usageUrl: null, left: "unavailable" as const, limits: [], extra: null, credits: null, ...over });
+  const limits = [{ id: "server-cap", period: "day" as const, hours: null, model: null, leftPercent: 40, dollars: { left: 4, total: 10 }, resetsAt: null, level: "ok" as const }];
+  const there = (over: Partial<AgentsThere> = {}) => {
+    const asked: string[] = [];
+    const it: AgentsThere = {
+      agents: () => ({ agents: [agent("anthropic", "Claude", { plan: "paid", left: "known", limits }), agent("groq", "Groq"), agent("c-1a2b", "My box")], names: ["Claude", "Groq", "My box"], trains: false, aliases: [] }),
+      askAgent: async (body) => (asked.push(body.agent!), line({ model: `${body.agent}/m`, routing: "primary" }, { text: "from there" }, { done: true })),
+      ...over,
+    };
+    return { ...it, asked };
+  };
+  const listed = async (it: Awaited<ReturnType<typeof models>>, id: string) => (await it.providers.list()).providers.filter((p) => p.id === id);
+
+  it("are each listed once, in place of the one not connected here, and answer by name", async () => {
+    const it = await models({ server: there() });
+    expect(await listed(it, "groq")).toEqual([expect.objectContaining({ connected: true, onServer: true, label: "Groq", aliases: [{ alias: "general", model: "groq/m" }] })]);
+    expect((await listed(it, "gemini"))[0]).toMatchObject({ connected: false });
+    expect(it.order("general")).toEqual(expect.arrayContaining(["anthropic", "groq", "c-1a2b"]));
+    const stream = await it.gateway.stream("general", hi, never, { agents: ["groq"] });
+    expect(stream).toMatchObject({ provider: "groq", model: "groq/m", routing: "primary" });
+    expect((await read(stream)).text).toBe("from there");
+  });
+
+  it("say what the server says is left on each", async () => {
+    const it = await models({ server: there() });
+    const by = Object.fromEntries((await it.agents()).map((a) => [a.id, a]));
+    expect(await by.anthropic!.read!()).toMatchObject({ left: "known", limits });
+    expect(await by.groq!.read!()).toEqual({ left: "unavailable" });
+  });
+
+  it("give way to a key of the same provider's on this computer", async () => {
+    const server = there();
+    const it = await models({ server });
+    await it.providers.connect("groq", { apiKey: "gsk_a-key-of-my-own" });
+    expect((await listed(it, "groq"))[0]!.onServer).toBeUndefined();
+    await read(await it.gateway.stream("general", hi, never, { agents: ["groq"] }));
+    expect(server.asked).toEqual([]);
+  });
+
+  it("come after what's on this computer, and step in when that can't answer", async () => {
+    const it = await models({ apps: [ollama(["llama"])], fetchFn: async () => new Response(null, { status: 500 }), server: there() });
+    expect(it.order("general")[0]).toBe("ollama");
+    expect(await it.gateway.stream("general", hi, never)).toMatchObject({ provider: "groq", routing: "fallback" });
+  });
+
+  it("never see a chat that stays on this computer, nor work in a repo", async () => {
+    const server = there();
+    const it = await models({ server });
+    await expect(it.gateway.stream("general", hi, never, { localOnly: true })).rejects.toThrow();
+    expect(server.asked).toEqual([]);
+    expect(it.keyRoute("groq", "general")).toBeNull();
+  });
+
+  it("can each be turned off and on again, and go when the sign-in ends", async () => {
+    let signedIn = true;
+    const base = there();
+    const it = await models({ server: { ...base, agents: () => (signedIn ? base.agents() : null) } });
+    await it.providers.disconnect("groq");
+    expect([it.can("groq", "general"), it.can("anthropic", "general")]).toEqual([false, true]);
+    await expect(it.providers.edit("anthropic", { label: "Mine" })).rejects.toThrow();
+    await it.providers.restore("groq");
+    expect(it.can("groq", "general")).toBe(true);
+    signedIn = false;
+    expect((await listed(it, "groq"))[0]).toMatchObject({ connected: false });
+    expect(await listed(it, "c-1a2b")).toEqual([]);
+  });
+
+  it("aren't listed from a server that can only be asked by job", async () => {
+    const it = await models({ server: there({ agents: () => ({ names: ["Claude"], trains: false, aliases: [{ alias: "general", model: "m" }] }) }) });
+    expect((await listed(it, "anthropic"))[0]).toMatchObject({ connected: false });
+  });
+});
 
 describe("with no internet", () => {
   const down = async () => false;
@@ -159,8 +239,18 @@ describe("Claude Code on this computer", () => {
     const it = await models({ claude: await claude() });
     const stream = await it.gateway.stream("strongest", hi, never);
     expect([stream.model, stream.routing]).toEqual(["claude-code/claude-sonnet-test", "primary"]);
-    expect(await read(stream)).toEqual({ text: "Be brief.|Hi|opus", usage: { inputTokens: 5, outputTokens: 4, costUsd: null, estimatedUsd: 1 } });
+    expect(await read(stream)).toEqual({ text: `Be brief.\n\n${NO_TOOLS_OF_ITS_OWN}|Hi|opus`, usage: { inputTokens: 5, outputTokens: 4, costUsd: null, estimatedUsd: 1 } });
     expect((await read(await it.gateway.stream("general", hi, never, { thinking: false }))).text).toMatch(/\|haiku$/);
+  });
+
+  it("gives the plan's agent every tool a chat has, and turns what it writes into calls", async () => {
+    await signIn();
+    const it = await models({ claude: await claude("calls") });
+    const tools = ["linear_get-issue_2", "find_skills"].map((name) => ({ name, description: `Does ${name}.`, parameters: { type: "object" } }));
+    const got = [];
+    for await (const chunk of (await it.gateway.stream("strongest", hi, never, { tools })).chunks) got.push(chunk);
+    expect(got.map((it) => ("text" in it ? it.text : "")).join("")).toBe("On it.");
+    expect(got.flatMap((it) => ("toolCalls" in it ? it.toolCalls : []))).toEqual([{ id: expect.any(String), name: "linear_get-issue_2", arguments: '{"id":"SEA-1"}' }]);
   });
 
   it("stops where Claude Code would go on past the plan at the person's cost, unless a budget covers that", async () => {
@@ -169,7 +259,7 @@ describe("Claude Code on this computer", () => {
     const ask = async (pastPlan?: string[]) => (await read(await it.gateway.stream("strongest", hi, never, { pastPlan }))).text;
     await expect(ask()).rejects.toThrow();
     await expect(ask(["chatgpt"])).rejects.toThrow();
-    expect(await ask(["claude-code"])).toBe("Be brief.|Hi|opus");
+    expect(await ask(["claude-code"])).toBe(`Be brief.\n\n${NO_TOOLS_OF_ITS_OWN}|Hi|opus`);
   });
 
   it("says what's left of the plan without asking a model, and fails when it no longer answers that", async () => {
@@ -221,6 +311,19 @@ describe("Claude Code on this computer", () => {
 });
 
 describe("models on this computer", () => {
+  it("says it's still looking as the app opens, with whoever is ready first already there", async () => {
+    await signIn();
+    let found = (_: ModelApp[]) => undefined as void;
+    const it = await models({ claude: await claude(), look: () => new Promise((resolve) => (found = resolve)), starting: true });
+    expect([it.gateway.looking!(), it.gateway.aliases()]).toEqual([true, []]);
+    // The slowest hasn't said yet.
+    await vi.waitFor(() => expect(it.gateway.aliases()[0]).toMatchObject({ model: "claude-code/sonnet" }), 3_000);
+    expect(it.gateway.looking!()).toBe(true);
+    found([ollama(["qwen3:8b"])]);
+    await vi.waitFor(() => expect(it.gateway.looking!()).toBe(false));
+    expect(it.gateway.aliases()[0]).toMatchObject({ fallback: "ollama/qwen3:8b" });
+  });
+
   it("adds what it finds, biggest chat model first, and one made for code for code", async () => {
     const fetchFn = async (url: unknown) => {
       if (!String(url).includes("11434")) throw new Error("refused");

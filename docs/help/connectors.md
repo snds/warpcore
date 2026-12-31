@@ -24,12 +24,19 @@ A work account always asks first, unless you picked it for that project.
 **Which one to use** sets the account for your agents' work. **Change** beside the projects gives a project another
 account, or **None**. If the account a project uses is signed out, work there waits. It never moves to another one.
 
-You can do the same from a project: its **About** tab and its settings list the accounts it uses. Press one to change
-it, add another, or stop using the app there. An account added there is for that project, unless you pick **Every
-project**. Taking an app out of a project never signs you out.
+You can do the same from a project. **Tools and skills**, on its **About** tab and in its settings, lists its apps,
+integrations, and skills. **+** adds one you already have, for every chat and thread in the project. Press an app's
+account to change it, add another, or stop using the app there. An account added there is for that project, unless you
+pick **Every project**. Taking something out of a project never signs you out.
 
 When a chat needs an app or an account that isn't there, it asks for everything missing in one card. Connect it from
 the card, and the chat goes on by itself. You can also let it start without, or say **Not now**.
+
+When you have it already and the project doesn't, the card asks to use it there. **Use it** is for the whole project, and
+**Only in this thread** is for that one thread.
+
+In the desktop app, work in a repo can use your apps too. It asks before anything you set to **Ask first**. **Allow** is
+for that one time, and **Always** is for the project.
 
 On your own computer, **GitHub** works the same way. Warpcore uses the accounts git and gh are signed in to, and **Add
 account** gives you a code to type on GitHub's page. Until you pick one, each repo keeps its own account. Changes you
@@ -40,13 +47,24 @@ With several GitHub accounts, a chat's repo button shows whose account it works 
 pick another for that chat, or leave it to the agent. If the account can't change the repo, **Share it with** invites
 that account to the repo and accepts for it. Nothing is shared until you press it.
 
+On a server, press **Sign in** beside GitHub, press **Open GitHub**, and type the code. Then press **Pick
+repos on GitHub** on the account's page. Warpcore reaches only those repos. If an account can't change a repo,
+**Give it access on GitHub** opens the right page there.
+
 Removing an account shows what uses it, so you can pick another first.
+
+## Add one to a chat yourself
+
+An agent finds what it needs by itself. To hand it something, press **+** by the message box, then **Tool or skill**, and
+pick an app, an integration, or one of your skills. A name in the message box shows it's there, and its **×** takes it
+out again. If the chat's project doesn't have it, only this chat does, until you press **Add to** and the project's
+name. What an app may do stays as you set it.
 
 ## Connect Linear
 
-Press **Connect** beside Linear, approve on Linear's page, and pick the team that gets the issues. A Linear
-workspace admin has to approve it. To use an app you made in Linear instead, open **…** and pick
-**Use your own Linear app**.
+Press **Connect** beside Linear, approve on Linear's page, and pick the team that gets the issues. They're filed
+under your name, and Warpcore's updates go on them as comments. To file them under an app's name instead, open **…**
+and pick **Use your own Linear app**. A Linear workspace admin has to make that app.
 
 ## Keep your server's workspace up to date
 

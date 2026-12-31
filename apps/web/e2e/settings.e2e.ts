@@ -389,6 +389,27 @@ test.describe("Settings", () => {
     await page.screenshot({ path: "/tmp/login.png" });
   });
 
+  test("in the desktop app, nightly upkeep's network switches save one at a time", async ({ page }) => {
+    await open(page);
+    let uses = { github: true, trackers: true };
+    const sent: unknown[] = [];
+    await page.route("**/api/me", (r) => r.fulfill({ json: { identity: { email: "you@this-computer.local", sub: "local" } } }));
+    await page.route("**/api/this-computer/upkeep", (r) => {
+      if (r.request().method() === "PUT") {
+        sent.push(r.request().postDataJSON());
+        uses = { ...uses, ...(r.request().postDataJSON() as object) };
+      }
+      return r.fulfill({ json: uses });
+    });
+    await page.goto("/settings/general");
+    await expect(page.getByRole("heading", { name: "Nightly upkeep may use" })).toBeVisible();
+    const trackers = page.getByRole("switch", { name: "Issue trackers" });
+    await trackers.click();
+    await expect(trackers).toHaveAttribute("aria-checked", "false");
+    await expect(page.getByRole("switch", { name: "GitHub" })).toHaveAttribute("aria-checked", "true");
+    expect(sent).toEqual([{ trackers: false }]);
+  });
+
   test("the text size is kept, and is there before the app is", async ({ page }) => {
     await open(page);
     await page.goto("/settings/general");
@@ -463,7 +484,7 @@ test.describe("Settings", () => {
     await expect(page.getByRole("list", { name: "Account" })).toContainText("viewer@example.com");
     // One kind of row: no drawn Budget rows, and no provider rows ahead of Providers.
     await expect(page.getByRole("group", { name: "Daily cap" })).toHaveCount(0);
-    await expect(sections(page).getByRole("button")).toHaveText([/^General/, /^Past work/, /^About/, /^Providers/, /^Integrations/, /^Connectors/, /^Spending/]);
+    await expect(sections(page).getByRole("button")).toHaveText([/^General/, /^Sync/, /^Past work/, /^About/, /^Providers/, /^Experts/, /^Integrations/, /^Connectors/, /^Spending/]);
     await expect(sections(page).getByRole("heading")).toHaveText(["App", "Agents"]);
     await sections(page).getByRole("button", { name: /^General/ }).click();
     await expect(page).toHaveURL("/settings/general");

@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { Question } from "./question-shape";
 
+// What projects ask of each other for a goal they share.
+export * from "./goals";
+// And the steps a project repeats.
+export * from "./factories";
+
 /** How something one project asked of another stands. The last five are ends. */
 export const ProjectAskState = z.enum(["draft", "sent", "working", "needs_you", "answered", "cant", "no_answer", "declined", "taken_back"]);
 export type ProjectAskState = z.infer<typeof ProjectAskState>;
@@ -50,3 +55,26 @@ export const ProjectLinksResponse = z.object({ links: z.array(ProjectLink) });
 /** PUT /api/projects/:id/links/:other. */
 export const ChangeLinkRequest = z.object({ asks: AskEachOther.optional(), reads: z.boolean().optional() }).strict();
 export type ChangeLinkRequest = z.infer<typeof ChangeLinkRequest>;
+
+/** An expert the person added, beside the ones Warpcore comes with (experts.ts). Its id goes where theirs do. */
+export const OwnExpert = z.object({
+  id: z.string().uuid(),
+  name: z.string(),
+  /** What's its own, in a line: how a project's chat knows when to pick it. */
+  covers: z.string(),
+  /** How it works, in the person's words. Empty: only what it covers. */
+  words: z.string(),
+  /** Skills in the person's workspace it was made from, the broadest first. None for one the person wrote. */
+  skills: z.array(z.string()).default([]),
+  /** Can't be picked any more. Kept, so chats it was in charge of still say its name. */
+  removed: z.boolean(),
+});
+export type OwnExpert = z.infer<typeof OwnExpert>;
+export const OwnExpertsResponse = z.object({ experts: z.array(OwnExpert) });
+export const OwnExpertResponse = z.object({ expert: OwnExpert });
+export const MAX_OWN_EXPERTS = 20;
+/** A project's chat adds one. Kept on its message as `{ expert, name }`, once it has. */
+export const ADD_EXPERT_TOOL = "add_expert";
+/** POST /api/experts, and PUT /api/experts/:id, which also brings back a removed one. */
+export const SaveExpertRequest = z.object({ name: z.string().trim().min(1).max(40), covers: z.string().trim().min(1).max(200), words: z.string().trim().max(8_000) }).strict();
+export type SaveExpertRequest = z.infer<typeof SaveExpertRequest>;

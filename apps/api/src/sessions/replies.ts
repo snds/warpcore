@@ -1,6 +1,9 @@
+import type { Opened } from "./expert-skills";
+import { createToolbox, type Toolbox } from "./toolbox";
 import { randomUUID } from "node:crypto";
 import type { ChatWork } from "../tasks/chat-work";
 import { starterOf } from "@warpcore/contracts/starters";
+import { expertRule } from "./experts";
 import { starterRule } from "./starter-rule";
 import { staysHere, type ChatIntegration, type MessageSource, type Identity, type Message, type QueuedMessage, type Reply, type ReplyEvent, type Session, type ThreadLink } from "@warpcore/contracts";
 import type { BudgetUse, ChatBudget } from "@warpcore/contracts/budgets";
@@ -17,7 +20,9 @@ import { NEAR_MISS_CALL, type NearMiss } from "@warpcore/contracts/near-miss";
 import { questionIn, type AnswerQuestionRequest } from "@warpcore/contracts/question";
 import type { Queued, SessionStore } from "./store";
 import { ANSWER_RULE, answersText, askIn, ASKED_RULE, checkText, plainAnswers, PROJECTS_RULE, type Answer } from "./project-asks";
-import { linksOf, plainReport, PROJECT_CHAT_RULE, REPORT_RULE, reportsText, type Over, type Report, type Threads } from "./threads";
+import { FACTORIES_RULE, SAME_WAY_RULE } from "./factories";
+import { GOALS_RULE } from "./goals";
+import { linksOf, plainReport, PROJECT_CHAT_RULE, firstJobRule, REPORT_RULE, reportsText, type Over, type Report, type Threads } from "./threads";
 import { tracer } from "../telemetry";
 
 /** How long a finished reply's events stay, for a device still reconnecting. After that, the message is in Postgres. */
@@ -53,18 +58,22 @@ export type ChatTool = ToolDefinition & {
   ask?: { app: string; action: string };
   /** The same, when it depends on the call. Null: this call needs no asking. */
   askFor?: (args: string) => Promise<{ app: string; action: string } | null>;
-  /** An agent on its own plan, which can call nothing, may ask for it in writing. */
-  written?: true;
+  /** The connected app it's from. Past a handful, those are found when they're needed (toolbox.ts). */
+  of?: string;
+  /** The person put that app in this chat themselves, so it isn't left to be found. */
+  byHand?: true;
+  /** Nothing about it needs the person or changes their chat, so someone brought in may use it too. */
+  quiet?: true;
   /** A call that was kept is the reply's last word: the person speaks next. */
   ends?: true;
   /** `reply`: the one that called it: what it uses, and how a thread is tied to the message it writes. */
-  run(args: string, call: { ownerSub: string; sessionId: string; identity: Identity | null; signal?: AbortSignal; reply?: { alias: string; link: (thread: ThreadLink) => void; /** What another project asked that this turn is about. */ forAsk?: string | null } }): Promise<string>;
+  run(args: string, call: { ownerSub: string; sessionId: string; identity: Identity | null; signal?: AbortSignal; reply?: { alias: string; link: (thread: ThreadLink) => void; /** Has the same model answer something on the side, within the reply's limits and counted with it. It gets what needs nobody's yes: the person's skills, and what their apps may always do. */ think?: (messages: ChatMessage[], signal: AbortSignal) => Promise<string>; /** Changes what's kept of this call, and shows it at once. */ keep?: (args: string) => void; /** Keeps nothing of this call after all, so a reply it would have ended goes on. */ drop?: () => void; /** What another project asked that this turn is about. */ forAsk?: string | null; /** Nobody asked for this turn: it only tells the person what ended. The threads it tells of. */ telling?: string[] } }): Promise<string>;
 };
 
 /** Rounds of tool calls in one reply. Enough to start a task and say so; a model that keeps calling is stopped. */
 const MAX_TOOL_ROUNDS = 3;
 /** With other apps connected: looking something up often takes a search, a read or two, and a change. */
-const MAX_APP_ROUNDS = 8;
+const MAX_APP_ROUNDS = 10;
 /** How long a reply waits to be allowed something. After that it carries on without. */
 const ASK_MS = 10 * 60 * 1000;
 
@@ -144,6 +153,8 @@ export const projectInstructionsText = (instructions: string) => `The person's i
 /** A queued message as the person's turn, its quote still a link. */
 const queuedTurn = (item: Queued) => ({ role: "user" as const, threads: item.threads ?? null, content: item.content, alias: item.alias, replyToId: item.replyTo?.id ?? null, replyExcerpt: item.replyTo?.excerpt ?? null });
 
+const plain = (list: ChatTool[]) => list.map(({ name, description, parameters }) => ({ name, description, parameters }));
+
 const publicReply = ({ id, sessionId, alias, state }: Running): Reply => ({ id, sessionId, alias, state });
 
 /** What a model is given: finished turns only, newest first until the budget runs out, oldest first in the result. */
@@ -176,13 +187,15 @@ export function sourcesBlock(sources: MessageSource[]): string {
   return sources.map((s, i) => `[${i + 1}] ${s.project ? `${s.project}: ` : ""}${s.path}, lines ${s.lines.from}–${s.lines.to}:\n${s.text}`).join("\n\n");
 }
 
-export function createReplies(store: SessionStore, gateway: Gateway | null, brains: Brains | null = null, chatTools: ChatTool[] = [], appTools: ((ownerSub: string, session: Session, attended: boolean) => Promise<ChatTool[]>) | null = null, budgets: Pick<BudgetService, "choose"> | null = null, work: ChatWork | null = null, threads: Threads | null = null, fits: Fits | null = null) {
+export function createReplies(store: SessionStore, gateway: Gateway | null, brains: Brains | null = null, chatTools: ChatTool[] = [], appTools: ((ownerSub: string, session: Session, attended: boolean, identity: Identity | null) => Promise<ChatTool[]>) | null = null, budgets: Pick<BudgetService, "choose"> | null = null, work: ChatWork | null = null, threads: Threads | null = null, fits: Fits | null = null) {
   const replies = new Map<string, Running>();
   const activeBySession = new Map<string, Running>();
   /** Suggested next steps still being written, by the reply's message id: asked for, they're waited on. */
   const nextStepsWriting = new Map<string, Promise<string[]>>();
   /** Stopped before a word came, which leaves nothing stored to say it wasn't a failure. A restart forgets these. */
   const stoppedEarly = new Set<string>();
+  /** The apps' tools each chat used, so its next reply has them from the start. A restart forgets these, and they're found again. */
+  const toolsUsed = new Map<string, Set<string>>();
   /** Chats a message of the person's is being answered in from this moment, before its reply exists. */
   const answering = new Set<string>();
   /** Project chats being told about their threads. */
@@ -332,7 +345,9 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
     } catch (err) {
       console.error(`preparing a reply's prompt failed: ${err instanceof Error ? err.name : "unknown"}`);
     }
-    const prompt = promptFor(messages, summary);
+    // A model that reads "I've started a thread" with no call beside it says so again, and makes none.
+    const calls = reply.chat && reply.tools.length ? await threads!.callsIn(reply.chat.id, messages).catch(() => undefined) : undefined;
+    const prompt = promptFor(messages, summary, undefined, calls);
     // An imported chat's resume brief (decision 20) goes first, as quoted data: where it stood when it came in.
     const brief = await store.importBrief(reply.ownerSub, reply.sessionId).catch(() => null);
     if (brief) prompt.unshift({ role: "user", content: quoteData(QUOTED_SOURCES.resumeBrief, brief) });
@@ -344,10 +359,41 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
     // Project Settings: the person's own instructions for this project come right after Chat's rules.
     const instructions = reply.projectId ? await store.projectInstructions(reply.ownerSub, reply.projectId).catch(() => null) : null;
     const head: ChatMessage[] = instructions ? [RULES, { role: "system", content: projectInstructionsText(instructions) }] : [RULES];
+    const expert = reply.chat ? null : threads ? await threads.ruleFor(reply.ownerSub, reply.session.expert).catch(() => null) : expertRule(reply.session.expert);
+    if (expert) head.push({ role: "system", content: expert });
     if (reply.chat) {
       head.push({ role: "system", content: PROJECT_CHAT_RULE });
       const about = await threads!.about(reply.ownerSub, reply.chat).catch(() => null);
       if (about) prompt.splice(Math.max(0, prompt.length - 1), 0, { role: "user", content: quoteData("this project's repos and threads", about) });
+      const goals = await threads!.goals.about(reply.sessionId).catch(() => null);
+      if (goals) {
+        head.push({ role: "system", content: GOALS_RULE });
+        prompt.splice(Math.max(0, prompt.length - 1), 0, { role: "user", content: quoteData("goals this project shares with others", goals) });
+      }
+      const factories = await threads!.factories.about(reply.ownerSub, reply.chat).catch(() => null);
+      if (factories) {
+        head.push({ role: "system", content: FACTORIES_RULE });
+        prompt.splice(Math.max(0, prompt.length - 1), 0, { role: "user", content: quoteData("this project's factories", factories) });
+      }
+    }
+    // A thread's expert opens the person's skills as it needs them. A project's chat adds an expert from them.
+    // One it opens shows in the chat, where the person can take it out.
+    const opened: Opened = async ({ name, from }) => {
+      if (from) {
+        if (reply.session.integrations?.some((it) => it.id === from.id && !it.out)) return;
+        const items = await store.usedIntegrations(reply.ownerSub, reply.sessionId, [{ ...from, kinds: ["skill"], out: false }]);
+        if (items) emit(reply, { type: "integrations", items });
+      } else {
+        const items = await store.foundSkill(reply.ownerSub, reply.sessionId, name);
+        if (items) emit(reply, { type: "added", items });
+      }
+    };
+    const kit = reply.telling || reply.check ? null : await threads?.skills?.kit(reply.ownerSub, reply.identity, reply.session, opened).catch(() => null);
+    if (kit) {
+      head.push({ role: "system", content: kit.rule });
+      if (kit.text) prompt.splice(Math.max(0, prompt.length - 1), 0, { role: "user", content: kit.text });
+      reply.tools = [...reply.tools, ...kit.tools];
+      reply.rounds = MAX_APP_ROUNDS;
     }
     // An integration the person's newest words fit: its skills, and a tool for the files they point to. A choice they
     // pressed isn't a new request, so the one it was about still counts.
@@ -373,11 +419,19 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
     if (reply.telling?.reports.length) {
       head.push({ role: "system", content: REPORT_RULE });
       prompt.push({ role: "user", content: reportsText(reply.telling.reports) });
+      const again = await threads!.factories.toOffer(reply.ownerSub, reply.sessionId).catch(() => null);
+      if (again) {
+        prompt.splice(prompt.length - 1, 0, { role: "user", content: quoteData("made the same way", again) });
+        // Last of all: before the reports, a small model tells what came back and stops there.
+        prompt.push({ role: "system", content: SAME_WAY_RULE });
+      }
     }
     if (reply.telling?.answers.length) {
       head.push({ role: "system", content: ANSWER_RULE });
       prompt.push({ role: "user", content: answersText(reply.telling.answers) });
     }
+    const first = reply.telling && firstJobRule(reply.telling.reports);
+    if (first) prompt.push({ role: "system", content: first });
     if (reply.check) prompt.push({ role: "user", content: checkText(reply.check.words) });
     // A chip above the box began this chat: how to help the person begin.
     const starting = starterRule(messages);
@@ -432,29 +486,65 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
     };
     let tools = reply.tools;
     let rounds = reply.rounds;
+    let box: Toolbox = createToolbox([], "", new Set());
+    let abilities: ChatTool[] = [];
+    let last: ChatTool[] = [];
+    const think = async (messages: ChatMessage[], signal: AbortSignal) => {
+      const quiet = tools.filter((it) => it.quiet);
+      // Its own, so what one of them looks for isn't handed to the rest.
+      const its = createToolbox(abilities.filter((it) => !it.ask && !it.askFor), messages.at(-1)?.content ?? "", new Set());
+      let turns = messages;
+      let text = "";
+      for (let round = 0; ; round++) {
+        const offered = round < MAX_APP_ROUNDS ? [...quiet, ...its.now()] : [];
+        const stream = await within(reply).stream(reply.alias, turns, signal, { localOnly: reply.localOnly, ...(offered.length ? { tools: plain(offered) } : {}) });
+        let said = "";
+        let calls: ModelToolCall[] = [];
+        for await (const chunk of stream.chunks) {
+          if ("text" in chunk) said += chunk.text;
+          else if ("usage" in chunk) add(chunk.usage);
+          else if (offered.length) calls = chunk.toolCalls;
+        }
+        // Its last words are the finished piece. What it said while looking things up isn't part of it.
+        text = said.trim() ? said : text;
+        if (!calls.length) return text;
+        turns = [...turns, { role: "assistant", content: said, toolCalls: calls }];
+        for (const call of calls) {
+          const tool = quiet.find((it) => it.name === call.name) ?? offered.find((it) => it.name === call.name) ?? its.get(call.name);
+          const content = tool ? await tool.run(call.arguments, { ownerSub: reply.ownerSub, sessionId: reply.sessionId, identity: reply.identity, signal }) : JSON.stringify({ error: `There's no tool called ${call.name}.` });
+          turns.push({ role: "tool", toolCallId: call.id, content });
+        }
+      }
+    };
 
     try {
       // Read now, not when the server started: the person may have just added one.
       const session = appTools ? await store.get(reply.ownerSub, reply.sessionId) : null;
-      const more = session ? await appTools!(reply.ownerSub, session, reply.identity !== null).catch(() => []) : [];
+      const more = session ? await appTools!(reply.ownerSub, session, reply.identity !== null, reply.identity).catch(() => []) : [];
       if (more.length) {
-        tools = [...tools, ...more];
+        abilities = more.filter((it) => it.of);
+        const used = toolsUsed.get(reply.sessionId) ?? new Set();
+        toolsUsed.set(reply.sessionId, used);
+        box = createToolbox(abilities, asked.filter((it) => it.role === "user").at(-1)?.content ?? "", used);
+        // Asking the person comes last, after what it can do by itself.
+        tools = [...tools, ...more.filter((it) => !it.of && !it.ends)];
+        last = more.filter((it) => !it.of && it.ends);
         // Only asking for an app takes no more rounds than usual.
         if (more.some((it) => !it.ends)) rounds = MAX_APP_ROUNDS;
       }
       for (let round = 0; ; round++) {
-        const offered = round < rounds ? tools : [];
-        const plain = (list: ChatTool[]) => list.map(({ name, description, parameters }) => ({ name, description, parameters }));
-        const written = plain(offered.filter((it) => it.written));
-        const options = { localOnly: reply.localOnly, ...(offered.length ? { tools: plain(offered) } : {}), ...(written.length ? { written } : {}) };
+        const offered = round < rounds ? [...tools, ...box.now(), ...last] : [];
+        const options = { localOnly: reply.localOnly, ...(offered.length ? { tools: plain(offered) } : {}) };
         let stream;
         emit(reply, { type: "phase", phase: "model" });
         try {
           stream = await within(reply).stream(reply.alias, history, reply.abort.signal, options);
         } catch (err) {
-          // A model that can't take tools refuses the whole request. It still answers, without them.
+          // One that can't take tools was told of them in words (written-tools.ts). Refused that too, it still answers, without them.
           if (!(offered.length && err instanceof GatewayError && err.code === "gateway_error")) throw err;
-          tools = [];
+          tools = last = [];
+          box = createToolbox([], "", new Set());
+          history = history.filter((it) => it.role !== "tool" && !(it.role === "assistant" && it.toolCalls));
           // It can't open a thread, so in a project's chat with a repo the agent takes the work on right here.
           if (reply.chat?.repo && !reply.telling && work?.takes(reply.chat)) {
             const started = await work.start(reply.ownerSub, reply.chat, asked, reply.alias);
@@ -484,21 +574,30 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
         }
         if (calls.length === 0) break;
         history = [...history, { role: "assistant", content: said, toolCalls: calls }];
+        const before = kept.length;
         for (const call of calls) {
           const id = call.id || randomUUID();
           emit(reply, { type: "tool_call", call: { id, name: call.name, arguments: call.arguments } });
-          const tool = offered.find((t) => t.name === call.name);
+          const tool = offered.find((t) => t.name === call.name) ?? box.get(call.name);
+          if (tool?.of) toolsUsed.get(reply.sessionId)?.add(tool.name);
           if (tool?.keepCall?.(call.arguments)) kept.push({ id, name: call.name, arguments: tool.keepAs?.(call.arguments) ?? call.arguments });
+          const keep = (args: string) => {
+            const its = kept.find((it) => it.id === id);
+            if (!its) return;
+            its.arguments = args;
+            emit(reply, { type: "tool_call", call: { ...its } });
+          };
+          const drop = () => void kept.splice(0, kept.length, ...kept.filter((it) => it.id !== id));
           const ask = tool?.ask ?? (await tool?.askFor?.(call.arguments));
           const answer = ask ? await allowed(reply, id, ask) : "allowed";
           const refused = answer === "refused" ? "The person said no. Don't try it again unless they ask." : answer === "no_answer" ? "The person didn't answer, so it wasn't done." : null;
           const result = await tracer().run(`tool ${call.name}`, { "gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": call.name, "gen_ai.tool.call.id": id, "warpcore.tool_known": Boolean(tool) }, () =>
-            refused ? Promise.resolve(JSON.stringify({ done: false, reason: refused })) : tool ? tool.run(call.arguments, { ownerSub: reply.ownerSub, sessionId: reply.sessionId, identity: reply.identity, signal: reply.abort.signal, reply: { alias: reply.alias, link, forAsk: reply.forAsks[0] ?? null } }) : Promise.resolve(JSON.stringify({ error: `There's no tool called ${call.name}.` })),
+            refused ? Promise.resolve(JSON.stringify({ done: false, reason: refused })) : tool ? tool.run(call.arguments, { ownerSub: reply.ownerSub, sessionId: reply.sessionId, identity: reply.identity, signal: reply.abort.signal, reply: { alias: reply.alias, link, think, keep, drop, forAsk: reply.forAsks[0] ?? null, telling: reply.telling?.reports.map((it) => it.threadId) } }) : Promise.resolve(JSON.stringify({ error: `There's no tool called ${call.name}.` })),
           );
           emit(reply, { type: "tool_result", toolCallId: id, content: result });
           history.push({ role: "tool", toolCallId: id, content: result });
         }
-        if (calls.some((call) => offered.some((it) => it.ends && it.name === call.name && it.keepCall?.(call.arguments)))) break;
+        if (kept.slice(before).some((call) => offered.some((it) => it.ends && it.name === call.name))) break;
         emit(reply, { type: "phase", phase: "next_step" });
         // Steered while the tool ran: the person's words go in now, before the next step, and into the chat.
         for (const item of await store.takeQueued(reply.sessionId, { steeredOnly: true }).catch(() => [])) {
@@ -638,6 +737,11 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
     }
     await (after as (() => Promise<void>) | null)?.();
     return true;
+  }
+
+  /** Skills the person approved are in the workspace: who they were for is added, and its project's chat goes on. */
+  async function skillsCame() {
+    for (const it of (await threads?.making?.arrived()) ?? []) await tell(it.ownerSub, it.chatId);
   }
 
   /** pi-desktop's suggested next steps: written after the reply, kept on its message, never sent by themselves. */
@@ -874,6 +978,7 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
      * failing that its chat is asked how it stands. Still silent after that, the chat that asked hears so.
      */
     async checkAsks(): Promise<void> {
+      await skillsCame().catch((error: unknown) => console.error(`looking for new skills failed: ${error instanceof Error ? error.name : "unknown"}`));
       for (const ask of (await threads?.between.silent()) ?? []) {
         if (activeBySession.has(ask.chatId) || answering.has(ask.chatId) || telling.has(ask.chatId)) continue;
         if (ask.checked) {
@@ -893,6 +998,8 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       if (!threads) return;
       const chats = await threads.recover();
       const { tell: asked, drain } = await threads.between.recover();
+      await threads.goals.recover();
+      await threads.factories.recover();
       for (const { ownerSub, chatId } of [...chats, ...asked]) await tell(ownerSub, chatId);
       for (const { ownerSub, chatId } of drain) await drainIdle(ownerSub, chatId, null);
     },
@@ -904,6 +1011,8 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
       const alias = last && known.includes(last) ? last : (known[0] ?? null);
       const message = await store.answer(ownerSub, sessionId, given, alias);
       if (message === null || message === "gone") return message;
+      // "Make them" is work for a thread, which code starts and says so itself.
+      if (alias && (await threads?.making?.answered(ownerSub, sessionId, given, alias, identity))) return { message, started: null };
       return { message, started: alias ? await self.start(ownerSub, sessionId, alias, identity) : null };
     },
 
@@ -974,7 +1083,8 @@ export function createReplies(store: SessionStore, gateway: Gateway | null, brai
     knows: (alias) => gateway?.aliases().some((it) => it.alias === alias) ?? false,
     drain: (ownerSub, chatId) => void drainIdle(ownerSub, chatId, null).catch(() => undefined),
     stop: async (ownerSub, askId, threadIds) => {
-      for (const reply of [...activeBySession.values()]) if (reply.ownerSub === ownerSub && (reply.forAsks.includes(askId) || threadIds.includes(reply.sessionId))) reply.abort.abort();
+      for (const reply of [...activeBySession.values()]) if (reply.ownerSub === ownerSub && ((askId !== null && reply.forAsks.includes(askId)) || threadIds.includes(reply.sessionId))) reply.abort.abort();
+      for (const id of threadIds) await work?.stop(id);
     },
   }, (ownerSub, chatId) => void tell(ownerSub, chatId).catch((err: unknown) => console.error(`telling a chat of an answer failed: ${err instanceof Error ? err.name : "unknown"}`)));
   if (threads)

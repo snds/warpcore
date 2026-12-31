@@ -61,13 +61,13 @@ for (const [name, width] of [["laptop", 1440], ["medium", 900], ["phone-width", 
 test("the top row moves the window and its buttons still work", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, "mac");
-  expect(await asked(page)).toEqual(["claim"]);
+  expect(await asked(page)).toEqual(["claim", "system"]);
   const row = (await titleRow(page).boundingBox())!;
   await page.mouse.click(row.x + row.width / 2, 24);
   await page.mouse.click(120, 24);
-  expect(await asked(page)).toEqual(["claim", "drag", "drag"]);
+  expect(await asked(page)).toEqual(["claim", "system", "drag", "drag"]);
   await page.getByRole("button", { name: "Hide sidebar" }).click();
-  expect(await asked(page)).toHaveLength(3);
+  expect(await asked(page)).toHaveLength(4);
 });
 
 test("a chip's icon and words are centred in it", async ({ page }) => {

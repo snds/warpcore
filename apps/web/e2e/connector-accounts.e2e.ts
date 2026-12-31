@@ -15,7 +15,7 @@ const home = account();
 const agents = account({ id: "33333333-3333-4333-8333-333333333333", account: "bots@example.com", usedBy: "agents", addedAt: "2026-12-24T10:00:00Z", changedAt: "2026-12-24T10:00:00Z" });
 type Choice = { app: string; place: { in: string; id?: string }; account?: string | null };
 
-async function open(page: Page, at: string, apps: ReturnType<typeof account>[], { here = true, choices = [] as Choice[] } = {}) {
+async function open(page: Page, at: string, apps: ReturnType<typeof account>[], { here = true, choices = [] as Choice[], gitHub = false } = {}) {
   const world = { apps, choices, sent: [] as { method: string; path: string; body: unknown }[] };
   // The desktop app keeps its page, and hands the address to the person's browser.
   await page.route("https://mcp.notion.com/**", (r) => r.abort("aborted"));
@@ -38,9 +38,9 @@ async function open(page: Page, at: string, apps: ReturnType<typeof account>[], 
       if (method === "PUT") world.choices = [...world.choices.filter((it) => JSON.stringify(it.place) !== JSON.stringify(next!.place)), ...(next!.account === undefined ? [] : [next!])];
       return json({ choices: world.choices });
     }
-    if (rest.endsWith("/repos")) return json({ repos: Array.from({ length: 7 }, (_, n) => ({ repo: `ana/repo-${n + 1}`, change: n > 0 })), more: false });
-    if (method === "GET") return json({ available: true, apps: world.apps });
-    if (method === "POST" && body?.url === GITHUB) return json({ signIn: "https://github.com/login/device", code: "AB12-34CD", opened: true });
+    if (rest.endsWith("/repos")) return json({ repos: Array.from({ length: 7 }, (_, n) => ({ repo: `ana/repo-${n + 1}`, change: n > 0 })), more: false, ...(gitHub ? { grant: "https://github.com/apps/warpcore/installations/new" } : {}) });
+    if (method === "GET") return json({ available: true, apps: world.apps, gitHub });
+    if (method === "POST" && body?.url === GITHUB) return json({ signIn: "https://github.com/login/device", code: "AB12-34CD", ...(here ? { opened: true } : {}) });
     if (method === "POST") return json({ signIn: "https://mcp.notion.com/authorize?state=x" });
     const one = world.apps.find((it) => rest === `/${it.id}`)!;
     if (method === "PATCH") return json({ app: Object.assign(one, body) });
@@ -150,7 +150,7 @@ test.describe("in a project", () => {
 
   test("it says who it works as; another is picked, and an app left out comes back with Undo", async ({ page }) => {
     const world = await open(page, PAGE, [{ ...home }, { ...agents }]);
-    const its = group(page, "Accounts");
+    const its = group(page, "Tools and skills");
     await its.getByRole("button", { name: "Notion account, bots@example.com" }).click();
     await clean(page);
     await page.getByRole("menuitemradio", { name: /ana@example.com/ }).click();
@@ -170,22 +170,21 @@ test.describe("in a project", () => {
     await expect(page).toHaveURL(/\?view=context$/);
     await clean(page);
     await add.getByRole("button", { name: "Add account" }).click();
-    await expect(group(page, "Accounts").getByRole("button", { name: "Notion account, bots@example.com" })).toBeVisible();
+    await expect(group(page, "Tools and skills").getByRole("button", { name: "Notion account, bots@example.com" })).toBeVisible();
     expect(world.sent).toEqual([
       { method: "PATCH", path: `/${agents.id}`, body: { usedBy: "agents", onlyProject: GARDEN } },
       { method: "PUT", path: "/choices", body: { app: NOTION, place: { in: "project", id: GARDEN }, account: agents.id } },
     ]);
   });
 
-  test("the + signs in to another, for this project; its settings show the same", async ({ page }) => {
+  test("an app signs in to another account, for this project; its settings show the same", async ({ page }) => {
     const world = await open(page, PAGE, [{ ...agents }]);
-    await page.getByRole("button", { name: "Add an account" }).click();
-    await clean(page);
-    await page.getByRole("menuitem", { name: "Another Notion account" }).click();
+    await page.getByRole("button", { name: "Notion account, Connected" }).or(page.getByRole("button", { name: "Notion account, bots@example.com" })).click();
+    await page.getByRole("menuitem", { name: "Add account" }).click();
     await expect(page.getByRole("dialog", { name: "Sign in to Notion" })).toBeVisible();
     expect(world.sent).toEqual([{ method: "POST", path: "", body: { url: NOTION, another: true, project: GARDEN } }]);
     await page.goto(`/projects/${GARDEN}/settings/connectors`);
-    await expect(group(page, "Accounts").getByRole("button", { name: "Notion account, bots@example.com" })).toBeVisible();
+    await expect(group(page, "Tools and skills").getByRole("button", { name: "Notion account, bots@example.com" })).toBeVisible();
     await clean(page);
   });
 });
@@ -246,4 +245,45 @@ test("GitHub with no pick leaves each repo its own account", async ({ page }) =>
   await expect(group(page, "Which one to use").getByRole("combobox")).toContainText("Each repo's own");
   await page.goto(`/projects/${GARDEN}?view=context`);
   await expect(page.getByRole("button", { name: "GitHub account, Each repo's own" })).toBeVisible();
+});
+
+for (const [name, viewport, colorScheme] of [["desktop", { width: 1280, height: 800 }, "light"], ["phone", { width: 390, height: 844 }, "dark"]] as const)
+  test.describe(`GitHub on a server, ${name}`, () => {
+    test.use({ viewport, colorScheme });
+    test("signs in with a code, twice, and says which repos each may use", async ({ page, context }) => {
+      await context.route("https://github.com/**", (r) => r.fulfill({ contentType: "text/html", body: "GitHub" }));
+      const world = await open(page, "/settings/connectors", [], { here: false, gitHub: true });
+      const shot = async (at: string) => void (process.env.SHOTS && (await page.screenshot({ path: `${process.env.SHOTS}/server-${at}-${name}.png` })));
+      await page.getByRole("button", { name: name === "phone" ? "GitHub" : /^Sign in/ }).first().click();
+      const wait = page.getByRole("dialog", { name: "Sign in to GitHub" });
+      await expect(wait).toContainText("AB12-34CD");
+      await clean(page);
+      await shot("code");
+      const [tab] = await Promise.all([context.waitForEvent("page"), wait.getByRole("button", { name: "Open GitHub" }).click()]);
+      expect(tab.url()).toBe("https://github.com/login/device");
+      await tab.close();
+      const mine = onGitHub({ account: "ana", usedBy: "agents" });
+      world.apps = [mine];
+      await expect(wait).toHaveCount(0, { timeout: 10_000 });
+
+      await page.goto("/settings/connectors/github");
+      await page.getByRole("button", { name: "Add account" }).click();
+      await expect(wait).toBeVisible();
+      world.apps = [mine, onGitHub({ id: agents.id, account: "ana-bots", usedBy: "you", kind: null, addedAt: "2026-12-29T10:00:00Z", changedAt: "2026-12-29T10:00:00Z" })];
+      const add = page.getByRole("dialog", { name: "Add ana-bots?" });
+      await expect(add).toBeVisible({ timeout: 10_000 });
+      await add.getByRole("button", { name: "Add account" }).click();
+      await accounts(page).filter({ hasText: "ana-bots" }).click();
+      await expect(group(page, "Can reach").getByText("Pick repos on GitHub")).toBeVisible();
+      await shot("account");
+      await clean(page);
+      await page.getByRole("button", { name: "Remove account…" }).click();
+      await expect(page.getByText("Warpcore signs out and forgets the account.")).toBeVisible();
+    });
+  });
+
+test("a server that can't sign in to GitHub offers nothing new", async ({ page }) => {
+  await open(page, "/settings/connectors", [], { here: false });
+  await expect(page.getByText("Notion")).toBeVisible();
+  await expect(page.getByText("GitHub", { exact: true })).toHaveCount(0);
 });

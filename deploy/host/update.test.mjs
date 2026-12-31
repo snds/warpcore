@@ -32,7 +32,7 @@ case "$1" in
   logs) echo "api log" ;;
   builder) ;;
   restart) ;;
-  exec) [ -f "$FAKE/backup-fails" ] && exit 1; echo '{"backup":"done","at":"x","name":"2026-12-29T010203Z","kb":1}' ;;
+  exec) [ -f "$FAKE/backup-fails" ] && exit 1; echo '{"backup":"done","at":"x","name":"2026-12-29T010203Z","kb":1}'; echo '{"backup":"pruned","at":"x","name":"2026-12-15T010203Z"}' ;;
   tag) cp "$FAKE/images/$(basename "$2")" "$FAKE/images/$(basename "$3")" ;;
   image) [ "$2" = rm ] || { [ -f "$FAKE/images/$last" ] && cat "$FAKE/images/$last"; } ;;
   inspect)

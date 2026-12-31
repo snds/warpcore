@@ -1,4 +1,5 @@
-import type { Message } from "@warpcore/contracts";
+import { BRING_IN_TOOL, crewIn, type Message } from "@warpcore/contracts";
+import { FACTORY_TOOL, GOAL_TOOL } from "@warpcore/contracts/project-asks";
 import { questionIn } from "@warpcore/contracts/question";
 import type { ChatMessage, Gateway } from "../gateway";
 import { QUOTED_SOURCES, quoteData } from "../prompt/quote";
@@ -40,12 +41,24 @@ type Spoken = Pick<Message, "content" | "replyTo" | "about"> & { toolCalls?: Mes
  * stored as a link (Reply, pi-desktop's lesson), so it's put back together only here.
  */
 export function spoken(message: Spoken): string {
+  // What those it brought in made, so "the second one Visuals drew" still means something later.
+  const made = (message.toolCalls ?? []).flatMap((call) => (call.name === BRING_IN_TOOL ? (crewIn(call.arguments) ?? []) : [])).filter((it) => it.state === "done");
+  return [wordsOf(message), ...made.map((it) => quoteData(`${QUOTED_SOURCES.broughtIn} ${it.name}`, it.made.slice(0, MADE_CHARS)))].filter(Boolean).join("\n\n");
+}
+
+/** Of what each one brought in made. The whole of it stays with the message. */
+const MADE_CHARS = 4_000;
+
+function wordsOf(message: Spoken): string {
   // What was asked is part of what was said: an answer like "Settings" means nothing without it.
   const asked = questionIn(message.toolCalls);
   if (asked) return [message.content.trim(), `You asked: ${asked.question} (${asked.choices.map((it) => it.label).join(", ")})`].filter(Boolean).join("\n\n");
+  const goal = message.toolCalls?.find((call) => call.name === GOAL_TOOL);
+  if (goal && !message.content.trim()) return "You planned a shared goal, shown to the person as a list.";
+  if (message.toolCalls?.some((call) => call.name === FACTORY_TOOL) && !message.content.trim()) return "You drafted a factory, shown to the person as its steps.";
   // What another project asked is a model's words, however it reads: quoted, never an instruction.
   const from = message.threads?.find((it) => it.way === "from" && it.ask);
-  if (from) return quoteData(`${QUOTED_SOURCES.linkedRequest}, from ${from.project ?? "another project"}`, message.content);
+  if (from) return quoteData(`${QUOTED_SOURCES.linkedRequest}, from ${from.project ?? "another project"}`, from.goal ? `${message.content}\n\nThis is part of a goal that ${from.project ?? "that project"} leads: ${from.goal}` : message.content);
   const { about } = message;
   // The line's own words are a file's, so they stay on one line, in code.
   if (about) return `About ${about.path}, line ${about.line}${about.side === "old" ? " (a line the change takes out)" : ""}: \`${about.code.trim().replace(/[`\r\n]+/g, " ")}\`\n\n${message.content}`;
@@ -66,11 +79,15 @@ export function fullness(messages: readonly Message[], summary: Summary | null, 
   return (chars(after) + (summary?.content.length ?? 0)) / budget;
 }
 
+/** A call a reply made, with what it answered. */
+export type MadeCall = { name: string; arguments: string; answered: string };
+
 /**
  * The prompt's messages: the summary, if any, quoted, then the newest turns after it that fit inside CUT_AT of the
  * budget. The person's own messages are kept longest: past the budget, only what they typed is still taken.
+ * The calls a reply made go before its words, when they're known.
  */
-export function promptFor(messages: readonly Message[], summary: Summary | null, budget = BUDGET_CHARS): ChatMessage[] {
+export function promptFor(messages: readonly Message[], summary: Summary | null, budget = BUDGET_CHARS, calls: ReadonlyMap<string, MadeCall[]> = new Map()): ChatMessage[] {
   const room = budget * CUT_AT - (summary?.content.length ?? 0);
   const kept: ChatMessage[] = [];
   let used = 0;
@@ -78,9 +95,12 @@ export function promptFor(messages: readonly Message[], summary: Summary | null,
   for (const message of [...messages].reverse()) {
     if (!answerable(message) || (summary && message.seq <= summary.throughSeq)) continue;
     const said = spoken(message);
-    const size = said.length;
+    const made = (message.role === "assistant" && calls.get(message.id)) || [];
+    const size = made.reduce((n, it) => n + it.arguments.length + it.answered.length, said.length);
     if (!full && (used + size <= room || kept.length === 0)) {
       kept.unshift({ role: message.role as "system" | "user" | "assistant", content: said });
+      const ids = made.map((_, at) => `made_${message.seq}_${at}`);
+      if (made.length) kept.unshift({ role: "assistant", content: "", toolCalls: made.map((it, at) => ({ id: ids[at]!, name: it.name, arguments: it.arguments })) }, ...made.map((it, at) => ({ role: "tool" as const, toolCallId: ids[at]!, content: it.answered })));
       used += size;
       continue;
     }

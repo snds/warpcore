@@ -42,6 +42,8 @@ const SETTINGS: [string, string][] = [
   // The pass for Warpcore's own door to a model is Codex's to use, not a command's.
   ["shell_environment_policy.exclude", '["WARPCORE_*"]'],
   ["web_search", text("disabled")],
+  // The task carries the repo's guide (engines/repo-guide.ts), the same for every engine.
+  ["project_doc_max_bytes", "0"],
   ["check_for_update_on_startup", "false"],
   ["history.persistence", text("none")],
   ["analytics.enabled", "false"],
@@ -55,15 +57,29 @@ const SETTINGS: [string, string][] = [
 /** `--ignore-user-config`: none of the settings beside the sign-in. A repo's own aren't trusted, so they're never read. */
 const EXEC = ["exec", "--ephemeral", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules"];
 
+/** Where the pass for the person's connected apps is. Named so the setting above keeps it from commands. */
+export const APPS_PASS = "WARPCORE_APPS_PASS";
+/** Only these tools, and none of them asked about here: Warpcore keeps each app's own rules at each use. */
+const appSettings = ({ url, names }: { url: string; names: string[] }): [string, string][] =>
+  (
+    [
+      ["url", text(url)],
+      ["bearer_token_env_var", text(APPS_PASS)],
+      ["enabled_tools", JSON.stringify(names)],
+      ["default_tools_approval_mode", text("approve")],
+      ["tool_timeout_sec", "300"],
+    ] as const
+  ).map(([key, value]) => [`mcp_servers.${PROFILE}.${key}`, value]);
+
 /** `model`: whose model, when it isn't the ChatGPT plan's own. */
-export const workArgs = ({ limits, note, effort, model = [] }: { limits: string[]; note: string; effort: string; model?: string[] }) => [...EXEC, "--json", ...model, ...limits, ...flags([...SETTINGS, ["model_reasoning_effort", text(effort)], ["developer_instructions", text(note)]]), "-"];
+export const workArgs = ({ limits, note, effort, model = [], apps = null }: { limits: string[]; note: string; effort: string; model?: string[]; apps?: { url: string; names: string[] } | null }) => [...EXEC, "--json", ...model, ...limits, ...flags([...SETTINGS, ...(apps ? appSettings(apps) : []), ["model_reasoning_effort", text(effort)], ["developer_instructions", text(note)]]), "-"];
 
 /** Reads and answers, with nothing it can run. */
 export const judgeArgs = ({ limits, system, model = [] }: { limits: string[]; system: string; model?: string[] }) => [
   ...EXEC,
   ...model,
   ...limits,
-  ...flags([...SETTINGS, ...off(RUNNERS), ["project_doc_max_bytes", "0"], ["model_reasoning_effort", text("low")], ["developer_instructions", text(system)]]),
+  ...flags([...SETTINGS, ...off(RUNNERS), ["model_reasoning_effort", text("low")], ["developer_instructions", text(system)]]),
   "-",
 ];
 

@@ -7,6 +7,60 @@ import { WorkspaceFolder } from "./projects";
 export const OpenAtLogin = z.object({ on: z.boolean() }).strict();
 export type OpenAtLogin = z.infer<typeof OpenAtLogin>;
 
+/** GET and PUT /api/this-computer/upkeep: what the workspace's nightly upkeep may reach from this computer. */
+export const UpkeepNetwork = z.object({ github: z.boolean(), trackers: z.boolean() }).strict();
+export type UpkeepNetwork = z.infer<typeof UpkeepNetwork>;
+export const ChangeUpkeepNetwork = UpkeepNetwork.partial().strict();
+export type ChangeUpkeepNetwork = z.infer<typeof ChangeUpkeepNetwork>;
+
+/**
+ * GET /api/this-computer/editor, and POST /get under it: VS Code for code mode. `absent`: not downloaded yet. `paused`:
+ * the download stopped, and asking again goes on with it. `missing`: there's none for this kind of computer.
+ */
+export type CodeEditor = {
+  state: "missing" | "absent" | "getting" | "no-space" | "paused" | "ready";
+  /** Bytes so far, of how many. */
+  got: number;
+  size: number;
+  /** Bytes to free up first. */
+  short: number;
+};
+/** POST /api/this-computer/editor/open: a window on the person's own folder for a repo, or on the copy a task works in, as light or dark as the app is. */
+export const OpenEditorRequest = z
+  .object({ repo: z.string().max(200).regex(/^[\w.-]+\/[\w.-]+$/).optional(), task: z.string().uuid().optional(), dark: z.boolean().default(false) })
+  .strict()
+  .refine((it) => (it.repo === undefined) !== (it.task === undefined));
+export type OpenEditorResponse = { url: string };
+/** How work in the person's own folder is finished. Each one does what's before it too: a pull request is committed and pushed first. */
+export type FinishHow = "pull_request" | "commit" | "commit_push";
+/** GET /api/this-computer/editor/work: what's in the person's own folder for a repo. */
+export type FolderWork = {
+  /** Null: it's on a commit, not a branch. */
+  branch: string | null;
+  base: string;
+  /** Files not committed. */
+  changed: number;
+  /** Commits the base branch doesn't have, and ones GitHub doesn't. */
+  ahead: number;
+  unsent: number;
+  /** The branch's open pull request. */
+  pull: string | null;
+};
+/** Editors whose setup code mode can take over. Grok Build was Cursor. */
+export type SetupApp = "vscode" | "grok";
+export type SetupPart = "settings" | "shortcuts" | "snippets" | "extensions";
+/** GET /api/this-computer/editor/setups */
+export type EditorSetups = {
+  /** The last used first. `has`: how many of each it would bring. */
+  setups: { app: SetupApp; usedAt: string | null; has: Record<SetupPart, number> }[];
+  /** Extensions on their way, one by one. Null: none are. */
+  adding: { done: number; of: number } | null;
+  /** The ones that didn't come, last time. */
+  missing: string[];
+};
+/** POST /api/this-computer/editor/finish */
+export type FinishResponse = { url: string | null; work: FolderWork | null };
+
 /** What Warpcore knows of the Claude Code on this computer. It never sees the sign-in itself, only whether there is one. */
 export const ClaudeCodeState = z.enum(["ready", "off", "signed-out", "expired", "signing-in", "missing", "installing"]);
 export type ClaudeCodeState = z.infer<typeof ClaudeCodeState>;
@@ -172,10 +226,15 @@ export const YourServer = z.object({
   signInUrl: z.string().url().nullable(),
   /** False when it didn't answer last time. This computer catches up later. */
   reached: z.boolean(),
+  /** False when it answered, but projects and chats didn't get across. */
+  synced: z.boolean().optional(),
   failed: ServerTrouble.nullable(),
 });
 export type YourServer = z.infer<typeof YourServer>;
 /** POST /api/this-computer/server/sign-in */
+/** POST /api/this-computer/browser: a sign-in page, opened in the person's own browser. */
+export const OpenInBrowserRequest = z.object({ url: z.url({ protocol: /^https$/ }).max(4096) }).strict();
+
 export const ServerSignInRequest = z.object({ address: z.string().max(300) }).strict();
 export type ServerSignInRequest = z.infer<typeof ServerSignInRequest>;
 
@@ -192,3 +251,7 @@ export const Lesson = z.discriminatedUnion("about", [
 export type Lesson = z.infer<typeof Lesson>;
 export const LessonsResponse = z.object({ lessons: z.array(Lesson) });
 export type LessonsResponse = z.infer<typeof LessonsResponse>;
+
+/** GET and PUT /api/this-computer/editor/follows: whether code mode's setup here is kept the same as on the person's other computers. */
+export const EditorFollows = z.object({ on: z.boolean() });
+export type EditorFollows = z.infer<typeof EditorFollows>;

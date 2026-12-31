@@ -1,6 +1,6 @@
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { AnswerTaskRequest, isTaskEnded, type ApiError, ApproveTaskRequest, StartTaskRequest, CreateTaskRequest, type Identity, type TaskRepo, type TaskResponse, type TasksResponse, TasksQuery, UpdateTaskRequest } from "@warpcore/contracts";
+import { AnswerTaskRequest, isTaskEnded, type ApiError, ApproveTaskRequest, StartTaskRequest, CreateTaskRequest, EditTaskRequest, type Identity, type TaskRepo, type TaskResponse, type TasksResponse, TasksQuery, UpdateTaskRequest } from "@warpcore/contracts";
 import type { LatestFix, RepoFiles, RepoFileText } from "@warpcore/contracts/repo-files";
 import type { AccessVariables } from "../access";
 import { latestFix } from "./latest-fix";
@@ -130,6 +130,14 @@ export function taskRoutes(
     const from = id.success && mayRead(c) ? await store.startedFrom(c.get("identity").sub, id.data) : null;
     return from ? c.json<RepoFileText>({ text: await files!.reader.text(from.remote, from.branch, path.data, from.commit) }) : notFound(c);
   });
+  app.post("/tasks/:id/edit", async (c) => {
+    const id = Id.safeParse(c.req.param("id"));
+    const body = EditTaskRequest.safeParse(await readBody(c));
+    if (!body.success || !Path.safeParse(body.data.path).success) return invalid(c, "Say which line, and what it should be.");
+    const from = id.success && mayRead(c) ? await store.startedFrom(c.get("identity").sub, id.data) : null;
+    if (!from) return notFound(c);
+    return act(c, (task) => runner.edit(task, body.data, (path) => files!.reader.text(from.remote, from.branch, path, from.commit)));
+  });
   app.get("/tasks/:id/latest-fix", async (c) => {
     const id = Id.safeParse(c.req.param("id"));
     const sub = c.get("identity").sub;
@@ -204,7 +212,7 @@ export function taskRoutes(
     // No body is Accept with every file, as before.
     const body = ApproveTaskRequest.safeParse((await readBody(c)) ?? {});
     if (!body.success) return invalid(c, "Leave out up to 500 files, by their paths.");
-    return act(c, (id) => runner.approve(id, body.data.leaveOut));
+    return act(c, (id) => runner.approve(id, body.data.leaveOut, body.data.as));
   });
   app.post("/tasks/:id/reject", (c) => act(c, runner.reject));
   /** D13 (T1.7): a result with no changes is what they wanted. Their own task; it pushes nothing. */

@@ -147,6 +147,32 @@ describe("saving a change through the workspace's own job", () => {
     expect(job.asked).toHaveLength(2);
   });
 
+  it("sends the first list of all with an empty base, and it waits here until the person merges it", async () => {
+    git("mac", "rm", "-rq", "sources.lock", "03-skills");
+    put("mac/README.md", "Notes\n");
+    git("mac", "add", "-A");
+    git("mac", "commit", "-qm", "No list yet");
+    git("mac", "push", "-q");
+    const it = await server();
+    await it.saveChanges(TOKEN);
+    job.says = () => "needs-approval";
+    const first = list({ id: "a" });
+    change(first, { "03-skills/a/SKILL.md": "a, stamped\n" });
+    await it.sync();
+    await settled(it);
+    expect(job.asked).toHaveLength(1);
+    expect(job.asked[0]).toMatchObject({ base: "", files: { "03-skills/a/SKILL.md": "a, stamped\n" } });
+    expect(idsIn(job.asked[0]!.lock)).toEqual([{ id: "a", on: true }]);
+    expect(it.view().saves!.waiting).toHaveLength(1);
+    expect(git("hub.git", "ls-tree", "--name-only", "main")).not.toContain("sources.lock");
+    job.decide(0, "yes");
+    await it.sync();
+    await settled(it);
+    expect(it.view().saves).toMatchObject({ waiting: [], trouble: null });
+    expect(job.asked).toHaveLength(1);
+    expect(idsIn(text("server/sources.lock"))).toEqual([{ id: "a", on: true }]);
+  });
+
   it("takes back what the person turned down, with the files it brought, and nothing else", async () => {
     const it = await server();
     await it.saveChanges(TOKEN);

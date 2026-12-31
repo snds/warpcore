@@ -1,14 +1,20 @@
-import { type AnswerTaskRequest, Checkpoint, type EngineEvent, filesInDiff, isPermissionQuestion, parseAsk, QUESTION_WAIT_MS, type TaskAutonomy, TaskSpec, taskStateAfter } from "@warpcore/contracts";
+import { type AnswerTaskRequest, Checkpoint, type EngineEvent, type ExpertReview, filesInDiff, isPermissionQuestion, parseAsk, QUESTION_WAIT_MS, type TaskAutonomy, TaskSpec, taskStateAfter } from "@warpcore/contracts";
 import { runTask, type TaskParts } from "../engines/run-task";
 import { SandboxError, type SandboxLimits } from "../engines/sandbox-client";
 import { composeTaskFile, parseTaskFile } from "../engines/task-file";
 import { DATA_RULE, quoteData } from "../prompt/quote";
+import type { OwnExpert } from "@warpcore/contracts/project-asks";
+import { expertRule } from "../sessions/experts";
+import { MAX_SENT_BACK, sentBackText } from "./expert-review";
+import { inFiles, needsTests, polish, sameWork, TEST_AGAIN } from "./polish";
 import type { TaskSource } from "../sources/store";
 import { quoteContext } from "../workspace/context";
 import { type Applier, GitHubError, PatchError } from "./apply";
+import { changedBetween, editLine, type LineEdit, NOTHING_LEFT } from "./edit-line";
 import { type GamingMove, type GamingSignal, gamingMove, type Lanes } from "./gaming";
 import type { TaskRow, TaskStore } from "./store";
 import { errorType, type Span, tracer } from "../telemetry";
+import { isAppQuestion, type KitFor, sameQuestion } from "./work-tools";
 
 export { filesInDiff };
 
@@ -40,6 +46,8 @@ export type RunnerOptions = {
   modelsUp?: (() => Promise<boolean>) | null;
   /** What a run cut off by a restart says. */
   cutOff?: string;
+  /** The skills an expert was made from, quoted, in this many characters. */
+  skillsOf?: ((names: readonly string[], room: number) => Promise<string>) | null;
 };
 
 /** A run under way. `hold` is set when a game asked it to pause or move, with the checkpoint the engine gives up. */
@@ -58,8 +66,8 @@ const ANSWERS: Record<Exclude<AnswerTaskRequest["how"], "reply"> | "timeout", st
 
 /** The engine takes up to this many characters of instructions (TaskSpec). */
 const MAX_INSTRUCTIONS = 100_000;
-
-const sameQuestion = (a: string, b: string) => a.trim().toLowerCase().replace(/\s+/g, " ") === b.trim().toLowerCase().replace(/\s+/g, " ");
+/** Of those, for an expert's own skills. */
+const MAX_SKILL_CHARS = 40_000;
 
 /**
  * What the engine is given. The person's words come first and are the only instructions. Anything a model wrote, such
@@ -69,8 +77,13 @@ const sameQuestion = (a: string, b: string) => a.trim().toLowerCase().replace(/\
 export const NO_REPO_NOTE =
   "This task has no repo: the folder you start in is empty. Anything the person should get, such as a document or a file, goes in this folder, and it's what they review. If the answer is just words, say it in your last message and leave the folder empty.";
 
-export function composeInstructions(task: Pick<TaskRow, "instructions" | "plan"> & { doneWhen?: string | null; context?: TaskRow["context"]; repoRemote?: string | null }, allowed: string[]): string {
+export function composeInstructions(task: Pick<TaskRow, "instructions" | "plan"> & { doneWhen?: string | null; context?: TaskRow["context"]; repoRemote?: string | null; projectInstructions?: string; expert?: string | null; ownExpert?: Pick<OwnExpert, "name" | "covers" | "words"> | null }, allowed: string[], skills = ""): string {
   const parts = [task.instructions.trim()];
+  // As in its chats: the person's own words about everything in the project. What this task asks for wins.
+  const always = task.projectInstructions?.trim();
+  if (always && task.instructions.length + always.length <= MAX_INSTRUCTIONS / 2) parts.push(`The person's instructions for all work in this project. Where this task says otherwise, the task wins:\n${always}`);
+  const expert = expertRule(task.expert, task.ownExpert);
+  if (expert) parts.push(expert);
   // The person's own words too, so not quoted: the outcome they'll check the work against.
   if (task.doneWhen?.trim()) parts.push(`Done when:\n${task.doneWhen.trim()}\nWork toward that, and say in your last message whether it is met.`);
   parts.push(`Plan:\n${task.plan.map((step, at) => `${at + 1}. ${step}`).join("\n")}`);
@@ -79,6 +92,7 @@ export function composeInstructions(task: Pick<TaskRow, "instructions" | "plan">
     const asked = allowed.map((question) => `- ${question}`).join("\n");
     parts.push(`Already allowed in this project, so there's no need to ask:\n${quoteData("questions tasks asked before, answered yes for this project", asked)}`);
   }
+  if (skills) parts.push(skills);
   // w6-01: the workspace's context, quoted, in whatever room the engine's limit leaves, a whole file at a time.
   const used = [...parts, DATA_RULE].join("\n\n").length + 2;
   const context = quoteContext(task.context ?? null, MAX_INSTRUCTIONS - used);
@@ -121,6 +135,8 @@ export function createTaskRunner(options: RunnerOptions) {
   const idle = new Set<() => void>();
   /** Accepts under way, so a second press can't apply the same changes twice. */
   const applying = new Set<string>();
+  /** The last change by hand to each task, until it's in. */
+  const editing = new Map<string, Promise<void>>();
   /** Told when a run stops, before the change shows, so what it said is in its chat by then. */
   let chat: ChatEar | null = null;
   const tell = async (row: TaskRow, text: string) => {
@@ -181,7 +197,41 @@ export function createTaskRunner(options: RunnerOptions) {
     return moved;
   }
 
+  /** What puts a task back to work on its own changes, with something more to do. Null when its words no longer fit. */
+  async function furtherWork(row: TaskRow & { projectTag: string | null; projectInstructions: string; expert: string | null }, more: string, summary: string) {
+    const instructions = `${row.instructions}\n\n${more}`;
+    if (instructions.length > MAX_INSTRUCTIONS / 2) return null;
+    const allowed = await store.allowances(row.ownerSub, row.projectTag);
+    const checkpoint = Checkpoint.parse({
+      taskId: row.id,
+      step: Math.max(row.stepsDone - 1, 0),
+      // A new copy of the repo gets the changes put back. Any commit's name will do for a base it doesn't know.
+      taskFile: composeTaskFile({ text: composeInstructions({ ...row, instructions }, allowed), work: { base: row.baseSha ?? "0000000", diff: row.diff! } }),
+      stepLog: [],
+      summary,
+      createdAt: new Date(now()).toISOString(),
+    });
+    return { state: "queued" as const, waiting: null, checkpoint, instructions };
+  }
+
+  /** What the experts in its fields, and the Checker, say of its changes. None for work nobody in particular has. Ends early on Stop. */
+  async function reviewed(row: Awaited<ReturnType<typeof store.load>> & object, changes: { summary: string; diff: string; mayPolish: boolean }, handle: RunHandle): Promise<ExpertReview[]> {
+    if (!row.expert || !chat?.review || handle.stopAsked) return [];
+    const abort = new AbortController();
+    const watch = setInterval(() => handle.stopAsked && abort.abort(), 250);
+    try {
+      return await chat.review(row, changes, abort.signal);
+    } catch (error) {
+      console.error(`reviewing changes failed: ${error instanceof Error ? error.name : "unknown"}`);
+      return [];
+    } finally {
+      clearInterval(watch);
+    }
+  }
+
   async function execute(id: string, handle: RunHandle) {
+    // Its copy is still being read.
+    await editing.get(id);
     let row = await store.load(id);
     if (!row || row.state !== "queued") return;
     if (!parts) {
@@ -217,7 +267,7 @@ export function createTaskRunner(options: RunnerOptions) {
     if (move === "migrate") {
       const moved = await moveForGame(id, ["queued"], row.alias);
       if (!moved) return;
-      row = { ...moved, projectTag: row.projectTag };
+      row = { ...moved, projectTag: row.projectTag, projectInstructions: row.projectInstructions, expert: row.expert, ownExpert: row.ownExpert };
     }
     handle.task = { alias: row.alias, policy: row.policy, urgent: row.urgent };
     const resumeFrom = row.checkpoint ? Checkpoint.parse(row.checkpoint) : undefined;
@@ -228,7 +278,7 @@ export function createTaskRunner(options: RunnerOptions) {
       engine: "claude-code",
       alias: row.alias,
       spendCapUsd: Number(row.spendCapUsd),
-      instructions: composeInstructions(row, allowed),
+      instructions: composeInstructions(row, allowed, row.ownExpert?.skills.length ? await options.skillsOf?.(row.ownExpert.skills, MAX_SKILL_CHARS) : undefined),
       repo: row.repoRemote && row.repoBaseRef ? { remote: row.repoRemote, baseRef: row.repoBaseRef } : null,
     });
     const sources = (await options.sources?.forTask(row.ownerSub, row.projectTag)) ?? [];
@@ -303,15 +353,26 @@ export function createTaskRunner(options: RunnerOptions) {
       );
       return;
     }
+    /** This run only tried the Checker's small fixes: the work itself was done and passed. */
+    const polished = row.diff && row.waiting?.kind === "proposal" && row.waiting.reviews?.some((it) => it.fixed) ? { ...row.waiting, diff: row.diff } : null;
+    /** Finished work isn't lost to a run that only tried it once more. */
+    const leavePolished = async (tried: boolean) => {
+      const { diff: done, ...waiting } = polished!;
+      if (!tried) await store.append(id, { type: "note", message: "The tests didn't run again after the Checker's small fixes." });
+      await tell(row, waiting.summary);
+      await store.transition(id, ["running"], { state: "needs_you", openStep: null, runStartedAt: null, ...after, diff: done, outcome: null, waiting });
+    };
+
     if (error) {
       if (!(error instanceof SandboxError)) console.error(`task run failed: ${error instanceof Error ? error.name : "unknown"}`);
       if (handle.stopAsked) await end(id, ["running"], "stopped", "Stopped.", after);
+      else if (polished) await leavePolished(false);
       else await end(id, ["running"], "failed", failureMessage(error), after);
       return;
     }
 
     const proposal = events.find((event): event is Extract<EngineEvent, { type: "proposal" }> => event.type === "proposal");
-    const diff = proposal?.diff ?? null;
+    const diff = proposal?.diff ?? polished?.diff ?? null;
     const outcome = taskStateAfter(events, { cancel: handle.stopAsked });
     const lastSummary = [...events].reverse().find((event) => event.type === "step_done");
     const summary = lastSummary?.type === "step_done" ? lastSummary.summary : "";
@@ -322,6 +383,7 @@ export function createTaskRunner(options: RunnerOptions) {
       await end(id, ["running"], "stopped", "Stopped.", { ...after, diff });
       return;
     }
+    if (polished && (outcome === "failed" || outcome === "finished")) return leavePolished(outcome === "finished");
     if (outcome === "failed") {
       const failed = events.at(-1);
       await end(id, ["running"], "failed", failed?.type === "failed" ? failed.message : "This failed.", { ...after, diff });
@@ -349,15 +411,46 @@ export function createTaskRunner(options: RunnerOptions) {
       return;
     }
     if (outcome === "awaiting_approval" && proposal) {
+      let made = proposal.diff;
+      const waiting = { kind: "proposal" as const, summary: proposal.summary, files: filesInDiff(made) };
+      // Kept before anyone reads them, so a restart in the middle doesn't lose finished work.
+      await store.set(id, { diff: made, waiting });
+      // As the Checker left them, they've been read. Anything else is new, and read again, with nothing more fixed.
+      const reviews = polished && sameWork(made, polished.diff) ? polished.reviews! : await reviewed(row, { summary: proposal.summary, diff: made, mayPolish: !polished }, handle);
+      if (handle.stopAsked) return void (await end(id, ["running"], "stopped", "Stopped.", { ...after, diff: made }));
+      const fixes = polished ? [] : reviews.flatMap((it) => it.fixed ?? []);
+      if (fixes.length) {
+        const files = inFiles(made, fixes);
+        const before = made;
+        made = polish(made, fixes).diff;
+        const change = needsTests(fixes) ? await furtherWork({ ...row, ...after, diff: made }, TEST_AGAIN, proposal.summary) : null;
+        await store.append(id, { type: "reviewed", reviews, sentBack: false });
+        for (const file of files) await parts.sandboxes.change?.(id, file);
+        if (change) {
+          const moved = await store.transition(id, ["running"], { ...change, instructions: row.instructions, ...after, openStep: null, runStartedAt: null, diff: made, waiting: { ...waiting, reviews } });
+          if (moved) return enqueue(id);
+          made = before;
+        }
+      }
+      if (reviews.some((it) => it.passes === false) && (await store.sentBack(id)) < MAX_SENT_BACK) {
+        const change = await furtherWork({ ...row, ...after, diff: proposal.diff }, sentBackText(reviews), proposal.summary);
+        // What was new when the person last looked still is.
+        if (change && (await store.transition(id, ["running"], { ...change, ...after, openStep: null, runStartedAt: null, diff }))) {
+          await store.append(id, { type: "reviewed", reviews, sentBack: true });
+          enqueue(id);
+          return;
+        }
+      }
+      if (reviews.length && !fixes.length && reviews !== polished?.reviews) await store.append(id, { type: "reviewed", reviews, sentBack: false });
       await tell(row, proposal.summary);
       await store.transition(id, ["running"], {
         state: "needs_you",
         openStep: null,
         runStartedAt: null,
         ...after,
-        diff,
+        diff: made,
         outcome: null,
-        waiting: { kind: "proposal", summary: proposal.summary, files: filesInDiff(proposal.diff) },
+        waiting: { ...waiting, ...(reviews.length && { reviews }) },
       });
       return;
     }
@@ -372,7 +465,9 @@ export function createTaskRunner(options: RunnerOptions) {
       await end(id, ["running"], "failed", "It asked a question, and lost its place in the work.", after);
       return;
     }
-    const answered = isPermissionQuestion(question) && (row.autonomy === "auto" || allowed.some((allowance) => sameQuestion(allowance, question)));
+    // An app the person set to ask first asks them, whatever the work was started with.
+    const goesOn = isPermissionQuestion(question) && row.autonomy === "auto" && !isAppQuestion(question);
+    const answered = goesOn || (isPermissionQuestion(question) && allowed.some((allowance) => sameQuestion(allowance, question)));
     if (!answered) await tell(row, parseAsk(question).question);
     const waitingRow = await store.transition(id, ["running"], {
       state: "needs_you",
@@ -386,7 +481,7 @@ export function createTaskRunner(options: RunnerOptions) {
     if (!waitingRow) return;
     if (isPermissionQuestion(question) && allowed.some((allowance) => sameQuestion(allowance, question))) {
       await answerQuestion(waitingRow, { how: "always" }, true);
-    } else if (isPermissionQuestion(question) && waitingRow.autonomy === "auto") {
+    } else if (goesOn) {
       // Started as "don't ask": yes, this once, and the trace says so. Review still gates what lands.
       await answerQuestion(waitingRow, { how: "once" }, "auto");
     }
@@ -434,6 +529,38 @@ export function createTaskRunner(options: RunnerOptions) {
     return row;
   }
 
+  /**
+   * Takes in what the person changed in a task's copy themselves, in code mode, so its changes are what they have there.
+   * Whatever needs the changes next waits for it. False: they took every change back, so there's nothing to take in.
+   */
+  async function bringIn(id: string): Promise<boolean> {
+    let left = true;
+    const mine = (editing.get(id) ?? Promise.resolve()).then(async () => {
+      const row = await store.load(id);
+      if (row?.state !== "needs_you" || row.waiting?.kind !== "proposal" || !row.diff || applying.has(id)) return;
+      const work = await parts?.sandboxes.byHand?.(id);
+      if (!work) return;
+      left = work.diff.includes("diff --git ");
+      if (!left) return;
+      if (work.diff !== row.diff) {
+        if (!(await store.edit(id, row.diff, { diff: work.diff, waiting: { ...row.waiting, files: filesInDiff(work.diff) } }))) return;
+        const said = new Set(await store.editedByHand(id));
+        for (const path of changedBetween(row.diff, work.diff)) if (!said.has(path)) await store.append(id, { type: "edited", path });
+      }
+      await work.keep();
+    });
+    const settled = mine.catch(() => undefined);
+    editing.set(id, settled);
+    void settled.then(() => editing.get(id) === settled && editing.delete(id));
+    await mine;
+    return left;
+  }
+
+  /** Once its work is sent, discarded or deleted, a task's copy of the repo goes. */
+  const tidy = async () => {
+    if (parts?.sandboxes.keepOnly) await parts.sandboxes.keepOnly(await store.open());
+  };
+
   const runner = {
     /** What a chat hears of the work asked for in it. */
     tellChats(ear: ChatEar) {
@@ -445,6 +572,7 @@ export function createTaskRunner(options: RunnerOptions) {
      * changes it already made. False when it has moved on, so the words need a task of their own.
      */
     async goOn(id: string, words: string, seq: number): Promise<boolean> {
+      await bringIn(id);
       const row = await loadOrConflict(id);
       if (row.state !== "needs_you" || applying.has(id)) return false;
       if (row.waiting?.kind === "question") {
@@ -453,23 +581,58 @@ export function createTaskRunner(options: RunnerOptions) {
         return true;
       }
       if (row.waiting?.kind !== "proposal" || !row.diff) return false;
-      const instructions = `${row.instructions}\n\nAfter seeing your changes, the person said:\n${words}`;
-      if (instructions.length > MAX_INSTRUCTIONS / 2) return false;
-      const allowed = await store.allowances(row.ownerSub, row.projectTag);
-      const checkpoint = Checkpoint.parse({
-        taskId: id,
-        step: Math.max(row.stepsDone - 1, 0),
-        // A new copy of the repo gets the changes put back. Any commit's name will do for a base it doesn't know.
-        taskFile: composeTaskFile({ text: composeInstructions({ ...row, instructions }, allowed), work: { base: row.baseSha ?? "0000000", diff: row.diff } }),
-        stepLog: [],
-        summary: row.waiting.summary,
-        createdAt: new Date(now()).toISOString(),
-      });
-      const moved = await store.transition(id, ["needs_you"], { state: "queued", waiting: null, checkpoint, instructions, earlierDiff: row.diff, askedSeq: seq, stopAskedAt: null });
+      const byHand = await store.editedByHand(id);
+      const theirs = byHand.length ? `The person changed lines in these files themselves, which are in your copy now. Keep what they changed, unless they ask for something else:\n${byHand.map((path) => `- ${JSON.stringify(path)}`).join("\n")}\n\n` : "";
+      const change = await furtherWork(row, `${theirs}After seeing your changes, the person said:\n${words}`, row.waiting.summary);
+      if (!change) return false;
+      const moved = await store.transition(id, ["needs_you"], { ...change, earlierDiff: row.diff, askedSeq: seq, stopAskedAt: null });
       if (!moved) return false;
       await store.append(id, { type: "went_on", said: words });
       enqueue(id);
       return true;
+    },
+
+    /** The person changed a line of the changes themselves. One at a time, and whatever comes next waits for it. */
+    async edit(id: string, change: LineEdit, read: (path: string) => Promise<string | null>): Promise<void> {
+      await bringIn(id);
+      const mine = (editing.get(id) ?? Promise.resolve()).then(async () => {
+        const row = await loadOrConflict(id);
+        if (row.state !== "needs_you" || row.waiting?.kind !== "proposal" || !row.diff || applying.has(id)) throw new TaskConflict("There are no changes waiting.");
+        let edited;
+        try {
+          edited = await editLine(row.diff, change, read);
+        } catch (error) {
+          if (error instanceof PatchError) throw new TaskConflict(error.message);
+          throw error;
+        }
+        if (edited.before === edited.after) return;
+        const { diff, gone, before, after } = edited;
+        await parts?.sandboxes.change?.(id, { path: change.path, before, after });
+        const waiting = gone ? { ...row.waiting, files: row.waiting.files.filter((it) => it.path !== change.path) } : row.waiting;
+        if (!(await store.edit(id, row.diff, { diff, waiting }))) {
+          await parts?.sandboxes.change?.(id, { path: change.path, before: after, after: before });
+          throw new TaskConflict("There are no changes waiting.");
+        }
+        await store.append(id, { type: "edited", path: change.path });
+      });
+      const settled = mine.catch(() => undefined);
+      editing.set(id, settled);
+      void settled.then(() => editing.get(id) === settled && editing.delete(id));
+      return mine;
+    },
+
+    bringIn,
+
+    /** Where an agent at work in a repo gets the person's connected apps and skills. */
+    equip(kitFor: KitFor) {
+      parts?.equip?.(kitFor);
+    },
+
+    /** The folder with a task's changes, for the person to work in. Null where copies aren't kept, or its agent is at work. */
+    async openCopy(ownerSub: string, id: string): Promise<string | null> {
+      const row = await store.load(id);
+      if (row?.ownerSub !== ownerSub || row.state !== "needs_you" || row.waiting?.kind !== "proposal" || !row.diff || applying.has(id)) return null;
+      return (await parts?.sandboxes.openCopy?.(id, { repo: row.repoRemote && row.repoBaseRef ? { remote: row.repoRemote, baseRef: row.repoBaseRef } : null, diff: row.diff })) ?? null;
     },
 
     get available() {
@@ -576,7 +739,8 @@ export function createTaskRunner(options: RunnerOptions) {
       return options.applier.behind(row, row.baseSha);
     },
 
-    async approve(id: string, leaveOut: readonly string[] = []) {
+    async approve(id: string, leaveOut: readonly string[] = [], as?: "pull_request") {
+      if (!(await bringIn(id))) throw new TaskConflict(NOTHING_LEFT);
       const row = await loadOrConflict(id);
       if (row.state !== "needs_you" || row.waiting?.kind !== "proposal" || !row.diff) throw new TaskConflict("There are no changes waiting.");
       const applier = options.applier;
@@ -588,7 +752,7 @@ export function createTaskRunner(options: RunnerOptions) {
       try {
         let applied;
         try {
-          applied = await applier.apply(row, row.diff, leaveOut);
+          applied = await applier.apply(row, row.diff, leaveOut, as);
         } catch (error) {
           // Its own words for what went wrong. Nothing else from GitHub, which could quote the request.
           if (error instanceof PatchError || error instanceof GitHubError) throw new TaskConflict(error.message);
@@ -611,12 +775,16 @@ export function createTaskRunner(options: RunnerOptions) {
         const row = await store.load(id);
         if (row) await answerQuestion(row, { how: "timeout" }).catch(() => undefined);
       }
+      await tidy();
     },
 
     /** At start: a run that was under way when the API stopped can't be picked up, and says so. Queued ones go again. */
     async recover() {
       for (const { id, state } of await store.unfinished()) {
-        if (state === "running") await end(id, ["running"], "failed", cutOff);
+        // Its changes were done, and only their review was cut off: they're the person's to look at.
+        const row = state === "running" ? await store.load(id) : null;
+        if (row?.diff && row.waiting?.kind === "proposal") await store.transition(id, ["running"], { state: "needs_you", openStep: null, runStartedAt: null, outcome: null });
+        else if (state === "running") await end(id, ["running"], "failed", cutOff);
         else enqueue(id);
       }
       // Held for a game that ended while the API was down.
@@ -659,6 +827,8 @@ export type ChatEar = {
   said(row: TaskRow, text: string): Promise<void>;
   /** The run is over, and its task shows how. */
   ended(id: string): Promise<void>;
+  /** Has other experts read its changes before the person does. */
+  review?(row: TaskRow & { expert: string | null }, changes: { summary: string; diff: string; mayPolish: boolean }, stopped: AbortSignal): Promise<ExpertReview[]>;
 };
 
 export type TaskRunner = ReturnType<typeof createTaskRunner>;
