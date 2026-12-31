@@ -42,6 +42,8 @@ const SETTINGS: [string, string][] = [
   // The pass for Warpcore's own door to a model is Codex's to use, not a command's.
   ["shell_environment_policy.exclude", '["WARPCORE_*"]'],
   ["web_search", text("disabled")],
+  // The task carries the repo's guide (engines/repo-guide.ts), the same for every engine.
+  ["project_doc_max_bytes", "0"],
   ["check_for_update_on_startup", "false"],
   ["history.persistence", text("none")],
   ["analytics.enabled", "false"],
@@ -63,7 +65,7 @@ export const judgeArgs = ({ limits, system, model = [] }: { limits: string[]; sy
   ...EXEC,
   ...model,
   ...limits,
-  ...flags([...SETTINGS, ...off(RUNNERS), ["project_doc_max_bytes", "0"], ["model_reasoning_effort", text("low")], ["developer_instructions", text(system)]]),
+  ...flags([...SETTINGS, ...off(RUNNERS), ["model_reasoning_effort", text("low")], ["developer_instructions", text(system)]]),
   "-",
 ];
 

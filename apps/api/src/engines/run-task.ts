@@ -1,5 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { type Checkpoint, type EngineAdapter, type EngineEvent, type SandboxHandle, type TaskSpec, formatTraceparent, parseTraceparent } from "@warpcore/contracts";
+import { parseTaskFile } from "./task-file";
+import { hasGuide, repoGuide, withGuide } from "./repo-guide";
 import { haltFor, watchSpend } from "./run-guard";
 import type { SandboxClient, SandboxLimits } from "./sandbox-client";
 import type { TaskKeys } from "./task-keys";
@@ -67,7 +69,10 @@ export async function* runTask(
   try {
     sandbox = await parts.sandboxes.create({ keep: task.id, repo: task.repo, gatewayKey: key, limits: { ...options.limits, deadlineSeconds: deadline }, ...(options.sources?.length ? { sources: options.sources } : {}) });
     const inside = traced(sandbox, span);
-    const stream = options.resumeFrom ? parts.adapter.resume(options.resumeFrom, task.alias, inside) : parts.adapter.start(task, inside);
+    // Every engine is handed the repo's guide the same way, and none reads one by itself. Picked up again, the task has it already.
+    const guide = task.repo && !(options.resumeFrom && hasGuide(parseTaskFile(options.resumeFrom.taskFile).text)) ? await repoGuide(inside) : "";
+    const { resumeFrom } = options;
+    const stream = resumeFrom ? parts.adapter.resume({ ...resumeFrom, taskFile: withGuide(resumeFrom.taskFile, guide) }, task.alias, inside) : parts.adapter.start({ ...task, instructions: withGuide(task.instructions, guide) }, inside);
     const { spendOf } = parts;
     // A run spending too fast stops while its work can still be kept, rather than at the gateway's wall.
     if (spendOf && parts.adapter.stop) {
