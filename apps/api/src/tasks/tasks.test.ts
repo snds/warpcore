@@ -678,6 +678,13 @@ describe("task helpers", () => {
     expect(composeInstructions({ instructions: "Do it", plan: ["one", "two"] }, [])).toBe(`Do it\n\nPlan:\n1. one\n2. two\n\n${DATA_RULE}`);
   });
 
+  it("carries the project's instructions, as its chats do, unless there's no room", () => {
+    const task = { instructions: "Do it", plan: ["one"], projectInstructions: " Use tabs.\n" };
+    expect(composeInstructions(task, [])).toMatch(/^Do it\n\nThe person's instructions for all work in this project\.[^\n]*\nUse tabs\.\n\nPlan:/);
+    expect(composeInstructions({ ...task, instructions: "x".repeat(50_000) }, [])).not.toContain("Use tabs.");
+    expect(composeInstructions({ ...task, projectInstructions: "" }, [])).toBe(composeInstructions({ instructions: "Do it", plan: ["one"] }, []));
+  });
+
   it("says who's in charge, after the person's words", () => {
     const text = composeInstructions({ instructions: "Do it", plan: ["one"], expert: "back_end" }, []);
     expect(text).toMatch(/^Do it\n\nYou're the Back end expert/);

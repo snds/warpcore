@@ -58,6 +58,8 @@ export function codexOverrides(baseUrl: string, alias: string): string[] {
     ["model_auto_compact_token_limit", String(Math.floor(Number(CONTEXT_TOKENS[alias] ?? DEFAULT_CONTEXT_TOKENS) * 0.8))],
     ["model_reasoning_summary", text("none")],
     ["web_search", text("disabled")],
+    // The task carries the repo's guide (repo-guide.ts), the same for every engine.
+    ["project_doc_max_bytes", "0"],
     ["history.persistence", text("none")],
     ["analytics.enabled", "false"],
     ["feedback.enabled", "false"],

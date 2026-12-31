@@ -162,15 +162,15 @@ export function createTaskStore(db: Db) {
     },
 
     /** The runner's view: no owner check, since it only ever has ids it was given by an owner's request. */
-    async load(id: string): Promise<(TaskRow & { projectTag: string | null; /** Who's in charge of the chat it's for. */ expert: string | null; /** When it's one the person added: what it is. */ ownExpert: (Pick<OwnExpert, "name" | "covers" | "words"> & { skills: string[] }) | null }) | null> {
+    async load(id: string): Promise<(TaskRow & { projectTag: string | null; /** What the person says of all work in its project. */ projectInstructions: string; /** Who's in charge of the chat it's for. */ expert: string | null; /** When it's one the person added: what it is. */ ownExpert: (Pick<OwnExpert, "name" | "covers" | "words"> & { skills: string[] }) | null }) | null> {
       const [row] = await db
-        .select({ task: tasks, projectTag: tagOf, expert: sessions.expert, own: { name: experts.name, covers: experts.covers, words: experts.words, skills: experts.skills } })
+        .select({ task: tasks, projectTag: tagOf, projectInstructions: projects.instructions, expert: sessions.expert, own: { name: experts.name, covers: experts.covers, words: experts.words, skills: experts.skills } })
         .from(tasks)
         .innerJoin(projects, eq(projects.id, tasks.projectId))
         .leftJoin(sessions, eq(sessions.id, tasks.sessionId))
         .leftJoin(experts, and(eq(sql`${experts.id}::text`, sessions.expert), eq(experts.ownerSub, tasks.ownerSub)))
         .where(eq(tasks.id, id));
-      return row ? { ...row.task, projectTag: row.projectTag, expert: row.expert, ownExpert: row.own } : null;
+      return row ? { ...row.task, projectTag: row.projectTag, projectInstructions: row.projectInstructions, expert: row.expert, ownExpert: row.own } : null;
     },
 
     async list(ownerSub: string, filter: { sessionId?: string; states?: StoredState[] } = {}) {

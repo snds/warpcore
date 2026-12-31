@@ -78,8 +78,11 @@ const sameQuestion = (a: string, b: string) => a.trim().toLowerCase().replace(/\
 export const NO_REPO_NOTE =
   "This task has no repo: the folder you start in is empty. Anything the person should get, such as a document or a file, goes in this folder, and it's what they review. If the answer is just words, say it in your last message and leave the folder empty.";
 
-export function composeInstructions(task: Pick<TaskRow, "instructions" | "plan"> & { doneWhen?: string | null; context?: TaskRow["context"]; repoRemote?: string | null; expert?: string | null; ownExpert?: Pick<OwnExpert, "name" | "covers" | "words"> | null }, allowed: string[], skills = ""): string {
+export function composeInstructions(task: Pick<TaskRow, "instructions" | "plan"> & { doneWhen?: string | null; context?: TaskRow["context"]; repoRemote?: string | null; projectInstructions?: string; expert?: string | null; ownExpert?: Pick<OwnExpert, "name" | "covers" | "words"> | null }, allowed: string[], skills = ""): string {
   const parts = [task.instructions.trim()];
+  // As in its chats: the person's own words about everything in the project. What this task asks for wins.
+  const always = task.projectInstructions?.trim();
+  if (always && task.instructions.length + always.length <= MAX_INSTRUCTIONS / 2) parts.push(`The person's instructions for all work in this project. Where this task says otherwise, the task wins:\n${always}`);
   const expert = expertRule(task.expert, task.ownExpert);
   if (expert) parts.push(expert);
   // The person's own words too, so not quoted: the outcome they'll check the work against.
@@ -196,7 +199,7 @@ export function createTaskRunner(options: RunnerOptions) {
   }
 
   /** What puts a task back to work on its own changes, with something more to do. Null when its words no longer fit. */
-  async function furtherWork(row: TaskRow & { projectTag: string | null; expert: string | null }, more: string, summary: string) {
+  async function furtherWork(row: TaskRow & { projectTag: string | null; projectInstructions: string; expert: string | null }, more: string, summary: string) {
     const instructions = `${row.instructions}\n\n${more}`;
     if (instructions.length > MAX_INSTRUCTIONS / 2) return null;
     const allowed = await store.allowances(row.ownerSub, row.projectTag);
@@ -265,7 +268,7 @@ export function createTaskRunner(options: RunnerOptions) {
     if (move === "migrate") {
       const moved = await moveForGame(id, ["queued"], row.alias);
       if (!moved) return;
-      row = { ...moved, projectTag: row.projectTag, expert: row.expert, ownExpert: row.ownExpert };
+      row = { ...moved, projectTag: row.projectTag, projectInstructions: row.projectInstructions, expert: row.expert, ownExpert: row.ownExpert };
     }
     handle.task = { alias: row.alias, policy: row.policy, urgent: row.urgent };
     const resumeFrom = row.checkpoint ? Checkpoint.parse(row.checkpoint) : undefined;

@@ -168,7 +168,8 @@ const sessionFor = (sessionId: string, { cwd, system, tools = [], sandbox = { en
   mcp: { servers: {} },
   github: { telemetryEnabled: false },
   git: { enableHostGitOperations: false, coauthorEnabled: false },
-  instructions: { skipCustomInstructions: tools.length === 0 },
+  // In a repo, the task carries its guide (engines/repo-guide.ts), the same for every engine.
+  instructions: { skipCustomInstructions: true },
   ...(pretend && { inference: { providers: [{ name: "warpcore", type: "openai", baseUrl: pretend, apiKey: "none", wireApi: "completions" }], models: [{ id: "try", provider: "warpcore" }] } }),
 });
 
