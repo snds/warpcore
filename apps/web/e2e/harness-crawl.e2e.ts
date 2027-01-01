@@ -86,9 +86,12 @@ async function docsToo(page: Page) {
   await page.route(/\/api\/docs\/[0-9a-f-]{36}\/changes$/, (r) => r.fulfill({ json: { changes: r.request().url().includes(PLAN) ? PLAN_CHANGES : [] } }));
 }
 
+/** In ms. Longer than the 300 ms React can hold back a part that has just loaded, or that part reads as missing. */
+const QUIET = 350;
+
 /**
- * Waits until nothing on the page has changed for 200 ms, every answer it asked for has come and the last is
- * 200 ms old, and it has stopped moving. On a busy machine an answer can take longer than the quiet, and a page
+ * Waits until nothing on the page has changed for QUIET, every answer it asked for has come and the last is as
+ * old, and it has stopped moving. On a busy machine an answer can take longer than the quiet, and a page
  * read before it came would be missing what it leads to. Quicker than Playwright's networkidle, whose half second
  * on every press adds up, and surer: an answer can arrive well before it's drawn. A clock that ticks each second
  * still leaves a gap.
@@ -97,17 +100,17 @@ async function still(page: Page) {
   const until = Date.now() + 10_000;
   do {
     await page.evaluate(
-      (most) =>
+      ([most, quietFor]) =>
         new Promise<void>((done) => {
           const end = () => (watch.disconnect(), clearTimeout(quiet), clearTimeout(last), done());
-          let quiet = setTimeout(end, 200);
+          let quiet = setTimeout(end, quietFor);
           const last = setTimeout(end, most);
-          const watch = new MutationObserver(() => (clearTimeout(quiet), (quiet = setTimeout(end, 200))));
+          const watch = new MutationObserver(() => (clearTimeout(quiet), (quiet = setTimeout(end, quietFor))));
           watch.observe(document, { subtree: true, childList: true, characterData: true });
         }),
-      Math.max(200, until - Date.now()),
+      [Math.max(QUIET, until - Date.now()), QUIET] as const,
     );
-  } while (Date.now() < until && (waitingOn.get(page)!.size > 0 || Date.now() - (lastAsked.get(page) ?? 0) < 200));
+  } while (Date.now() < until && (waitingOn.get(page)!.size > 0 || Date.now() - (lastAsked.get(page) ?? 0) < QUIET));
   if (Date.now() >= until) console.log(`never still: ${page.url()}, waiting on ${[...waitingOn.get(page)!].map((r) => r.url()).join(" ") || "the page"}`);
   await settled(page);
 }
