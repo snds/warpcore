@@ -177,4 +177,13 @@ describe("an expert made from the person's skills", () => {
     expect(all).toContain("Water at dawn.");
     expect(await skillsForWork(skills, ["sound"], 100)).toBe("");
   });
+
+  it("says which repo a new skill is written in, only to someone whose workspace it is", async () => {
+    const repo = { remote: "https://github.com/ana/workspace", baseRef: "main" };
+    const at = (found: () => Promise<typeof repo | null>) => createThreads(db, store, undefined, { skills: createSkills({ list: async () => [], read: async () => "" }), mayUse: (it) => it.sub === "alice", repo: found }).skills!;
+    const who = (sub: string) => ({ sub, email: null }) as unknown as Identity;
+    expect(await at(async () => repo).repo(who("alice"))).toEqual(repo);
+    expect(await at(async () => repo).repo(who("bob"))).toBeNull();
+    expect(await at(() => Promise.reject(new Error("gone"))).repo(who("alice"))).toBeNull();
+  });
 });
