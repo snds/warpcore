@@ -199,6 +199,8 @@ test.describe("on a phone", () => {
   test("scrolled: the tab bar shrinks to the active tab, the strip joins the row, a hairline shows", async ({ page }) => {
     // Search keeps no strip (its field sits on the tab bar): the Board scrolls under one.
     await open(page, "/tasks", { tasks: [RUNNING, ...many(30)] });
+    // Done is folded until it's opened.
+    await page.getByRole("button", { name: "Done" }).click();
     await expect(page.getByText("Nightly audit number 12")).toBeVisible();
     const frame = page.locator('[data-slot="app-frame"]');
     await expect(frame).not.toHaveAttribute("data-minimized", "");
