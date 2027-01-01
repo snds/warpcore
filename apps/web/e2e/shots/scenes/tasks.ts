@@ -12,7 +12,7 @@ async function openTask(page: Page, taskId: string, { done = false } = {}) {
   await page.goto("/tasks");
   // The Board keeps Done shut until it's opened.
   if (done) await tasksPlace(page).getByRole("button", { name: "Done" }).click();
-  await tasksPlace(page).locator(`[data-task="${taskId}"]`).getByRole("link").click();
+  await tasksPlace(page).locator(`[data-task="${taskId}"] [data-slot="list-row-title"]`).getByRole("link").click();
   await expect(page).toHaveURL(`/tasks/${taskId}`);
 }
 
@@ -296,9 +296,9 @@ export const scenes: Scene[] = [
       await page.goto("/tasks");
       // Six of the seven: the done one is in Done, which is shut.
       await expect(tasksPlace(page).getByRole("listitem")).toHaveCount(6);
-      await expect(page.getByRole("radio", { name: /^All/ })).toBeVisible();
-      // Desktop 01: the first row is chosen, and the task that waits stands beside the list.
-      if (!at.narrow) await expect(page.getByRole("region", { name: /^Waiting for your review/ })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Filter" })).toBeVisible();
+      // The first row is chosen, and stands beside the list.
+      if (!at.narrow) await expect(page.getByRole("heading", { name: "Nightly dependency audit", level: 1 })).toBeVisible();
     },
   },
   {
@@ -313,12 +313,11 @@ export const scenes: Scene[] = [
     draw: async (page, at) => {
       // The Board has no state chips now: what waits on the person stands first, with its Needs you word.
       await page.goto("/tasks");
-      // The question and the failed one need an answer; the changes to look at stand under To review.
+      // The failed one has waited longest; the changes to look at stand last.
       const group = (name: string) => tasksPlace(page).getByRole("list", { name }).getByRole("listitem");
-      await expect(tasksPlace(page).getByRole("listitem").first()).toContainText("Promote Popover");
-      await expect(group("Needs you")).toContainText(["Promote Popover", "Nightly dependency audit"]);
-      await expect(group("To review")).toContainText(["Migrate vault login to OPAQUE"]);
-      if (!at.narrow) await expect(page.getByRole("region", { name: /^Waiting for your review/ })).toBeVisible();
+      await expect(tasksPlace(page).getByRole("listitem").first()).toContainText("Nightly dependency audit");
+      await expect(group("Needs you")).toContainText(["Nightly dependency audit", "Promote Popover", "Migrate vault login to OPAQUE"]);
+      if (!at.narrow) await expect(page.getByRole("heading", { name: "Nightly dependency audit", level: 1 })).toBeVisible();
     },
   },
   {
@@ -364,7 +363,7 @@ export const scenes: Scene[] = [
     draw: async (page) => {
       await page.goto("/tasks");
       // One planned task in the Board, its row saying what it needs.
-      await expect(tasksPlace(page).getByRole("listitem").filter({ hasText: "Start it when it looks right" })).toHaveCount(1);
+      await expect(tasksPlace(page).getByRole("listitem").filter({ hasText: "Planned in 3 steps" })).toHaveCount(1);
     },
   },
   {
@@ -426,8 +425,9 @@ export const scenes: Scene[] = [
     sizes: ["phone", "desktop", "medium"],
     draw: async (page) => {
       await page.goto("/tasks");
-      // One of the 200 is in Done, which is shut.
-      await expect(tasksPlace(page).getByRole("listitem")).toHaveCount(199);
+      // Most of the 200 are in Done, which is shut; the line under the list says it's cut.
+      await expect(tasksPlace(page).getByRole("listitem")).toHaveCount(6);
+      await expect(tasksPlace(page).getByText("Showing the newest 200.")).toBeVisible();
     },
   },
   {

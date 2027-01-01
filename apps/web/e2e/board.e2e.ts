@@ -3,7 +3,7 @@ import { recapOf, STATE_LOOK, workStateOf, type TaskView } from "@warpcore/contr
 import { expectNoBlockingViolations } from "./support/axe";
 
 /**
- * TX6 (T1.5): the Board. Tasks at `/tasks`, All, grouped by attention: every row shows the state's icon, a
+ * TX6 (T1.5): the Board. Tasks at `/tasks`, All, in Home's groups: every row shows the state's icon, a
  * headline and its line (what it needs, or what happened). At four layouts in both themes, axe clean. Against a
  * fake API; the API's own tests cover how a task's state is derived. Runs in CI, never on Windows.
  */
@@ -94,24 +94,24 @@ for (const viewport of VIEWPORTS) {
       test("groups tasks by attention, what needs you first, with Done shut", async ({ page }) => {
         await open(page, theme);
         const groups = await page.locator("[data-board-group]").evaluateAll((els) => els.map((el) => el.getAttribute("data-board-group")));
-        expect(groups).toEqual(["waiting_on_you", "working", "ready", "quiet", "done"]);
+        expect(groups).toEqual(["needs", "working", "coming", "done"]);
         // Done is shut until opened (D.1): its rows aren't on screen.
         await expect(page.locator(`[data-board-group="done"] [data-task]`)).toHaveCount(0);
-        await expect(page.locator(`[data-board-group="waiting_on_you"] [data-task]`)).toHaveCount(2);
+        await expect(page.locator(`[data-board-group="needs"] [data-task]`)).toHaveCount(3);
       });
 
       test("every row shows an icon, a headline and its line, and the page is axe clean", async ({ page }) => {
         await open(page, theme);
         const rows = page.locator("[data-board-group] [data-task]");
-        // Six on screen: Done (the applied one) is shut; a task done with no changes reads as Quiet.
-        await expect(rows).toHaveCount(6);
+        // Five on screen: the two done ones are in Done, which is shut.
+        await expect(rows).toHaveCount(5);
         const missing = await rows.evaluateAll((els) =>
           els
             .map((el) => ({
               id: el.getAttribute("data-task"),
               icon: Boolean(el.querySelector('[data-slot="list-row-leading"] [aria-label]')),
               headline: (el.querySelector('[data-slot="list-row-title"]')?.textContent ?? "").trim().length > 0,
-              // A phone's quiet row says it on its one meta line (page review, Board on a phone).
+              // What happened stands under the title, at every size.
               line: (el.querySelector('[data-slot="list-row-detail"], [data-slot="list-row-meta"]')?.textContent ?? "").trim().length > 0,
             }))
             .filter((r) => !r.icon || !r.headline || !r.line),

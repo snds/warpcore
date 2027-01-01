@@ -113,7 +113,7 @@ test.describe("on a laptop", () => {
     const fake = newFake(baseTask({ state: "working", progress: { step: 1, of: 2 }, elapsedMs: 12_000 }));
     askQuestion(fake);
     await open(page, "/tasks", fake);
-    await row(page).first().getByRole("link", { name: "Say hello" }).click();
+    await row(page).first().getByRole("link", { name: "Say hello", exact: true }).click();
     const prompt = detail(page).getByRole("group", { name: "Question" });
     await expect(prompt).toContainText("Can I install vitest?");
     await expect(prompt).toContainText(/Question · denies in 2\d:\d\d/);
@@ -163,7 +163,7 @@ test.describe("on a laptop", () => {
     await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
     expect(fake.sent).toEqual([]);
     await page.goto("/tasks");
-    await row(page).first().getByRole("link", { name: "Say hello" }).click();
+    await row(page).first().getByRole("link", { name: "Say hello", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/tasks/${TASK}$`));
     await expect(detail(page).getByRole("button", { name: "Start" })).toBeVisible();
   });
@@ -183,18 +183,16 @@ for (const [name, width, height] of [
       await expect(row(page)).toHaveCount(1);
       // The row says what the task is, whose it is, and that it waits.
       await expect(row(page).first()).toContainText("Say hello");
-      // A phone's quiet row: what it needs, no chat title or alias (page review, Board on a phone).
-      if (width < 600) await expect(row(page).first()).not.toContainText("Coding");
-      else {
-        await expect(row(page).first()).toContainText("Repo work · Coding");
-        await expect(row(page).first()).toContainText("Needs you");
-      }
+      // What it asks, and the way to answer; no chat title or alias (design check decision 3).
+      await expect(row(page).first()).toContainText("Can I install vitest?");
+      await expect(row(page).first().getByRole("link", { name: "Answer: Say hello" })).toBeVisible();
+      await expect(row(page).first()).not.toContainText("Coding");
       await expect(tasksNav(page)).toHaveAttribute("aria-current", "page");
       await expect(attention(page)).toHaveCount(1);
       const scrolls = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
       expect(scrolls).toBe(false);
 
-      await row(page).first().getByRole("link", { name: "Say hello" }).click();
+      await row(page).first().getByRole("link", { name: "Say hello", exact: true }).click();
       await expect(page).toHaveURL(new RegExp(`/tasks/${TASK}$`));
       // A pushed screen on a phone has no row of sections, as the design draws it. The sidebar keeps Tasks marked.
       if (width >= 600) await expect(tasksNav(page)).toHaveAttribute("aria-current", "page");
@@ -259,7 +257,7 @@ for (const theme of ["light", "dark"] as const) {
         const fake = newFake(baseTask());
         askQuestion(fake);
         await open(page, "/tasks", fake);
-        await row(page).first().getByRole("link", { name: "Say hello" }).click();
+        await row(page).first().getByRole("link", { name: "Say hello", exact: true }).click();
         await expect(page.locator("[data-prompt]").filter({ hasText: "Can I install vitest?" }).first()).toBeVisible();
         // Not waiting on animations: a live orb's pulse never ends.
         await page.evaluate(() => document.fonts.ready);
@@ -354,7 +352,7 @@ const ENDED_STATES: [string, Record<string, unknown>, (page: Page, fake: Fake) =
       await changes.getByRole("button", { name: "hello.txt" }).click();
       await expect(changes.getByRole("region", { name: "Diff of hello.txt" })).toContainText("hi");
       await expect(page.getByRole("button", { name: /^(Reject|Approve|Open pull request|Push to)/ })).toHaveCount(0);
-      await expect(page.getByRole("button", { name: "Ask again" })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
     },
   ],
   [
@@ -418,23 +416,23 @@ for (const theme of ["light", "dark"] as const) {
 
 test.describe("a task that stopped or failed", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
-  test("Ask again opens a new chat with its words and its repo, and sends nothing", async ({ page }) => {
+  test("Try again opens a new chat with its words and its repo, and sends nothing", async ({ page }) => {
     const fake = newFake(baseTask({ state: "failed", outcome: "It reached its spend cap.", instructions: "Say hello\n- add hello.txt\n- tidy the README" }));
     await open(page, `/tasks/${TASK}`, fake);
-    await detail(page).getByRole("button", { name: "Ask again" }).click();
+    await detail(page).getByRole("button", { name: "Try again" }).click();
     await expect(page).toHaveURL(/\/new$/);
     await expect(page.getByRole("textbox", { name: "Message" })).toHaveValue("Say hello\n- add hello.txt\n- tidy the README");
     await expect(page.getByRole("button", { name: "Repo: snds/hello, main" })).toBeVisible();
     expect(fake.sent).toEqual([]);
   });
 
-  test("on a phone, Open chat and Ask again stand in the bottom row", async ({ page }) => {
+  test("on a phone, Open chat and Try again stand in the bottom row", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const fake = newFake(baseTask({ state: "stopped", outcome: "Stopped." }));
     await open(page, `/tasks/${TASK}`, fake);
     const bottom = page.locator('[data-slot="app-frame-bottom-row"]');
     await expect(bottom.getByRole("button", { name: "Open chat" })).toBeVisible();
-    await bottom.getByRole("button", { name: "Ask again" }).click();
+    await bottom.getByRole("button", { name: "Try again" }).click();
     await expect(page).toHaveURL(/\/new$/);
     await expect(page.getByRole("textbox", { name: "Message" })).toHaveValue(/^Say hello/);
   });
@@ -526,12 +524,12 @@ test.describe("one primary per screen, on a laptop", () => {
 
     fake.task = baseTask({ state: "failed", outcome: "It reached its spend cap." });
     await page.goto(`/tasks/${TASK}`);
-    await expect(page.getByRole("button", { name: "Ask again" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Try again", exact: true })).toBeVisible();
     await expect(primaries(page)).toHaveCount(1);
 
     fake.task = baseTask({ state: "planned", plan: ["Write it"] });
     await page.goto(`/tasks/${TASK}`);
-    await expect(page.getByRole("button", { name: "Start" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Start", exact: true })).toBeVisible();
     await expect(primaries(page)).toHaveCount(1);
   });
 });
@@ -545,13 +543,13 @@ test.describe("one solid action with another task waiting, on a laptop", () => {
     await anotherWaits(page, fake);
     await page.reload();
     await expect(page.locator('[data-slot="needs-you"]').filter({ hasText: "Tidy the docs" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Start" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Start", exact: true })).toBeVisible();
     await expect(solids(page)).toHaveCount(1);
 
-    // An ended task's Ask again, the same.
+    // An ended task's Try again, the same.
     fake.task = baseTask({ state: "failed", outcome: "It reached its spend cap." });
     await page.goto(`/tasks/${TASK}`);
-    await expect(page.getByRole("button", { name: "Ask again" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Try again", exact: true })).toBeVisible();
     await expect(solids(page)).toHaveCount(1);
   });
 });
@@ -644,38 +642,60 @@ async function swipeRow(page: Page, title: string, dx: number, from?: number) {
   );
   return row;
 }
-const chip = (page: Page, name: string) => place(page).getByRole("radiogroup", { name: "Project" }).getByRole("radio", { name: new RegExp(`^${name}`) });
+/** Done is shut until it's opened, so LIST shows five of its six. */
+const openDone = (page: Page) => place(page).getByRole("button", { name: /^Done/ }).click();
+async function pick(page: Page, menu: RegExp, item: string) {
+  await place(page).getByRole("button", { name: menu }).click();
+  // A menu on a laptop, a sheet on a phone.
+  await page.getByRole("menuitemradio", { name: item }).or(page.getByRole("dialog").getByRole("radio", { name: item })).click();
+}
 
 test.describe("the list, on a laptop", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
   test("the Board starts with its list, what needs you first, and each row names its project", async ({ page }) => {
     await openList(page, "/tasks", LIST);
+    await expect(row(page)).toHaveCount(5);
+    await openDone(page);
     await expect(row(page)).toHaveCount(6);
     // Page review (2026-11-28): no counts line and no second title on a laptop, and no New task: work is asked for in a chat.
     await expect(place(page).getByText("2 running · 2 waiting on you · 1 planned", { exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "New task" })).toHaveCount(0);
-    // What waits first, the one waiting longest at the top; then the newest change.
-    expect(await row(page).getByRole("link").allInnerTexts()).toEqual(["Question thing", "Review thing", "Done thing", "Running thing", "Planned thing", "Paused thing"]);
-    await expect(row(page).first()).toContainText("Hello · Repo work");
+    // Home's groups: what waits first, then what runs, what's planned, and what's done.
+    expect(await row(page).locator('[data-slot="list-row-title"]').allInnerTexts()).toEqual(["Question thing", "Review thing", "Running thing", "Paused thing", "Planned thing", "Done thing"]);
+    await expect(row(page).first()).toContainText("Hello");
   });
 
-  test("the project chips pick one project's tasks, with how many wait on you; one with none says so", async ({ page }) => {
+  test("the filter picks one project's work; one with none says so, and its token takes the filter off", async ({ page }) => {
     await openList(page, "/tasks", LIST);
-    await expect(chip(page, "All projects")).toHaveAttribute("aria-checked", "true");
-    await expect(chip(page, "Hello")).toContainText("2");
-    await chip(page, "Quiet").click();
+    await pick(page, /^Filter/, "Quiet");
     await expect(row(page)).toHaveCount(0);
     await expect(place(page).getByText("Nothing here yet")).toBeVisible();
-    await chip(page, "Hello").click();
-    await expect(row(page)).toHaveCount(6);
-    await chip(page, "All projects").click();
-    await expect(row(page)).toHaveCount(6);
+    await expectNoBlockingViolations(page);
+    await pick(page, /^Filter/, "Hello");
+    await expect(row(page)).toHaveCount(5);
+    await place(page).getByRole("button", { name: "Remove Hello" }).click();
+    await expect(place(page).getByRole("button", { name: "Filter", exact: true })).toBeVisible();
+    await expect(row(page)).toHaveCount(5);
+  });
+
+  test("the sort orders each group, and the groups stay", async ({ page }) => {
+    await openList(page, "/tasks", LIST);
+    await pick(page, /^Sort by/, "Recent");
+    await expect(place(page).getByRole("button", { name: "Sort by: Recent" })).toBeVisible();
+    expect(await row(page).locator('[data-slot="list-row-title"]').allInnerTexts()).toEqual(["Review thing", "Question thing", "Running thing", "Paused thing", "Planned thing"]);
+  });
+
+  test("failed work needs you, says why, and Try again opens a new chat with its words", async ({ page }) => {
+    await openList(page, "/tasks", [...LIST, baseTask({ id: listId(7), title: "Failed thing", instructions: "Fix the failed thing", state: "failed", outcome: "It reached its spend cap.", updatedAt: ago(60) })]);
+    await expect(place(page).getByRole("list", { name: "Needs you" }).getByRole("listitem").first()).toContainText("Failed thing");
+    await row(page).first().getByRole("button", { name: "Try again: Failed thing" }).click();
+    await expect(page.getByRole("textbox", { name: "Message" })).toHaveValue("Fix the failed thing");
   });
 
   test("the first row stands beside the list on arrival, marked current, with no way back and no focus taken", async ({ page }) => {
     const fake = await openList(page, "/tasks", LIST);
-    await expect(row(page).first().getByRole("link")).toHaveAttribute("aria-current", "true");
+    await expect(row(page).first().getByRole("link", { name: "Question thing", exact: true })).toHaveAttribute("aria-current", "true");
     await expect(detail(page).getByRole("heading", { name: "Question thing" })).toBeVisible();
     await expect(page).toHaveURL(/\/tasks$/);
     await expect(detail(page).getByRole("button", { name: /^Back/ })).toHaveCount(0);
@@ -691,7 +711,7 @@ test.describe("the list, on a laptop", () => {
 
   test("a row's menu has Open, Open chat and Stop, by keyboard; Stop is one press", async ({ page }) => {
     const fake = await openList(page, "/tasks", LIST);
-    const link = row(page).filter({ hasText: "Running thing" }).getByRole("link");
+    const link = row(page).filter({ hasText: "Running thing" }).getByRole("link", { name: "Running thing", exact: true });
     await link.focus();
     await page.keyboard.press("Shift+F10");
     const menu = page.getByRole("menu");
@@ -699,7 +719,7 @@ test.describe("the list, on a laptop", () => {
     await menu.getByRole("menuitem", { name: "Stop" }).press("Enter");
     await expect.poll(() => fake.sent).toEqual([`stop ${listId(2)}`]);
     // A plan's menu ends with Cancel work, which asks first, focus on Cancel.
-    await row(page).filter({ hasText: "Planned thing" }).getByRole("link").click({ button: "right" });
+    await row(page).filter({ hasText: "Planned thing" }).getByRole("link", { name: "Planned thing", exact: true }).click({ button: "right" });
     await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText(["Open", "Open chat", "Cancel work"]);
     await page.getByRole("menuitem", { name: "Cancel work" }).click();
     const ask = page.getByRole("alertdialog", { name: "Cancel this work?" }).or(page.getByRole("dialog", { name: "Cancel this work?" }));
@@ -718,11 +738,11 @@ test.describe("the list, on a laptop", () => {
 
   test("a read that fails keeps the last list under a Banner with Try again", async ({ page }) => {
     const fake = await openList(page, "/tasks", LIST);
-    await expect(row(page)).toHaveCount(6);
+    await expect(row(page)).toHaveCount(5);
     fake.failing = true;
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await expect(place(page).getByRole("alert").filter({ hasText: "Couldn't load the work" })).toBeVisible();
-    await expect(row(page)).toHaveCount(6);
+    await expect(row(page)).toHaveCount(5);
     fake.failing = false;
     await place(page).getByRole("button", { name: "Try again" }).click();
     await expect(place(page).getByRole("alert")).toHaveCount(0);
@@ -765,15 +785,16 @@ test.describe("the list, on a phone", () => {
 
   test("every swipe action is in the row's menu, reached by keyboard", async ({ page }) => {
     const fake = await openList(page, "/tasks", LIST);
-    await row(page).filter({ hasText: "Review thing" }).getByRole("link").focus();
+    await row(page).filter({ hasText: "Review thing" }).getByRole("link", { name: "Review thing", exact: true }).focus();
     await page.keyboard.press("Shift+F10");
     await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText(["Review", "Stop", "Open", "Open chat"]);
     await page.keyboard.press("Escape");
-    await row(page).filter({ hasText: "Planned thing" }).getByRole("link").focus();
+    await row(page).filter({ hasText: "Planned thing" }).getByRole("link", { name: "Planned thing", exact: true }).focus();
     await page.keyboard.press("ContextMenu");
     await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText(["Plan", "Cancel work", "Open", "Open chat"]);
     await page.keyboard.press("Escape");
     // An ended task's swipe is Delete, which asks first.
+    await openDone(page);
     await row(page).filter({ hasText: "Done thing" }).getByRole("link").focus();
     await page.keyboard.press("Shift+F10");
     await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText(["Delete", "Open", "Open chat"]);
@@ -783,7 +804,7 @@ test.describe("the list, on a phone", () => {
 
   test("a pull reads the list again; the head has no Check again", async ({ page }) => {
     const fake = await openList(page, "/tasks", LIST);
-    await expect(row(page)).toHaveCount(6);
+    await expect(row(page)).toHaveCount(5);
     await expect(place(page).getByRole("button", { name: "Check again" })).toHaveCount(0);
     const before = fake.reads;
     await pullToRefresh(page);
@@ -798,7 +819,7 @@ for (const theme of ["light", "dark"] as const) {
   ] as const) {
     test.describe(`list states, axe, ${theme}, ${name}`, () => {
       test.use({ viewport: { width, height } });
-      for (const [state, tasks, chipName] of [
+      for (const [state, tasks, only] of [
         ["the list", LIST, null],
         ["a project with nothing", LIST, "Quiet"],
         ["no tasks", [], null],
@@ -806,7 +827,7 @@ for (const theme of ["light", "dark"] as const) {
         test(`${state} finds nothing serious`, async ({ page }) => {
           await page.addInitScript((t) => localStorage.setItem("warpcore.theme", t), theme);
           await openList(page, "/tasks", [...tasks]);
-          if (chipName) await chip(page, chipName).click();
+          if (only) await pick(page, /^Filter/, only);
           await expect(place(page)).toBeVisible();
           await page.evaluate(() => document.fonts.ready);
           await expectNoBlockingViolations(page);
@@ -814,12 +835,12 @@ for (const theme of ["light", "dark"] as const) {
       }
 
       if (width >= 1024)
-        test("a running task, selected, keeps its live status word readable", async ({ page }) => {
+        test("a running task, selected, keeps its project and time readable", async ({ page }) => {
           await page.addInitScript((t) => localStorage.setItem("warpcore.theme", t), theme);
           await openList(page, `/tasks/${listId(2)}`, [...LIST]);
           const selected = place(page).locator('[data-slot="list-row"][data-selected]');
           await expect(selected).toContainText("Running thing");
-          await expect(selected.locator('[data-slot="list-row-status"]')).toContainText("Running");
+          await expect(selected.locator('[data-slot="list-row-status"]')).toContainText("Hello · 1 min");
           await page.mouse.move(0, 0);
           await page.evaluate(() => document.fonts.ready);
           await expectNoBlockingViolations(page);

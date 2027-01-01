@@ -45,7 +45,7 @@ export function TaskRow({
   /** A plain click opens it here (Home's sheet) instead of at `href`; a new tab or window still goes to `href`. */
   onOpen?: () => void;
   /**
-   * The page review's row (Home, Board on a phone): the state's icon in front, then `<project> · running 4 min`,
+   * The page review's row (Home): the state's icon in front, then `<project> · running 4 min`,
    * with no status words, run clock or bar of steps (shared fixes 3 and 9: no counts or mono numbers).
    */
   quiet?: boolean;
@@ -63,7 +63,7 @@ export function TaskRow({
         onOpen();
       }
     : undefined;
-  const leading = look ? <Icon name={look.icon as IconName} label={look.label} tone={look.tone === "danger" ? "destructive" : look.tone === "neutral" || look.tone === "muted" ? "muted" : undefined} /> : undefined;
+  const leading = look && <StateMark look={look} />;
   if (quiet) {
     return (
       <ListRow
@@ -75,7 +75,7 @@ export function TaskRow({
         onClick={onClick}
         title={task.title}
         // What happened, or what it needs, when the server says it; else the state in a few words.
-        meta={metaLine(project, recapLine(work?.recap.needsYou ?? work?.recap.happened, taskStatusWord(task)) ?? quietState(task))}
+        meta={metaLine(project, task.state === "failed" ? happened(task) : (recapLine(work?.recap.needsYou ?? work?.recap.happened, taskStatusWord(task)) ?? quietState(task)))}
         data-work={work?.state}
         leading={leading}
         badge={work?.unread ? <Badge tone="neutral">New</Badge> : undefined}
@@ -113,6 +113,17 @@ export function TaskRow({
       progress={steps ? { value: Math.max(0, steps.step - 1), min: 0, max: steps.of } : undefined}
     />
   );
+}
+
+type Look = (typeof STATE_LOOK)[keyof typeof STATE_LOOK];
+export const StateMark = ({ look }: { look: Look }) => <Icon name={look.icon as IconName} label={look.label} tone={look.tone === "danger" ? "destructive" : look.tone === "neutral" || look.tone === "muted" ? "muted" : undefined} />;
+
+/** What happened, in the server's words: why it failed, what it asks, the step it's on. The state's word until the server says. */
+export function happened(task: TaskView): ReactNode {
+  if (task.stopping) return "Stopping";
+  if (task.state === "needs_you" && task.waiting?.kind === "question") return task.waiting.question;
+  const words = task.work?.recap.happened ?? taskStatusWord(task);
+  return task.state === "failed" ? <span className="text-critical-text">{words}</span> : words;
 }
 
 /** The row's line under its meta, unless it only says the state again ("Stopped." under "Stopped"). */

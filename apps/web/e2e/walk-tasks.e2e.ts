@@ -14,17 +14,18 @@ test.use({ viewport: { width: 1440, height: 900 } });
 test("TASK-SCR-tasks.1: see every task by state", async ({ page }) => {
   await openList(page, "/tasks", LIST);
   const w = walk("SCR-tasks", "TASK-SCR-tasks.1");
-  // Every task is on the Board on arrival, what waits on the person first.
-  await expect(row(page)).toHaveCount(LIST.length);
+  // Every task is on the Board on arrival, what waits on the person first; Done says how many it holds.
+  await expect(row(page)).toHaveCount(LIST.length - 1);
+  await expect(place(page).getByRole("heading", { name: "Done 1" })).toBeVisible();
   await expect(row(page).first()).toContainText("Question thing");
-  for (const title of ["Review thing", "Running thing", "Planned thing", "Paused thing", "Done thing"]) await expect(place(page)).toContainText(title);
+  for (const title of ["Review thing", "Running thing", "Planned thing", "Paused thing"]) await expect(place(page)).toContainText(title);
   w.done();
 });
 
 test("TASK-SCR-tasks.2: open the one that needs me", async ({ page }) => {
   await openList(page, "/tasks", LIST);
   const w = walk("SCR-tasks", "TASK-SCR-tasks.2");
-  await w.click(row(page).first().getByRole("link", { name: "Question thing" }));
+  await w.click(row(page).first().getByRole("link", { name: "Question thing", exact: true }));
   await expect(page).toHaveURL(new RegExp(`/tasks/${listId(4)}$`));
   await expect(detail(page)).toContainText("Can I install vitest?");
   w.done();

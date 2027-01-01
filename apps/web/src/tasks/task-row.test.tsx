@@ -1,8 +1,8 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { recapOf, STATE_LOOK, workStateOf, type AttentionGroup, type TaskView } from "@warpcore/contracts";
+import { recapOf, STATE_LOOK, workStateOf, type TaskView } from "@warpcore/contracts";
+import { BoardRow } from "./board-row";
 import { TaskRow, taskStatusWord } from "./task-row";
-import { boardGroups } from "./tasks-place";
 import { rowTime } from "../shell/format";
 
 afterEach(cleanup);
@@ -151,15 +151,34 @@ describe("a row on the Board (T1.5)", () => {
   });
 });
 
-describe("the Board's groups (T1.5)", () => {
-  it("puts what needs you first, keeps only groups with tasks, in the list's own order", () => {
-    const mk = (id: string, group: AttentionGroup) => ({ ...task({ id }), work: { state: "quiet", group, recap: { state: "quiet", headline: "x", happened: null, needsYou: null }, unread: false } }) as TaskView;
-    const groups = boardGroups([mk("a", "quiet"), mk("b", "waiting_on_you"), mk("c", "done"), mk("d", "waiting_on_you")]);
-    expect(groups.map((g) => [g.group, g.tasks.map((t) => t.id)])).toEqual([
-      ["waiting_on_you", ["b", "d"]],
-      ["quiet", ["a"]],
-      ["done", ["c"]],
-    ]);
+describe("a Board row says what happened (design check decision 3)", () => {
+  const withWork = (over: Partial<TaskView>): TaskView => {
+    const base = task(over);
+    const state = workStateOf(base);
+    return { ...base, work: { state, group: STATE_LOOK[state].group, recap: recapOf(base), unread: false } };
+  };
+  const lineOf = (over: Partial<TaskView>) => {
+    render(<BoardRow task={withWork(over)} project="warpcore" phone={false} href="/tasks/x" />);
+    const text = row().querySelector('[data-slot="list-row-meta"]')?.textContent;
+    cleanup();
+    return text;
+  };
+
+  it("with the reason, the question, the changes, the step, or the plan", () => {
+    expect(lineOf({ state: "failed", outcome: "It reached its spend cap." })).toBe("It reached its spend cap.");
+    expect(lineOf({ state: "needs_you", waiting: { kind: "question", question: "Which branch?", permission: false, expiresInMs: 60_000 } })).toBe("Which branch?");
+    expect(lineOf({ state: "needs_you", waiting: { kind: "proposal", summary: "", files: [{ path: "a", change: "added" }], applyBlocked: null, applyAs: null } })).toBe("Changed 1 file");
+    expect(lineOf({ state: "working", plan: ["Read", "Test"], progress: { step: 2, of: 2 } })).toBe("Step 2 of 2: Test");
+    expect(lineOf({ state: "planned" })).toBe("Planned in 1 step");
+    expect(lineOf({ state: "working", stopping: true })).toBe("Stopping");
+  });
+
+  it("names its project and when at the row's end, and on a line of its own on a phone", () => {
+    const { rerender } = render(<BoardRow task={withWork({ state: "working", elapsedMs: 252_000 })} project="warpcore" phone={false} href="/tasks/x" />);
+    expect(row().querySelector('[data-slot="list-row-status"]')).toHaveTextContent("warpcore · 4 min");
+    rerender(<BoardRow task={withWork({ state: "working", elapsedMs: 252_000 })} project="warpcore" phone href="/tasks/x" />);
+    expect(row().querySelector('[data-slot="list-row-status"]')).toBeNull();
+    expect(row().querySelector('[data-slot="list-row-detail"]')).toHaveTextContent("warpcore · 4 min");
   });
 });
 

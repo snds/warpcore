@@ -36,7 +36,7 @@ assumptions:
     test_by: 2027-02-28
     status: open
   - id: ASM-0005
-    statement: Six attention groups, with unread kept separate, are enough to triage a day's work
+    statement: Four attention groups, with unread kept separate, are enough to triage a day's work
     owner: Sean
     test_method: Sean logs a week of triage with the Board; any item he could not place in a group is a miss
     sample: Sean, one working week of triage (5 days)

@@ -50,4 +50,4 @@ The task that needs Sean is opened in two taps, checked 2027-01-31.
 
 ## Why it's built this way
 
-- **Six attention groups with unread kept separate.** Because: Our guess, not tested yet: "Six attention groups, with unread kept separate, are enough to triage a day's work" (ASM-0005)
+- **Home's four groups (Needs you, Working, Coming up, Done) with unread kept separate. Failed work needs you (Sean, 2027-01-01, design check decision 3).** Because: Our guess, not tested yet: "Four attention groups, with unread kept separate, are enough to triage a day's work" (ASM-0005)
