@@ -1,4 +1,4 @@
-import { ProjectsResponse, SkillsRepoResponse, type Project, type TaskRepo } from "@warpcore/contracts";
+import { COMBINE_WORDS, combineRequest, ProjectsResponse, skillNames, SkillsRepoResponse, type Project, type TaskRepo } from "@warpcore/contracts";
 
 /**
  * Ask from another app (Synapse tray design G9, approved 2026-11-28): Synapse keeps no chats, so its Ask opens
@@ -8,7 +8,8 @@ import { ProjectsResponse, SkillsRepoResponse, type Project, type TaskRepo } fro
  *
  * `make=note` or `make=skill`, with `about=…`, asks for a draft instead (Synapse's parts move here, approved
  * 2026-12-31). The box gets the request in the person's own voice, and the chat works in the repo their workspace is
- * kept in, so what's written waits as changes to approve, like any other work in a repo. `q` is then what to work from. This module loads only when a link asked
+ * kept in, so what's written waits as changes to approve, like any other work in a repo. `q` is then what to work from.
+ * `make=combine`, with `skills=one,two`, asks for one skill from those (canvas approved 2026-12-31). This module loads only when a link asked
  * (`ASK_HELD`), so the first screen doesn't carry it.
  */
 /** Longest question taken from a link: the rest is left out, so an address can't fill the box without end. */
@@ -17,18 +18,24 @@ export const ASK_MAX = 8_000;
 /** Longest subject of a draft. */
 export const ABOUT_MAX = 120;
 
-export type DraftAsk = { kind: "note" | "skill"; about: string };
+export type DraftAsk = { kind: "note" | "skill"; about: string } | { kind: "combine"; skills: string[] };
 export type AskLink = { draft: string; project: string | null; make: DraftAsk | null };
 
 /** What a link asks to have drafted. Its subject is one plain line, so it can't pass for more of the request. */
 function draftAsk(query: URLSearchParams): DraftAsk | null {
   const kind = query.get("make");
+  if (kind === "combine") {
+    const skills = skillNames(query.get("skills") ?? "");
+    return skills && { kind, skills };
+  }
   const about = (query.get("about") ?? "").replace(/[\s"“”]+/g, " ").trim().slice(0, ABOUT_MAX).trim();
   return (kind === "note" || kind === "skill") && about ? { kind, about } : null;
 }
 
 /** The request, as the person would put it. With no repo to write in, the draft is shown in the chat. */
-export function draftWords({ kind, about }: DraftAsk, inRepo: boolean): string {
+export function draftWords(ask: DraftAsk, inRepo: boolean): string {
+  if (ask.kind === "combine") return combineRequest(COMBINE_WORDS, ask.skills);
+  const { kind, about } = ask;
   return [
     kind === "note" ? `Draft a note about "${about}" for my workspace.` : `Make a skill for "${about}" in my workspace.`,
     `Use only what my workspace already knows, and name the files it came from. If it knows nothing about this, say so and change nothing.`,
@@ -41,8 +48,9 @@ export function draftWords({ kind, about }: DraftAsk, inRepo: boolean): string {
 /** What a link puts in the box, and the project it names, or null when it asks nothing. */
 export function askLink(search: string): AskLink | null {
   const query = new URLSearchParams(search);
-  const q = (query.get("q") ?? "").trim().slice(0, ASK_MAX);
   const make = draftAsk(query);
+  // Two skills say all there is to work from.
+  const q = make?.kind === "combine" ? "" : (query.get("q") ?? "").trim().slice(0, ASK_MAX);
   if (!q && !make) return null;
   const from = (query.get("from") ?? "").trim().slice(0, 40);
   const quoted = q

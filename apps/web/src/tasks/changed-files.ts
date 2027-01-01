@@ -34,7 +34,8 @@ export function approveConsequence(applyAs: "push" | "pull_request" | null, base
 }
 
 /** What approving does, as the server says (decisions §12): push to the task's base branch, open a pull request, or just Approve. */
-export function approveWord(applyAs: "push" | "pull_request" | null, baseRef: string): string {
+export function approveWord(applyAs: "push" | "pull_request" | null, baseRef: string, combines?: readonly string[]): string {
+  if (combines) return "Use this skill";
   if (applyAs === "push") return `Push to ${baseRef}`;
   if (applyAs === "pull_request") return "Open pull request";
   return "Approve";

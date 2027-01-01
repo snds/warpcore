@@ -621,6 +621,7 @@ export * from "./sources";
 export * from "./skill-sources";
 
 export * from "./tasks";
+export * from "./combine";
 export * from "./spend";
 export * from "./usage";
 export * from "./monitor";

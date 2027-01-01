@@ -252,6 +252,10 @@ export const TaskView = z.object({
   /** How it ended, in a line: its summary, why it failed, or what was decided. */
   outcome: z.string().nullable(),
   resolution: z.enum(["rejected", "applied"]).nullable(),
+  /** The skills this work makes one of (combine.ts). */
+  combines: z.array(z.string()).optional(),
+  /** What it changed was put back as it was, after it was approved. */
+  undone: z.boolean().optional(),
   /** Where accepted changes went: the commit pushed, or the pull request opened. */
   resultUrl: z.string().url().nullable().default(null),
   /** Null when this server isn't connected to Synapse. */
@@ -277,6 +281,7 @@ export const TaskLifecycleEvent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("stopped") }),
   z.object({ type: z.literal("rejected") }),
   z.object({ type: z.literal("applied") }),
+  z.object({ type: z.literal("undone") }),
   z.object({ type: z.literal("note"), message: z.string() }),
   /** inf-10: held for a game, moved off the desktop's model to `alias`, or let go on after one. */
   z.object({ type: z.literal("gaming"), how: z.enum(["paused", "migrated", "resumed"]), alias: z.string().optional() }),

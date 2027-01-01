@@ -1,7 +1,7 @@
 import { lazy, memo, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { aliasLabel } from "./auto-alias";
 import { Button, COPIED_FOR_MS, ChatMessage, Collapsible, CollapsibleContent, CollapsibleTrigger, Icon, IconButton, MetaItem, MetaList, Popover, PopoverContent, PopoverTrigger, type ChatMessageState, type StatusOrbState } from "@unicron/ui";
-import { isLocalModel, type LineNote, type Message } from "@warpcore/contracts";
+import { combineOf, isLocalModel, type LineNote, type Message } from "@warpcore/contracts";
 import { clockTime, meta } from "../shell/format";
 import { useLongPress } from "../shell/long-press";
 import { handoffParts } from "./handoff";
@@ -10,6 +10,7 @@ import { quoteLine, quotedParts, withoutMarks } from "./reply-quote";
 import { modelName, usd } from "./provenance";
 import { ReplyBlocks } from "../artifacts/html-block";
 import { addedExpertsOf, askFormsOf, crewCallsOf, factoryCallOf, goalAddCallOf, goalCallOf, nearMissCallOf, questionCallOf } from "./ask-forms-of";
+import { SkillChips } from "./skill-chips";
 import { SourceChips } from "./source-chips";
 import { ThreadLinks } from "./thread-links";
 import { StreamingText } from "./streaming-text";
@@ -269,6 +270,7 @@ function Bubble({ message, onEdit, onReply, error, retry, onAnswer, askFollowedB
     // A reply (TH.8) shows what it answers as a quote over its words.
     // Stored as a link since pi-desktop's lesson; older messages carry it pasted, and are read back the same.
     const replied = message.replyTo ? { quote: message.replyTo.excerpt, body: message.content, id: message.replyTo.id } : { ...quotedParts(message.content), id: null };
+    const combine = combineOf(message.content);
     const go = replied.id ? () => document.querySelector(`[data-message-id="${replied.id}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" }) : undefined;
     return (
       <ChatMessage
@@ -306,6 +308,11 @@ function Bubble({ message, onEdit, onReply, error, retry, onAnswer, askFollowedB
           <div className="flex flex-col items-start gap-1">
             <AboutLine about={message.about} />
             {message.content}
+          </div>
+        ) : combine ? (
+          <div className="flex flex-col items-start gap-2">
+            {combine.words}
+            <SkillChips skills={combine.skills} />
           </div>
         ) : message.threads ? (
           withoutMarks(message.content)
