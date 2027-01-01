@@ -28,6 +28,10 @@ Something that should happen on a schedule is an automation.
 Synapse can ask for a note or a skill. A new chat opens with the request in its box and your workspace's repo
 picked. Change the words if you like, then send. What's written waits as changes, like any other work.
 
+It can also ask for one skill made from two to four. The card shows the new skill and every line each original lost, with
+the reason. **Put back** returns a line, and **Switch** trades it for the one that won. **Use this skill** saves the new
+one under the first skill's name and puts the originals away, so agents stop using them. **Undo** brings them all back.
+
 ## While it works
 
 A card in the chat says which step it's on. **Stop** ends it in one press. You can leave the chat; the

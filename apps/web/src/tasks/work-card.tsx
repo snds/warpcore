@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AdaptiveMenu, AdaptiveMenuItem, Button, buttonVariants, ConfirmDialog, Icon, IconButton, ListRow, StatusOrb, useAppFrame, type StatusOrbState } from "@unicron/ui";
 import { isTaskActive, type TaskView } from "@warpcore/contracts";
 import type { PullReview } from "@warpcore/contracts/pulls";
@@ -18,6 +18,11 @@ import { useContextControls, useConversationPanel } from "../chat/panel-state";
 import { usePull } from "./pull-review";
 import { ExpertReviews } from "./expert-reviews";
 import { repoPath } from "./task-words";
+import { combineApi, useCombined } from "./combined";
+
+// Only work that makes one skill of two needs them.
+const CombineResult = lazy(() => import("./combine-card").then((m) => ({ default: m.CombineResult })));
+const CombineDone = lazy(() => import("./combine-card").then((m) => ({ default: m.CombineDone })));
 
 /** How many files the card names before it says how many more. */
 const FILES = 3;
@@ -52,6 +57,7 @@ export function WorkCard({ task, onChange }: { task: TaskView; onChange: (task: 
   // Its changes stand beside it, with the same files and buttons: the card says only what it is and how far.
   const shownBeside = proposal !== null && panel.placement === "beside" && panel.open && !full && tab === "changes" && (changes.taskId === null || changes.taskId === task.id);
   const again = <Again task={task} />;
+  const combined = useCombined(task);
 
   // A permission or a hold is the needs-you block's: its keys, its clock and its words.
   if (waiting && !proposal && !(waiting.kind === "question" && !waiting.permission))
@@ -59,6 +65,13 @@ export function WorkCard({ task, onChange }: { task: TaskView; onChange: (task: 
       <TaskBlockHostProvider value={{ onChange, listen: true }}>
         <TaskNeedsYouBlock task={task} />
       </TaskBlockHostProvider>
+    );
+
+  if (task.combines && task.resolution === "applied" && (task.undone || (combined && (!task.resultUrl?.includes("/pull/") || pull?.state === "merged"))))
+    return (
+      <Suspense fallback={null}>
+        <CombineDone task={task} combined={combined ?? null} onChange={onChange} />
+      </Suspense>
     );
 
   let body: ReactNode = null;
@@ -88,13 +101,15 @@ export function WorkCard({ task, onChange }: { task: TaskView; onChange: (task: 
     );
   } else if (waiting?.kind === "question") {
     const choices = waiting.choices ?? [];
+    const shownChoices = task.combines ? choices.map(sourced) : choices.map(({ label }): { label: string; what?: string } => ({ label }));
     body =
       choices.length > 1 ? (
         // Lines up with the card's title, as the rest of its body does.
         <div className="-mx-3 -my-3">
           <QuestionCard
-            question={{ question: waiting.question, choices, recommended: choices.find((it) => it.recommended)?.label }}
-            onChoose={(label) => answer(label)}
+            question={{ question: waiting.question, choices: shownChoices, recommended: shownChoices[choices.findIndex((it) => it.recommended)]?.label }}
+            asList={shownChoices.some((it) => it.what)}
+            onChoose={(label) => answer(choices[shownChoices.findIndex((it) => it.label === label)]?.label ?? label)}
             // What's typed is a message like any other here, and goes to the agent.
             onElse={() => setAnswering({ sessionId: null, callId: `${task.id}:${task.updatedAt}`, question: waiting.question })}
           />
@@ -102,9 +117,9 @@ export function WorkCard({ task, onChange }: { task: TaskView; onChange: (task: 
       ) : (
         <p className="type-ui-emphasis whitespace-pre-wrap wrap-anywhere">{waiting.question}</p>
       );
-  } else if (proposal && !shownBeside) {
-    const word = approveWord(proposal.applyAs, task.repo?.baseRef ?? "");
-    body = files.length > 0 && (
+  } else if (proposal && (!shownBeside || combined)) {
+    const word = approveWord(proposal.applyAs, task.repo?.baseRef ?? "", task.combines);
+    const list = files.length > 0 && (
       <div role="list" aria-label="Changed files" className="flex flex-col overflow-hidden rounded-md rule-box">
         {files.slice(0, FILES).map((file) => (
           <FileLine key={file.path} file={file} name={shortName(file.path, files)} onClick={() => showChanges(task.id, file.path)} after={<RowChevron />} />
@@ -112,16 +127,28 @@ export function WorkCard({ task, onChange }: { task: TaskView; onChange: (task: 
         {files.length > FILES && <ListRow role="listitem" size={phone ? "compact" : "default"} title={counted(files.length - FILES, "more file")} onClick={() => showChanges(task.id)} action={<RowChevron />} />}
       </div>
     );
-    foot = (
+    body = combined ? (
+      <Suspense fallback={null}>
+        <CombineResult task={task} combined={combined} busy={busy !== null} onRead={() => showChanges(task.id)} onMove={(change) => void act("move", () => combineApi.change(task.id, change))} />
+      </Suspense>
+    ) : combined === undefined ? null : list;
+    // On a phone the skill's own row reads it, so there's room to discard.
+    const stacked = phone && Boolean(combined);
+    const see = (
+      <Button size="sm" variant={combined ? "secondary" : "default"} onClick={() => showChanges(task.id)}>
+        See the changes
+      </Button>
+    );
+    // What it leaves out stays said here; the buttons are beside it.
+    foot = !shownBeside && (
       <>
-        <Button size="sm" onClick={() => showChanges(task.id)}>
-          See the changes
-        </Button>
-        <Button variant="secondary" size="sm" loading={busy === "send"} disabled={proposal.applyBlocked !== null} disabledReason={proposal.applyBlocked ?? undefined} onClick={() => void act("send", () => api.approveTask(task.id, []))}>
+        {!combined && see}
+        <Button variant={combined ? "default" : "secondary"} size="sm" loading={busy === "send"} disabled={proposal.applyBlocked !== null} disabledReason={proposal.applyBlocked ?? undefined} onClick={() => void act("send", () => api.approveTask(task.id, []))}>
           {word}
         </Button>
-        {!phone && (
-          <span className="ms-auto">
+        {combined && !phone && see}
+        {(!phone || stacked) && (
+          <span className={stacked ? "flex flex-col" : "ms-auto"}>
             <Button variant="ghost" size="sm" disabled={busy !== null} onClick={() => setDiscarding(true)}>
               Discard
             </Button>
@@ -173,7 +200,7 @@ export function WorkCard({ task, onChange }: { task: TaskView; onChange: (task: 
               See what it did
             </AdaptiveMenuItem>
             {/* A phone's row has no room for a third button. */}
-            {phone && proposal && (
+            {phone && proposal && !combined && (
               <AdaptiveMenuItem icon="trash-can" disabled={busy !== null} onSelect={() => setDiscarding(true)}>
                 Discard
               </AdaptiveMenuItem>
@@ -190,7 +217,7 @@ export function WorkCard({ task, onChange }: { task: TaskView; onChange: (task: 
               </p>
             )}
         </div>
-        {foot && <div className="flex flex-wrap items-center gap-2 px-4 py-3 rule-t">{foot}</div>}
+        {foot && <div className={`flex gap-2 px-4 py-3 rule-t ${phone && combined && proposal ? "flex-col" : "flex-wrap items-center"}`}>{foot}</div>}
       </section>
       {proposal && <p className="type-caption text-text-secondary">Want something different? Just say so here.</p>}
       <ConfirmDialog
@@ -204,6 +231,12 @@ export function WorkCard({ task, onChange }: { task: TaskView; onChange: (task: 
     </div>
   );
 }
+
+/** `Biggest change first (Release notes)`: the rule, and the skill it's from under it. */
+const sourced = ({ label }: { label: string }): { label: string; what?: string } => {
+  const found = /^(.+?)\s*\(([^()]+)\)$/.exec(label);
+  return found ? { label: found[1]!, what: found[2] } : { label };
+};
 
 /** Says the newest words to an agent once more. */
 function Again({ task }: { task: TaskView }) {
@@ -234,6 +267,7 @@ export function standsAt(task: TaskView, files: readonly ChangedFile[] = []): st
   if (task.stopping) return "Stopping";
   if (task.waiting?.kind === "question") return "Waiting for your answer";
   if (task.waiting?.kind === "proposal") {
+    if (task.combines) return "Needs approval";
     const add = files.reduce((sum, it) => sum + (it.additions ?? 0), 0);
     const del = files.reduce((sum, it) => sum + (it.deletions ?? 0), 0);
     return meta("Ready for you", counted(task.waiting.files.length, "file"), add + del > 0 && lineCounts(add, del));

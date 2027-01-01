@@ -1,8 +1,9 @@
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { AnswerTaskRequest, isTaskEnded, type ApiError, ApproveTaskRequest, StartTaskRequest, CreateTaskRequest, EditTaskRequest, type Identity, type TaskRepo, type TaskResponse, type TasksResponse, TasksQuery, UpdateTaskRequest } from "@warpcore/contracts";
+import { AnswerTaskRequest, ChangeCombined, type Combined, isTaskEnded, type ApiError, ApproveTaskRequest, StartTaskRequest, CreateTaskRequest, EditTaskRequest, type Identity, type TaskRepo, type TaskResponse, type TasksResponse, TasksQuery, UpdateTaskRequest } from "@warpcore/contracts";
 import type { LatestFix, RepoFiles, RepoFileText } from "@warpcore/contracts/repo-files";
 import type { AccessVariables } from "../access";
+import { changeCombined, readCombined } from "./combine";
 import { latestFix } from "./latest-fix";
 import type { PullReview, WorkPulls } from "@warpcore/contracts/pulls";
 import type { PullReviews } from "./pull-review";
@@ -137,6 +138,36 @@ export function taskRoutes(
     const from = id.success && mayRead(c) ? await store.startedFrom(c.get("identity").sub, id.data) : null;
     if (!from) return notFound(c);
     return act(c, (task) => runner.edit(task, body.data, (path) => files!.reader.text(from.remote, from.branch, path, from.commit)));
+  });
+  /** The skills this work makes one of, and how to read their files as they were. */
+  const combineAt = async (c: Context<{ Variables: AccessVariables }>) => {
+    const id = Id.safeParse(c.req.param("id"));
+    const sub = c.get("identity").sub;
+    const found = id.success && mayRead(c) ? await store.get(sub, id.data) : null;
+    const skills = found && view(found).combines;
+    const from = skills ? await store.startedFrom(sub, found.task.id) : null;
+    return skills && from ? { id: found.task.id, sub, skills, read: (path: string) => files!.reader.text(from.remote, from.branch, path, from.commit) } : null;
+  };
+  app.get("/tasks/:id/combined", async (c) => {
+    const at = await combineAt(c);
+    const changes = at && (await store.diff(at.sub, at.id));
+    const combined = at && changes ? await readCombined(at.skills, changes.diff, at.read) : null;
+    return combined ? c.json<Combined>(combined) : notFound(c);
+  });
+  app.post("/tasks/:id/combined", async (c) => {
+    const body = ChangeCombined.safeParse(await readBody(c));
+    if (!body.success) return invalid(c, "Say which line, and whether to put it back.");
+    const at = await combineAt(c);
+    return at ? act(c, (id) => runner.rewrite(id, (diff) => changeCombined(at.skills, diff, at.read, body.data))) : notFound(c);
+  });
+  /** Puts approved changes back. A pull request that's still open is closed instead. */
+  app.post("/tasks/:id/undo", async (c) => {
+    if (!canAccept(c.get("identity"))) return c.json<ApiError>({ error: { code: "forbidden", message: "Only an owner can undo changes." } }, 403);
+    const url = await pullOf(c);
+    const pull = url && /\/pull\/\d+/.test(url) ? await pullReviews!.read(url) : null;
+    if (url && /\/pull\/\d+/.test(url) && !pull) return conflict(c, "GitHub didn't answer. Try again.");
+    if (pull?.state === "open" && !(await pullReviews!.close(url!))) return conflict(c, "GitHub didn't close the pull request. Try again.");
+    return act(c, (id) => runner.undo(id, pull !== null && pull.state !== "merged"));
   });
   app.get("/tasks/:id/latest-fix", async (c) => {
     const id = Id.safeParse(c.req.param("id"));

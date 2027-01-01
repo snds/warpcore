@@ -503,5 +503,35 @@
     "text": "{…} is in this chat",
     "job": "state",
     "without": "People think the whole project has it, and look for it in vain in another chat."
+  },
+  {
+    "text": "{…} left out",
+    "job": "state",
+    "without": "A phone shows only the two names. Nobody would know that lines were lost, or from which one."
+  },
+  {
+    "text": "The skills are back as they were",
+    "job": "state",
+    "without": "Undo changes files that aren't on screen, so nothing else shows that it worked."
+  },
+  {
+    "text": "Both skills are back as they were",
+    "job": "state",
+    "without": "Undo changes files that aren't on screen, so nothing else shows that it worked."
+  },
+  {
+    "text": "{…} now does all their jobs",
+    "job": "state",
+    "without": "The button's change is in files that aren't on screen, and the name is one they already had."
+  },
+  {
+    "text": "{…} now does both jobs",
+    "job": "state",
+    "without": "The button's change is in files that aren't on screen, and the name is one they already had."
+  },
+  {
+    "text": "That file couldn't be read",
+    "job": "state",
+    "without": "An empty sheet looks like an empty skill."
   }
 ]

@@ -1,5 +1,5 @@
 import { Fragment, lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { isTaskEnded, type Message, type Session, type TaskView } from "@warpcore/contracts";
+import { combineOf, combineRequest, isTaskEnded, type Message, type Session, type TaskView } from "@warpcore/contracts";
 import { starterOf } from "@warpcore/contracts/starters";
 import type { BudgetPaused } from "@warpcore/contracts/budgets";
 import { onThisComputer } from "../shell/projects";
@@ -44,6 +44,7 @@ import { useProjectRepo } from "./repo-chip";
 import { ComposerTools } from "./composer-tools";
 import { ChecklistDock, ContextMeter, NextSteps } from "./chat-docks";
 import { readSendKey } from "./send-key";
+import { SkillChips } from "./skill-chips";
 import { useAppStatus, useConversation, type LiveReply, type ReplyWait } from "./conversation-state";
 import { LiveChatMessage, MessageBubble, clock } from "./message-bubble";
 import { MessageMenu } from "./message-menu";
@@ -99,6 +100,7 @@ const ChatDetailsSheet = lazy(() => import("./chat-sheet").then((m) => ({ defaul
 const ThreadAsks = lazy(() => import("./project-ask").then((m) => ({ default: m.ThreadAsks })));
 const FactoryStepAsk = lazy(() => import("./factory-card").then((m) => ({ default: m.FactoryStepAsk })));
 const ThreadQuestion = lazy(() => import("./question-card").then((m) => ({ default: m.ThreadQuestion })));
+const NoWorkspace = lazy(() => import("../tasks/combine-card").then((m) => ({ default: m.NoWorkspace })));
 const WorkCard = lazy(() => import("../tasks/work-card").then((m) => ({ default: m.WorkCard })));
 
 /** Where focus goes back to once the Chat sheet or the picker it led to has closed. */
@@ -957,10 +959,12 @@ function MessageBox({ stopping, onStop, strip, facts, chips }: { stopping: boole
       </div>
     ) : undefined;
 
+  const combine = combineOf(draft);
   const composer = (
     <Composer
-      value={draft}
-      onValueChange={setDraft}
+      value={combine ? combine.words : draft}
+      // With its words gone, the skills under them go too.
+      onValueChange={(next) => setDraft(combine && next.trim() ? combineRequest(next, combine.skills) : next)}
       onSend={() => void send()}
       placeholder={session ? "Reply" : "Ask, or say what you want done"}
       streaming={Boolean(live)}
@@ -976,7 +980,7 @@ function MessageBox({ stopping, onStop, strip, facts, chips }: { stopping: boole
       size={short ? "line" : "default"}
       sendKey={sendKey}
       status={status}
-      quote={quote}
+      quote={combine ? <SkillChips skills={combine.skills} /> : quote}
       // The canvas's tools row: + (with Rewrite in it) and the project chip, before the model menu and Send.
       attach={<ComposerTools compact={short} />}
       // One model menu inside the box, beside Send, as in Claude (page review, 2026-11-28): no row of model chips.
@@ -1002,6 +1006,11 @@ function MessageBox({ stopping, onStop, strip, facts, chips }: { stopping: boole
         {!short && session?.added?.some((it) => it.by === "you" && !it.out) && (
           <Suspense fallback={null}>
             <AddedNote />
+          </Suspense>
+        )}
+        {combine && !repo && !short && (
+          <Suspense fallback={null}>
+            <NoWorkspace />
           </Suspense>
         )}
         {composer}
