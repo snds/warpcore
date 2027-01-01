@@ -23,6 +23,11 @@ code. A follow-up carries on with the same work until its changes are sent or di
 
 Something that should happen on a schedule is an automation.
 
+## Start from Synapse
+
+Synapse can ask for a note or a skill. A new chat opens with the request in its box and your workspace's repo
+picked. Change the words if you like, then send. What's written waits as changes, like any other work.
+
 ## While it works
 
 A card in the chat says which step it's on. **Stop** ends it in one press. You can leave the chat; the

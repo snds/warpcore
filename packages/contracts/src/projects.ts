@@ -101,6 +101,9 @@ export const SkillName = z.string().regex(/^[\w.-]{1,80}$/);
 /** GET /api/skills: the skills in the person's workspace, to add one by hand. */
 export const SkillsResponse = z.object({ skills: z.array(z.object({ name: SkillName, about: z.string() })) });
 export type SkillsResponse = z.infer<typeof SkillsResponse>;
+/** GET /api/skills/repo: the repo the person's workspace is kept in, where a new note or skill is written. Null: none here. */
+export const SkillsRepoResponse = z.object({ repo: TaskRepo.nullable() });
+export type SkillsRepoResponse = z.infer<typeof SkillsRepoResponse>;
 
 /** The kinds of link between two projects (T7 uses them). */
 export const ProjectLinkKind = z.enum(["uses", "feeds", "shares_repo", "related"]);
