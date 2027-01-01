@@ -437,8 +437,8 @@ Deliverable: Warpcore does the jobs Synapse is giving up. Approved by Sean, 2026
 | # | Item | Done when | Needs Sean | Ticket |
 |---|---|---|---|---|
 | <a id="tm-1"></a>TM.1 | Try each paid agent on a real job: Claude Code, ChatGPT, GitHub Copilot, Grok Build, and OpenRouter | Each one finishes a job, or its problem is written down | Sign-ins, on the Mac | [SEA-197](https://linear.app/snds/issue/SEA-197) |
-| <a id="tm-2"></a>TM.2 | Combine two skills from a Synapse link | The result is one skill, with a note of what each original lost | Canvas approval | [SEA-198](https://linear.app/snds/issue/SEA-198) |
-| <a id="tm-3"></a>TM.3 | Draft a note or a skill from a Synapse link. Today a link only fills in a new chat's message (`apps/web/src/chat/ask-link.ts`) | The draft waits as a change the person approves | — | [SEA-199](https://linear.app/snds/issue/SEA-199) |
+| <a id="tm-2"></a>TM.2 | Combine two skills from a Synapse link | The result is one skill, with a note of what each original lost | [Canvas](https://claude.ai/artifact/Jpw6DfvLWSKE7cDY2BqNpN) approval | [SEA-198](https://linear.app/snds/issue/SEA-198) |
+| <a id="tm-3"></a>TM.3 | Draft a note or a skill from a Synapse link: built 2026-12-31 ([#320](https://github.com/snds/warpcore/pull/320), `apps/web/src/chat/ask-link.ts`), not proven in real use | The draft waits as a change the person approves | One real note and one real skill, approved | [SEA-199](https://linear.app/snds/issue/SEA-199) |
 | <a id="tm-4"></a>TM.4 | Notice repeated work in any chat. Built so far, in a project's chat only: a factory offered after the same steps three times (`sessions/factories.ts`), and skills offered for a field that has none (`sessions/making-skills.ts`) | It offers a skill after the third time, and "Not now" holds | Canvas approval | [SEA-200](https://linear.app/snds/issue/SEA-200) |
 
 Synapse removes each part only after Warpcore's version passes its check in real use:
