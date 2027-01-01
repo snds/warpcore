@@ -77,6 +77,12 @@ pub fn set_home(app: &AppHandle, url: &Url) {
     page.left = None;
 }
 
+/// Where Warpcore is, when its own page has the window.
+pub fn ready(app: &AppHandle) -> Option<Url> {
+    let page = page(app);
+    page.home.clone().filter(|_| page.claimed)
+}
+
 /// Back to where the person was in Warpcore.
 pub fn back(app: &AppHandle) {
     let to = page(app).way_back();
@@ -222,6 +228,7 @@ pub fn window_controls(window: WebviewWindow, what: Ask) -> Result<bool, String>
                 page.left = None;
                 page.bar = None;
             }
+            crate::opened::deliver(window.app_handle());
             bar::hide(&window)
         }
         Ask::Drag => window.start_dragging(),
