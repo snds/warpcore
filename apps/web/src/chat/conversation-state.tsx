@@ -287,7 +287,10 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
         if (!link) return;
         // A draft is written in the workspace's repo. Known first, so the request can't be sent before it's there.
         const at = link.make && (await m.workspaceRepo().catch(() => null));
-        const words = link.make ? [m.draftWords(link.make, at !== null), link.draft].filter(Boolean).join("\n\n") : link.draft;
+        const asked = link.make ? [m.draftWords(link.make, at !== null), link.draft].filter(Boolean).join("\n\n") : link.draft;
+        // Words the person typed and hasn't sent stay, with the ask after them. The same ask twice is there once.
+        const typed = readDraft(NEW_DRAFT).trim();
+        const words = typed.endsWith(asked.trim()) ? typed : [typed, asked].filter(Boolean).join("\n\n");
         saveDraft(NEW_DRAFT, words);
         if (currentRoute().kind === "new") {
           setDraftState(words);

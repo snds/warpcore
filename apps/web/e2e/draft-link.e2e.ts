@@ -41,3 +41,13 @@ test("a skill comes with what to make it from, and with no repo it's drafted in 
   await expect(box(page)).toHaveValue(/^Make a skill for "Release notes"[\s\S]*Show me the whole draft here\.\n\nFrom Synapse:\n\n> Read the log/);
   await expect(chip(page)).toHaveAccessibleName("Repo: No repo");
 });
+
+test("words typed and not sent stay, and the same link twice asks once", async ({ page }) => {
+  await start(page, null);
+  await page.goto("/new");
+  await box(page).fill("Half a thought");
+  for (let times = 0; times < 2; times += 1) {
+    await page.goto("/ask?q=What%20changed%3F&from=Synapse");
+    await expect(box(page)).toHaveValue("Half a thought\n\nFrom Synapse:\n\n> What changed?\n\n");
+  }
+});

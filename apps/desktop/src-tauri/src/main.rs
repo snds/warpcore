@@ -13,6 +13,7 @@ mod keys;
 mod links;
 mod local;
 mod log;
+mod opened;
 mod server;
 mod setup;
 mod window;
@@ -29,9 +30,9 @@ pub const SETUP: &str = "setup";
 
 /// G9 (Synapse tray design): where this app's web app is, for Synapse's Ask to open a chat here. Written to
 /// `endpoint.json` in the app-data folder on each start; only the address, nothing secret.
-fn write_endpoint(dir: &std::path::Path, url: &url::Url) {
+fn write_endpoint(dir: &std::path::Path, url: &str) {
     let _ = std::fs::create_dir_all(dir);
-    let body = format!("{{\"url\":{:?}}}\n", url.as_str());
+    let body = format!("{{\"url\":{url:?}}}\n");
     let _ = std::fs::write(dir.join("endpoint.json"), body);
 }
 
@@ -110,12 +111,12 @@ pub fn show_app(app: &AppHandle, place: &Place) -> Result<(), String> {
     let url = match place {
         Place::At(url) => {
             stop_here(app);
-            endpoint.inspect(|dir| write_endpoint(dir, url));
+            endpoint.inspect(|dir| write_endpoint(dir, url.as_str()));
             url.clone()
         }
         Place::Here => {
-            // Only this app's window can open this computer's server, so there is no address to give Synapse.
-            endpoint.inspect(|dir| drop(std::fs::remove_file(dir.join("endpoint.json"))));
+            // Only this app's window can open this computer's server, so Synapse gets the link that opens the app.
+            endpoint.inspect(|dir| write_endpoint(dir, opened::ADDRESS));
             start_here(app)?
         }
     };
@@ -164,16 +165,19 @@ fn main() {
     let name = context.config().product_name.clone().unwrap_or_else(|| "Warpcore".into());
     tauri::Builder::default()
         // First, so a second launch goes no further: it brings the open window forward instead.
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+        .plugin(tauri_plugin_single_instance::init(|app, args, _| {
             if let Some(window) = app.get_webview_window(APP).or_else(|| app.get_webview_window(SETUP)) {
                 let _ = window.unminimize();
                 let _ = window.set_focus();
             }
+            // Windows starts the app again to hand it a link.
+            args.iter().for_each(|it| opened::take(app, it));
         }))
         .plugin(tauri_plugin_autostart::Builder::new().app_name(name).build())
         .plugin(tauri_plugin_dialog::init())
         .manage(Here::default())
         .manage(window::Showing::default())
+        .manage(opened::Waiting::default())
         .invoke_handler(tauri::generate_handler![
             setup::setup_status,
             setup::setup_check_server,
@@ -198,6 +202,8 @@ fn main() {
             add_menu(app)?;
             let saved = setup::saved_file(app).map(|file| setup::Saved::read(&file)).unwrap_or_default();
             keep_here(app);
+            opened::register(app);
+            std::env::args().skip(1).for_each(|it| opened::take(app, &it));
             match preview_url().map(Place::At).or_else(|| saved.place()) {
                 Some(Place::Here) => {
                     let app = app.clone();
@@ -210,9 +216,11 @@ fn main() {
         })
         .build(context)
         .expect("Warpcore's shell failed to start")
-        .run(|app, event| {
-            if let RunEvent::Exit = event {
-                stop_here(app);
-            }
+        .run(|app, event| match event {
+            RunEvent::Exit => stop_here(app),
+            // A Mac hands the links to the app that's open, or to the one it just started.
+            #[cfg(target_os = "macos")]
+            RunEvent::Opened { urls } => urls.iter().for_each(|it| opened::take(app, it.as_str())),
+            _ => {}
         });
 }

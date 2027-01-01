@@ -8,6 +8,20 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<!-- A link from another app, which opens a new chat with its words waiting (src/opened.rs). -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>design.snds.warpcore</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>warpcore</string>
+			</array>
+		</dict>
+	</array>
 	<!-- Said if a Mac asks about one of these by itself. Setup's own request covers them all (src/folders.rs). -->
 	<key>NSDocumentsFolderUsageDescription</key>
 	<string>This is a read-only search</string>
