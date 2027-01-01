@@ -1,4 +1,5 @@
-import type { Page } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
+import { recapOf, STATE_LOOK, type TaskView, workStateOf } from "@warpcore/contracts";
 import { chat, task, type Chat, type Task } from "./found";
 
 /**
@@ -31,6 +32,13 @@ export const QUESTION = task(1, PLANS, "Add axe to the dev dependencies", "Add a
 export const RUNNING = task(2, PLANS, "Chart the harbour", "Chart it", { state: "working", projectId: HARBOUR });
 export const BEANS = task(3, SEEDS, "Plant the beans", "Plant them", { state: "done", projectId: GARDEN });
 
+/** A task as the server sends it: always with its `work`, derived as apps/api/src/tasks/store.ts derives it. Without it the Board has no groups, and rows no icon or recap. */
+export const withWork = (t: Task): Task => {
+  if (t.work) return t;
+  const view = t as unknown as TaskView;
+  const state = workStateOf(view);
+  return { ...t, work: { state, group: STATE_LOOK[state].group, recap: recapOf(view), unread: false } };
+};
 
 export const HARBOUR_CHAT = "cccccccc-cccc-4ccc-8ccc-000000000009";
 
@@ -42,7 +50,8 @@ export async function serve(
     projects = [project(GARDEN, "Garden"), project(HARBOUR, "Harbour")],
     messages = {},
     recent = [],
-  }: { recent?: object[]; chats?: Chat[]; tasks?: Task[]; projects?: Project[]; messages?: Record<string, object[]> } = {},
+    rest = (r) => r.fulfill({ status: 404, json: { error: { code: "not_found", message: "No such route." } } }),
+  }: { /** Answers a call this stand-in has no answer for. */ rest?: (r: Route) => Promise<void>; recent?: object[]; chats?: Chat[]; tasks?: Task[]; projects?: Project[]; messages?: Record<string, object[]> } = {},
 ) {
   calls.answers = [];
   calls.patched = [];
@@ -50,6 +59,7 @@ export async function serve(
   calls.sent = [];
   calls.made = [];
   const sent = ({ said: _said, ...row }: Chat) => row;
+  const served = tasks.map(withWork);
   await page.routeWebSocket("**/api/docs/sync", (ws) => void ws.close().catch(() => {}));
   await page.route("**/api/**", async (r) => {
     const url = new URL(r.request().url());
@@ -99,11 +109,11 @@ export async function serve(
     if (path === "/automations") return json({ automations: [] });
     if (path === `/tasks/${QUESTION.id}/answer`) {
       calls.answers.push(r.request().postDataJSON());
-      return json({ task: { ...QUESTION, state: "working", waiting: null } });
+      return json({ task: withWork({ ...QUESTION, state: "working", waiting: null }) });
     }
     if (path === "/tasks") {
       const state = url.searchParams.get("state");
-      return json({ tasks: tasks.filter((t) => !state || t.state === state), available: true });
+      return json({ tasks: served.filter((t) => !state || t.state === state), available: true });
     }
     // Starting from the box at Home's foot (walk-home.e2e.ts): a new chat, its first message, no reply yet.
     if (path === "/sessions" && r.request().method() === "POST") {
@@ -128,12 +138,12 @@ export async function serve(
       }
       if (opened[2] === "/replies/active") return json({ reply: null });
       if (opened[2] === "/docs") return json({ docs: [] });
-      if (opened[2] === "/tasks") return json({ tasks: tasks.filter((t) => t.sessionId === listed.id), available: true });
+      if (opened[2] === "/tasks") return json({ tasks: served.filter((t) => t.sessionId === listed.id), available: true });
     }
     const one = /^\/tasks\/([0-9a-f-]{36})$/.exec(path);
-    const found = one && tasks.find((t) => t.id === one[1]);
+    const found = one && served.find((t) => t.id === one[1]);
     if (found) return json({ task: found, trace: [] });
-    return r.fulfill({ status: 404, json: { error: { code: "not_found", message: "No such route." } } });
+    return rest(r);
   });
 }
 
