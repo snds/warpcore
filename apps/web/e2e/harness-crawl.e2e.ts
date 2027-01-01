@@ -2,7 +2,7 @@ import { execSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { ConnectedApp } from "@warpcore/contracts";
-import { test, type Browser, type CDPSession, type Page } from "@playwright/test";
+import { test, type Browser, type CDPSession, type Page, type Request } from "@playwright/test";
 import { pathFor, routeFor, type Route } from "../src/chat/route";
 import { LAYERS, ROUTE_SAMPLES, routeShape } from "../src/chat/route-samples";
 import { settled } from "./support/axe";
@@ -55,7 +55,7 @@ const VISITORS = 4;
 type Control = { i: number; role: string; label: string; href: string | null; shell: boolean };
 /** What a tab, dialog, menu or list item showed when it was opened in place. `by` is its role and name. */
 type Opened = { by: string; names: string[]; text: string };
-type Place = { kind: Kind; route: string; url: string; depth: number | null; way_back: boolean; names: string[]; text: string; opened: Opened[]; to: Set<Kind> };
+type Place = { kind: Kind; route: string; url: string; depth: number | null; way_back: boolean; names: string[]; text: string; opened: Opened[]; to: Set<Kind>; near: Set<Kind> };
 /** A screen: its named things and its lines of text. */
 type Shown = { names: string[]; text: string };
 /** What pressing one control led to: addresses by how many clicks from the place, and what opened in place. */
@@ -86,33 +86,42 @@ async function docsToo(page: Page) {
   await page.route(/\/api\/docs\/[0-9a-f-]{36}\/changes$/, (r) => r.fulfill({ json: { changes: r.request().url().includes(PLAN) ? PLAN_CHANGES : [] } }));
 }
 
+/** In ms. Longer than the 300 ms React can hold back a part that has just loaded, or that part reads as missing. */
+const QUIET = 350;
+
 /**
- * Waits until nothing on the page has changed, and nothing was asked for, for 200 ms, and it has stopped
- * moving. Quicker than Playwright's networkidle, whose half second on every press adds up, and surer: an answer
- * can arrive well before it's drawn. A clock that ticks each second still leaves a gap.
+ * Waits until nothing on the page has changed for QUIET, every answer it asked for has come and the last is as
+ * old, and it has stopped moving. On a busy machine an answer can take longer than the quiet, and a page
+ * read before it came would be missing what it leads to. Quicker than Playwright's networkidle, whose half second
+ * on every press adds up, and surer: an answer can arrive well before it's drawn. A clock that ticks each second
+ * still leaves a gap.
  */
 async function still(page: Page) {
-  const until = Date.now() + 5_000;
+  const until = Date.now() + 10_000;
   do {
     await page.evaluate(
-      (most) =>
+      ([most, quietFor]) =>
         new Promise<void>((done) => {
           const end = () => (watch.disconnect(), clearTimeout(quiet), clearTimeout(last), done());
-          let quiet = setTimeout(end, 200);
+          let quiet = setTimeout(end, quietFor);
           const last = setTimeout(end, most);
-          const watch = new MutationObserver(() => (clearTimeout(quiet), (quiet = setTimeout(end, 200))));
+          const watch = new MutationObserver(() => (clearTimeout(quiet), (quiet = setTimeout(end, quietFor))));
           watch.observe(document, { subtree: true, childList: true, characterData: true });
         }),
-      Math.max(200, until - Date.now()),
+      [Math.max(QUIET, until - Date.now()), QUIET] as const,
     );
-  } while (Date.now() < until && Date.now() - (lastAsked.get(page) ?? 0) < 200);
+  } while (Date.now() < until && (waitingOn.get(page)!.size > 0 || Date.now() - (lastAsked.get(page) ?? 0) < QUIET));
+  if (Date.now() >= until) console.log(`never still: ${page.url()}, waiting on ${[...waitingOn.get(page)!].map((r) => r.url()).join(" ") || "the page"}`);
   await settled(page);
 }
 const lastAsked = new WeakMap<Page, number>();
+/** What the page has asked for and not been answered yet. */
+const waitingOn = new WeakMap<Page, Set<Request>>();
 
 /** Opens an address as a first visit: nothing kept from the press before, so the order of presses changes nothing. */
 async function load(page: Page, url: string) {
   await page.goto("about:blank");
+  waitingOn.get(page)!.clear();
   await forget(page);
   await page.goto(url);
   await still(page);
@@ -142,7 +151,7 @@ async function press(page: Page, c: Control): Promise<string[] | null> {
   const seen = (f: { url(): string }) => void went.push(f.url());
   page.on("framenavigated", seen);
   try {
-    await page.locator(PRESSABLE).nth(at.i).click({ timeout: 2_000 });
+    await page.locator(PRESSABLE).nth(at.i).click({ timeout: 3_000 });
     await page.waitForTimeout(50);
     await still(page);
   } catch {
@@ -177,7 +186,12 @@ async function follow(page: Page, url: string, place: Kind, c: Control): Promise
   await load(page, url);
   const before = new Set((await controls(page)).map((x) => `${by(x)}|${x.href}`));
   const was = await shown(page);
-  const went = await press(page, c);
+  let went = await press(page, c);
+  if (!went) {
+    // A busy machine can miss a press. One that's really covered is missed twice.
+    await load(page, url);
+    went = await press(page, c);
+  }
   if (!went) return found;
   found.near.push(...went, ...(await layers(page, c.label)));
   if (!inPlace(went)) return found;
@@ -196,7 +210,12 @@ async function follow(page: Page, url: string, place: Kind, c: Control): Promise
       if (!(await press(page, c))) break;
     }
     fresh = false;
-    const then = await press(page, o);
+    let then = await press(page, o);
+    if (!then) {
+      await load(page, url);
+      if (!(await press(page, c))) break;
+      then = await press(page, o);
+    }
     if (!then) continue;
     found.far.push(...then, ...(await layers(page, o.label)));
     const second = inPlace(then) ? newIn({ names: [...was.names, ...now.names], text: `${was.text}\n${now.text}` }, await shown(page), o) : null;
@@ -232,8 +251,11 @@ async function visitor(browser: Browser, size: Size): Promise<Page> {
   const context = await browser.newContext({ baseURL: APP_ORIGIN, viewport: { width: size.width, height: size.height }, serviceWorkers: "block", ...(phone ? { hasTouch: true, isMobile: true } : {}) });
   const page = await context.newPage();
   sessions.set(page, await context.newCDPSession(page));
-  const asked = () => void lastAsked.set(page, Date.now());
-  page.on("request", asked).on("requestfinished", asked).on("requestfailed", asked);
+  const waiting = new Set<Request>();
+  waitingOn.set(page, waiting);
+  const asked = (r: Request) => (waiting.add(r), lastAsked.set(page, Date.now()));
+  const answered = (r: Request) => (waiting.delete(r), lastAsked.set(page, Date.now()));
+  page.on("request", asked).on("requestfinished", answered).on("requestfailed", answered);
   page.on("dialog", (d) => void d.dismiss());
   // A link to another site opens beside the app, where nothing stands in for the API.
   context.on("page", (other) => void (other !== page && other.close()));
@@ -275,6 +297,7 @@ for (const [size, file] of [[DESKTOP, "crawl.json"], [PHONE, "crawl.phone.json"]
           const k = kindOf(u);
           if (k === kind) continue;
           place.to.add(k);
+          if (clicks === 1) place.near.add(k);
           const was = best.get(k);
           if (depth !== null && (!was || depth + clicks < was.depth)) best.set(k, { url: u.slice(APP_ORIGIN.length), depth: depth + clicks });
         }
@@ -316,15 +339,16 @@ for (const [size, file] of [[DESKTOP, "crawl.json"], [PHONE, "crawl.phone.json"]
       places.get(kind)!.url = url;
     }
 
-    // A way back: a Back control, or a way on to a place fewer clicks from Home.
+    // A way back: a Back control, or one click on to a place nearer Home. Two don't count: the way out may
+    // belong to what the first one opened (an Exit on a next step).
     for (const p of places.values()) {
-      p.way_back ||= [...p.to].some((k) => {
+      p.way_back ||= [...p.near].some((k) => {
         const d = places.get(k)?.depth;
         return d !== undefined && d !== null && (p.depth === null || d < p.depth);
       });
     }
 
-    const found = [...places.values()].sort((a, b) => a.route.localeCompare(b.route)).map(({ to, ...p }) => ({ ...p, leads_to: [...to].map((k) => SHAPE[k]).sort() }));
+    const found = [...places.values()].sort((a, b) => a.route.localeCompare(b.route)).map(({ to, near: _near, ...p }) => ({ ...p, leads_to: [...to].map((k) => SHAPE[k]).sort() }));
     mkdirSync(out, { recursive: true });
     writeFileSync(resolve(out, file), `${JSON.stringify({ ...stamp(), start: "/", size: size.name, pages: found }, null, 2)}\n`);
     console.log(`${size.name}: ${found.length} places, ${found.filter((p) => p.depth !== null).length} reached by clicking, ${found.reduce((n, p) => n + p.opened.length, 0)} opened in place -> .design-harness/measured/${file}`);
@@ -352,5 +376,5 @@ async function describe(page: Page, kind: Kind, depth: number | null): Promise<P
   // A way back: Back, or closing the layer the place opens as (its Close or Cancel).
   const layer = page.getByRole("dialog").getByRole("button", { name: /^(Close|Cancel)$/ });
   const back = (await page.getByRole("button", { name: /^(Back|Go back)\b/ }).or(page.getByRole("link", { name: /^(Back|Go back)\b/ })).count()) + (LAYERS[kind] ? await layer.count() : 0);
-  return { kind, route: SHAPE[kind], url: here.pathname + here.search, depth, way_back: back > 0, ...(await shown(page)), opened: [], to: new Set() };
+  return { kind, route: SHAPE[kind], url: here.pathname + here.search, depth, way_back: back > 0, ...(await shown(page)), opened: [], to: new Set(), near: new Set() };
 }
