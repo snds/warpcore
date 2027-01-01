@@ -334,5 +334,6 @@ The rule "a conversation is the root of everything" is not in [DECISIONS.md](../
 | [chg-6](#chg-6) | Engineering, "The API is the only part…" | "Synapse" read as "the brain provider" | [D15](../../DECISIONS.md#d15) |
 | [chg-7](#chg-7) | Data model, `sessions` row | Chat-root rule replaced: a project, with its own folder, is the root | [D17](../../DECISIONS.md#d17) |
 | [chg-8](#chg-8) | Sequencing and tracking, Linear row | Warpcore owns the Linear mirror | [D14](../../DECISIONS.md#d14) |
+| chg-9 | Every note above that names locks, pairing or the relay | Dropped on 2026-12-31. Warpcore builds on its own server and a copy of the repo per job | [D38](../../DECISIONS.md#d38) |
 
 Also added on export: the header, the task-lifecycle drawing transcribed as a state diagram, and the sections from [Technical goals](#technical-goals) to [Where the chat-root rule came from](#where-the-chat-root-rule-came-from).

@@ -93,6 +93,10 @@ Test names below are the tests to write. Where a phase's exit test covers one, t
 
 ## Threats
 
+**Changed by [D38](DECISIONS.md#d38) (2026-12-31):** the relay, pairing and the lock table are dropped. So TS15, TS18 and
+TS28 no longer apply, nor do the device keys in TS2, TS16 and TS17. TS7 stands: an answer from the phone reaches only the
+job that asked. [T6.7](IMPLEMENTATION_PLAN.md#t6-7) and [T6.8](IMPLEMENTATION_PLAN.md#t6-8) review the phone's threats again before they're built.
+
 Phase is where the threat first appears. "All" means every phase that adds a route or a model input.
 
 | # | Threat | Phase | What we do | Test |
