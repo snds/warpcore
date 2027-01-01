@@ -7,8 +7,9 @@ import { ShellNotices } from "../shell/notices";
 import { scrollContentToTop, useReselect, useSectionRefresh } from "../shell/refresh";
 import { TaskDetail } from "./task-detail";
 import { TaskReview } from "./task-review";
-import { ALL_PROJECTS } from "./project-chips";
-import { inProject, orderTasks, TasksPlace } from "./tasks-place";
+import { ALL_PROJECTS } from "./board-bar";
+import { inProject, TasksPlace } from "./tasks-place";
+import { groupWork, WORK_GROUPS, type WorkSort } from "./work-groups";
 import { useAllTasks } from "./tasks-state";
 
 /**
@@ -33,9 +34,12 @@ export function TasksSection({ route }: { route: Route }) {
   const refresh = useSectionRefresh(read.load);
   // A second press on the Tasks tab: the list, its top, and every read again (the shell's defaults).
   useReselect("tasks", () => scrollContentToTop());
-  const ordered = useMemo(() => (read.tasks ? orderTasks(read.tasks) : null), [read.tasks]);
-  const rows = ordered?.filter((task) => inProject(project, task)) ?? [];
-  const first = split && id === null ? (rows[0]?.id ?? null) : null;
+  const [sort, setSort] = useState<WorkSort>("urgent");
+  const top = useMemo(() => {
+    const grouped = groupWork((read.tasks ?? []).filter((task) => inProject(project, task)), sort);
+    return WORK_GROUPS.flatMap(({ group }) => grouped[group])[0]?.id ?? null;
+  }, [read.tasks, project, sort]);
+  const first = split && id === null ? top : null;
   const selectedId = id ?? first;
   // The notices sit in whichever column is on screen: the list, or a task pushed over it.
   const pushed = id !== null && !split;
@@ -57,9 +61,9 @@ export function TasksSection({ route }: { route: Route }) {
     <>
       <AppFrameList size="fill" onRefresh={refresh.onRefresh}>
         {!pushed && <ShellNotices />}
-        <TasksPlace read={read} project={project} onProject={setProject} selectedId={selectedId} />
+        <TasksPlace read={read} project={project} onProject={setProject} sort={sort} onSort={setSort} selectedId={selectedId} />
       </AppFrameList>
-      {!id && split && ordered !== null && ordered.length > 0 && (
+      {!id && split && (read.tasks?.length ?? 0) > 0 && (
         <AppFrameDetail bleed={first !== null} open={first !== null} size="narrow" aria-label="Work">
           {first ? (
             <div className={`flex h-full min-h-0 min-w-0 flex-col ${PAGE_TOP}`}>

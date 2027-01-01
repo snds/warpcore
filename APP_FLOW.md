@@ -125,8 +125,9 @@ original is archived with a link back and **Undo** for 10 seconds.
 ### Board (T1)
 
 - Purpose: every task and worker, across all projects, in attention groups.
-- Groups: **Needs you** · **Working** · **Waiting** · **To review** · **Quiet** · **Done**
-  (hidden by default). Each row: state icon, title, one recap line, worker chip, unread dot.
+- Groups, the same as Home's: **Needs you** (questions, failed work, and changes to review) · **Working** ·
+  **Coming up** · **Done** (shut by default), each with its count. A filter picks one project; a sort orders each
+  group. Each row: state icon, title, what happened, project and time, unread badge, and one action.
 - Primary action: open the top row of **Needs you**.
 - Secondary action: batch decisions for low-risk items of one kind in one project (T6 on phone).
 - Today's nearest screen: **Tasks** (one list across chats, with state chips and filters).
@@ -177,7 +178,7 @@ original is archived with a link back and **Undo** for 10 seconds.
 ### Home (T1), Computers (T4, T5), Workers view (T4)
 
 - Home, **today**: the greeting, then one board of every task across projects in **Needs you**,
-  **Working**, **To review**, **Coming up** and **Done** (collapsed), with due reminders under Needs you
+  **Working**, **Coming up** and **Done** (collapsed), with failed work, changes to review, and due reminders under Needs you
   and the setup list until setup is done; with Synapse, its workspace row too. The box sits at the foot.
   **Review** opens the work's chat with its changes beside it, and **Back to Home** leads the path; on a
   phone, or once its chat was deleted, it opens the review page. On a desktop that page's path reads project, then chat, too, and lights the same row.

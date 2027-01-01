@@ -97,7 +97,7 @@ export const scenes: Scene[] = [
       await page.goto("/docs");
       await expect(page.getByText("OPAQUE login migration")).toBeVisible();
       // A phone's yellow needs-you strip is gone (page review, shared fix 10): what waits is the Home tab's mark.
-      await expect(page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Home, 2 need you" })).toBeVisible();
+      await expect(page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Home, 3 need you" })).toBeVisible();
     },
   },
   {
@@ -166,7 +166,7 @@ export const scenes: Scene[] = [
         // The tray says the server has an update, so the way into Settings has no mark.
         await expect(page.getByRole("button", { name: "Settings", exact: true })).toBeVisible();
       }
-      await expect(sections.getByRole("link", { name: "Home, 2 need you" })).toBeVisible();
+      await expect(sections.getByRole("link", { name: "Home, 3 need you" })).toBeVisible();
       if (!phone) await expect(page.getByRole("region", { name: "Spend", exact: true }).first().getByRole("group", { name: "Daily cap" })).toContainText("$10.00");
     },
   },

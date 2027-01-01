@@ -59,8 +59,9 @@ approve, it asks again.
 To choose those files, add a [CODEOWNERS](https://docs.github.com/articles/about-code-owners) file to the repo and
 a rule that requires a code owner's review.
 
-If it didn't finish, **Try again** sends the same words once more. On Home and Board, work that stopped or
-failed has **Ask again**, which opens a new chat with the same words and repo.
+If it didn't finish, **Try again** sends the same words once more. Failed work
+waits under **Needs you** on Home and Board. There, and on stopped work, **Try again** opens a new chat with the
+same words and repo, ready to send. To clear it from the list, open the row's menu and press **Delete**.
 
 ## Check a plan
 
@@ -103,7 +104,7 @@ no pause: work held while your desktop plays a game goes on by itself when the g
 ## Caps
 
 Each piece of work stops at its budget cap. Your daily cap (Spend) still applies on top. Work that hit its cap
-shows as Failed; **Ask again** opens a new chat with the same words.
+shows as Failed; **Try again** opens a new chat with the same words.
 
 ## Spend
 

@@ -4,6 +4,9 @@ import type { AutomationRun, Project, TaskView } from "@warpcore/contracts";
 import { api } from "../chat/api";
 import { HomeBoard } from "./home-board";
 
+const draftNew = vi.hoisted(() => vi.fn());
+vi.mock("../chat/conversation-state", async (actual) => ({ ...(await actual<object>()), useConversation: () => ({ draftNew }) }));
+
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -158,5 +161,23 @@ describe("Review on Home", () => {
   it("keeps the review page for work whose chat was deleted", () => {
     render(<HomeBoard tasks={[work({ sessionId: null })]} projects={[project]} />);
     expect(review()).toHaveAttribute("href", `/tasks/${work().id}/review`);
+  });
+});
+
+describe("failed work on Home (design check decision 3)", () => {
+  const failed = { ...doneTask, title: "Nightly dependency audit", state: "failed", outcome: "It reached its spend cap.", work: { state: "failed", group: "waiting_on_you", unread: false, recap: { state: "failed", headline: "Nightly dependency audit", happened: "It reached its spend cap.", needsYou: "Look at what failed" } } } as TaskView;
+
+  it("needs you, says why it failed, and isn't in Done", () => {
+    render(<HomeBoard tasks={[failed]} projects={[]} />);
+    expect(within(screen.getByRole("list", { name: "Needs you" })).getByRole("listitem")).toHaveTextContent("It reached its spend cap.");
+    expect(screen.queryByRole("button", { name: /^Done/ })).toBeNull();
+    expect(screen.queryByText("Nothing needs you")).toBeNull();
+  });
+
+  it("offers Try again, which opens a new chat with the same words", () => {
+    render(<HomeBoard tasks={[failed]} projects={[]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Try again: Nightly dependency audit" }));
+    expect(draftNew).toHaveBeenCalledWith("Check the chili", null);
+    expect(screen.queryByRole("link", { name: "Reply" })).toBeNull();
   });
 });

@@ -1,14 +1,17 @@
 import { execSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { test, type Page } from "@playwright/test";
+import { ConnectedApp } from "@warpcore/contracts";
+import { test, type Browser, type CDPSession, type Page } from "@playwright/test";
 import { pathFor, routeFor, type Route } from "../src/chat/route";
 import { LAYERS, ROUTE_SAMPLES, routeShape } from "../src/chat/route-samples";
 import { settled } from "./support/axe";
 import { ITEMS, PLAN, PLAN_CHANGES } from "./support/docs-api";
 import { task } from "./support/found";
 import { BEANS, HARBOUR, PLANS, QUESTION, RUNNING, serve } from "./support/home-api";
-import { DESKTOP } from "./support/sizes";
+import { APP_ORIGIN } from "./support/ports";
+import { standIn } from "./shots/world";
+import { DESKTOP, PHONE, type Size } from "./support/sizes";
 
 /**
  * `pnpm measure`: the design harness's crawl (IA-19 reach, CD-13 words on screen, UX-16 brief elements),
@@ -17,8 +20,10 @@ import { DESKTOP } from "./support/sizes";
  * Starts at Home and does what a person can do with a pointer: follow a link, press a button, or open a
  * menu and pick from it (two clicks). Each place's depth is the fewest clicks to reach it from Home.
  * A place is a kind of address (`Route["kind"]`), so `/settings/profile` counts as Settings. Places no
- * click reaches are then opened by address, with no depth, so their words still count. Writes
- * .design-harness/measured/crawl.json at the repo root, stamped with the commit it measured.
+ * click reaches are then opened by address, with no depth, so their words still count. A tab, dialog, menu
+ * or list item that opens in place is written down under its place as `opened`, with what was new on screen.
+ * Done twice, on a laptop and on a phone: .design-harness/measured/crawl.json and crawl.phone.json at the
+ * repo root, stamped with the commit they measured.
  * Runs only with WARPCORE_MEASURE=1: it measures, it doesn't test.
  */
 
@@ -33,22 +38,34 @@ const PROPOSED = task(4, PLANS, "Tidy the harbour README", "Tidy the harbour REA
 });
 /** What Synapse says about the workspace, so Home's glance (and its way to Workspace) shows. */
 const GLANCE = { app: "Synapse", workspace: "Personal MBP", locked: false, state: { dot: "review", words: "1 thing for you" }, forYou: [{ tone: "review", kind: "backup", title: "Backup failed last night", detail: "Check the disk" }], handled: 4, devices: [{ name: "Personal MBP", phone: false, this: true }] };
+const SYNAPSE = ConnectedApp.parse({ id: "synapse", name: "Synapse", where: "this-computer" });
 /** Real ids from the mocks, so a place opened by address shows something. */
 const IDS: Partial<Record<Kind, string>> = { session: PLANS.id, project: HARBOUR, "project-settings": HARBOUR, doc: PLAN, task: QUESTION.id, "task-review": PROPOSED.id };
 const SHAPE = Object.fromEntries(Object.entries(ROUTE_SAMPLES).map(([k, s]) => [k, routeShape(pathFor(s as Route))])) as Record<Kind, string>;
 /** What a person can press. Hidden ones are left out when listed. */
-const PRESSABLE = 'a[href], button, [role="button"], [role="tab"], [role="menuitem"], [role="menuitemradio"], [role="option"], [role="link"]';
+const PRESSABLE = 'a[href], button, [role="button"], [role="tab"], [role="menuitem"], [role="menuitemradio"], [role="option"], [role="link"], [role="radio"], [role="treeitem"], summary';
 /** Never pressed: it would leave the app, or stop the crawl. */
 const SKIP = /sign out|log out|download|install/i;
 const MAX_PRESSES = 70;
+/** How much of what one control opened is pressed in turn. */
+const MAX_OFFERS = 25;
+/** Browsers working at once, at each size. */
+const VISITORS = 4;
 
-type Control = { i: number; label: string; href: string | null; shell: boolean };
-type Place = { kind: Kind; route: string; url: string; depth: number | null; way_back: boolean; names: string[]; text: string; to: Set<Kind> };
+type Control = { i: number; role: string; label: string; href: string | null; shell: boolean };
+/** What a tab, dialog, menu or list item showed when it was opened in place. `by` is its role and name. */
+type Opened = { by: string; names: string[]; text: string };
+type Place = { kind: Kind; route: string; url: string; depth: number | null; way_back: boolean; names: string[]; text: string; opened: Opened[]; to: Set<Kind> };
+/** A screen: its named things and its lines of text. */
+type Shown = { names: string[]; text: string };
+/** What pressing one control led to: addresses by how many clicks from the place, and what opened in place. */
+type Found = { near: string[]; far: string[]; opened: Opened[] };
 
 const kindOf = (url: string): Kind => {
   const u = new URL(url);
   return routeFor(u.pathname, u.search).kind;
 };
+const by = (c: Control) => `${c.role} ${c.label}`;
 
 /** The Library's docs and pages, which Home's stand-in API doesn't answer. Registered later, so these win. */
 async function docsToo(page: Page) {
@@ -58,15 +75,47 @@ async function docsToo(page: Page) {
     const listed = ITEMS.find((i) => r.request().url().includes(i.id));
     return listed ? r.fulfill({ json: { doc: listed } }) : r.fulfill({ status: 404, json: { error: { code: "not_found", message: "Gone." } } });
   });
+  // Synapse is connected, which is where Settings leads to Workspace from.
+  await page.route("**/api/connectors", (r) => r.fulfill({ json: { connectors: [], apps: [SYNAPSE] } }));
+  // None added of its own, and no phone to send notices to.
+  await page.route("**/api/experts", (r) => r.fulfill({ json: { experts: [] } }));
+  await page.route("**/api/skills", (r) => r.fulfill({ json: { skills: [] } }));
+  await page.route("**/api/push", (r) => r.fulfill({ json: { publicKey: null } }));
   await page.route("**/api/workspace/glance", (r) => r.fulfill({ json: { glance: GLANCE } }));
   await page.route(/\/api\/tasks\/[0-9a-f-]{36}\/diff$/, (r) => r.fulfill({ json: { diff: "--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-old\n+new\n" } }));
   await page.route(/\/api\/docs\/[0-9a-f-]{36}\/changes$/, (r) => r.fulfill({ json: { changes: r.request().url().includes(PLAN) ? PLAN_CHANGES : [] } }));
 }
 
-async function load(page: Page, url: string) {
-  await page.goto(url);
-  await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => {});
+/**
+ * Waits until nothing on the page has changed, and nothing was asked for, for 200 ms, and it has stopped
+ * moving. Quicker than Playwright's networkidle, whose half second on every press adds up, and surer: an answer
+ * can arrive well before it's drawn. A clock that ticks each second still leaves a gap.
+ */
+async function still(page: Page) {
+  const until = Date.now() + 5_000;
+  do {
+    await page.evaluate(
+      (most) =>
+        new Promise<void>((done) => {
+          const end = () => (watch.disconnect(), clearTimeout(quiet), clearTimeout(last), done());
+          let quiet = setTimeout(end, 200);
+          const last = setTimeout(end, most);
+          const watch = new MutationObserver(() => (clearTimeout(quiet), (quiet = setTimeout(end, 200))));
+          watch.observe(document, { subtree: true, childList: true, characterData: true });
+        }),
+      Math.max(200, until - Date.now()),
+    );
+  } while (Date.now() < until && Date.now() - (lastAsked.get(page) ?? 0) < 200);
   await settled(page);
+}
+const lastAsked = new WeakMap<Page, number>();
+
+/** Opens an address as a first visit: nothing kept from the press before, so the order of presses changes nothing. */
+async function load(page: Page, url: string) {
+  await page.goto("about:blank");
+  await forget(page);
+  await page.goto(url);
+  await still(page);
 }
 
 /** Everything pressable on screen now, numbered in document order, with whether it sits in the app's frame. */
@@ -78,121 +127,210 @@ const controls = (page: Page): Promise<Control[]> =>
         const shown = e.checkVisibility?.() !== false && !e.closest("[inert],[aria-hidden='true']") && !(e as HTMLButtonElement).disabled;
         const label = (e.getAttribute("aria-label") || e.innerText || e.textContent || "").trim().replace(/\s+/g, " ").slice(0, 80);
         const href = e instanceof HTMLAnchorElement ? e.href : null;
-        return shown ? { i, label, href, shell: !!e.closest("nav, header, [role='navigation'], [role='banner']") } : null;
+        const role = e.getAttribute("role") ?? (href ? "link" : "button");
+        return shown ? { i, role, label, href, shell: !!e.closest("nav, header, [role='navigation'], [role='banner']") } : null;
       })
-      .filter((c): c is { i: number; label: string; href: string | null; shell: boolean } => c !== null),
+      .filter((c): c is Control => c !== null),
   );
 
-/** Presses control `c` (found again by number and label), then says every address the app went to. */
-async function press(page: Page, c: Control): Promise<string[]> {
+/** Presses control `c` (found again by role and label), then says every address the app went to. Null when it couldn't be pressed. */
+async function press(page: Page, c: Control): Promise<string[] | null> {
+  const same = (await controls(page)).filter((x) => x.role === c.role && x.label === c.label);
+  const at = same.find((x) => x.i === c.i) ?? same[0];
+  if (!at) return null;
   const went: string[] = [];
   const seen = (f: { url(): string }) => void went.push(f.url());
   page.on("framenavigated", seen);
   try {
-    const all = page.locator(PRESSABLE);
-    const at = all.nth(c.i);
-    const label = ((await at.getAttribute("aria-label", { timeout: 500 }).catch(() => null)) || (await at.innerText({ timeout: 500 }).catch(() => "")) || (await at.textContent({ timeout: 500 }).catch(() => "")) || "").trim().replace(/\s+/g, " ").slice(0, 80);
-    await (label === c.label ? at : all.filter({ hasText: c.label }).first()).click({ timeout: 2_000 });
-    await page.waitForTimeout(250);
-    await settled(page);
+    await page.locator(PRESSABLE).nth(at.i).click({ timeout: 2_000 });
+    await page.waitForTimeout(50);
+    await still(page);
   } catch {
-    /* gone or covered: no way on from it */
+    return null; // covered, or gone while it was pressed
   } finally {
     page.off("framenavigated", seen);
   }
   return [...went, page.url()];
 }
 
-test("measure: crawl the built app for the design harness", async ({ page }) => {
-  test.skip(process.env.WARPCORE_MEASURE !== "1", "measures, doesn't test: run with pnpm measure");
-  test.setTimeout(30 * 60_000);
-  await page.setViewportSize({ width: DESKTOP.width, height: DESKTOP.height });
-  page.on("dialog", (d) => void d.dismiss());
-  await serve(page, { tasks: [QUESTION, RUNNING, BEANS, PROPOSED] });
-  await docsToo(page);
-  await page.goto("/");
-  const origin = new URL(page.url()).origin;
-  const places = new Map<Kind, Place>();
-  const best = new Map<Kind, { url: string; depth: number }>([["home", { url: "/", depth: 0 }]]);
-  const pressedInFrame = new Set<string>();
-  const ours = (u: string) => u.startsWith(origin);
+/** What's on screen: every named thing (from the accessibility tree) and the visible text. */
+async function shown(page: Page): Promise<Shown> {
+  const names = (await page.locator("body").ariaSnapshot())
+    .split("\n")
+    .map((l) => l.trim().replace(/^- /, ""))
+    .filter((l) => l.includes('"'));
+  return { names, text: await page.locator("body").innerText() };
+}
 
-  const reach = (from: Place, urls: string[], depth: number) => {
-    for (const u of urls.filter(ours)) {
-      const k = kindOf(u);
-      if (k === from.kind) continue;
-      from.to.add(k);
-      const was = best.get(k);
-      if (!was || depth < was.depth) best.set(k, { url: u.slice(origin.length), depth });
-    }
-  };
+/** What `now` shows that `was` didn't, as one opening. Null when nothing new showed. */
+function newIn(was: Shown, now: Shown, c: Control): Opened | null {
+  const names = now.names.filter((n) => !was.names.includes(n));
+  const before = new Set(was.text.split("\n").map((l) => l.trim()));
+  const text = now.text.split("\n").filter((l) => l.trim() && !before.has(l.trim())).join("\n");
+  return names.length || text ? { by: by(c), names, text } : null;
+}
 
-  // Fewest clicks first: always open the nearest place not yet looked at.
-  for (;;) {
-    const next = [...best.entries()].filter(([k]) => !places.has(k)).sort((a, b) => a[1].depth - b[1].depth)[0];
-    if (!next) break;
-    const [kind, { url, depth }] = next;
-    await load(page, url);
-    const place = await describe(page, kind, depth);
-    places.set(kind, place);
-    const list = (await controls(page)).filter((c) => c.label && !SKIP.test(c.label));
-    // Links need no pressing: where they go is written on them.
-    reach(place, list.flatMap((c) => (c.href ? [c.href] : [])), depth + 1);
-    // The app's frame is the same on every place, so its buttons are pressed once, from the nearest place.
-    const toPress = list.filter((c) => !c.href && !(c.shell && pressedInFrame.has(c.label))).slice(0, MAX_PRESSES);
-    for (const c of toPress) {
-      if (c.shell) pressedInFrame.add(c.label);
+/** Presses `c` at `url`, then everything what it opened offers. `place` is the kind of place `url` is. */
+async function follow(page: Page, url: string, place: Kind, c: Control): Promise<Found> {
+  const found: Found = { near: [], far: [], opened: [] };
+  const inPlace = (went: string[]) => went.every((u) => !ours(u) || kindOf(u) === place);
+  await load(page, url);
+  const before = new Set((await controls(page)).map((x) => `${by(x)}|${x.href}`));
+  const was = await shown(page);
+  const went = await press(page, c);
+  if (!went) return found;
+  found.near.push(...went, ...(await layers(page, c.label)));
+  if (!inPlace(went)) return found;
+  // It opened something in place (a tab, a menu, a dialog): what that offers is one click further.
+  const now = await shown(page);
+  const first = newIn(was, now, c);
+  if (!first) return found;
+  found.opened.push(first);
+  const offers = (await controls(page)).filter((x) => x.label && !SKIP.test(x.label) && !before.has(`${by(x)}|${x.href}`));
+  found.far.push(...offers.flatMap((x) => (x.href ? [x.href] : [])));
+  // A press that changed nothing leaves the opening as it was, so only a changed one is opened afresh.
+  let fresh = true;
+  for (const o of offers.filter((x) => !x.href).slice(0, MAX_OFFERS)) {
+    if (!fresh) {
       await load(page, url);
-      const before = new Set((await controls(page)).map((x) => `${x.label}|${x.href}`));
-      const went = await press(page, c);
-      reach(place, [...went, ...(await layers(page, c.label))], depth + 1);
-      if (went.some((u) => ours(u) && kindOf(u) !== kind)) continue;
-      // It opened something in place (a menu, a dialog): what that offers is one click further.
-      const opened = (await controls(page)).filter((x) => x.label && !SKIP.test(x.label) && !before.has(`${x.label}|${x.href}`));
-      reach(place, opened.flatMap((x) => (x.href ? [x.href] : [])), depth + 2);
-      for (const o of opened.filter((x) => !x.href).slice(0, 25)) {
-        await load(page, url);
-        await press(page, c);
-        reach(place, [...(await press(page, o)), ...(await layers(page, o.label))], depth + 2);
-      }
+      if (!(await press(page, c))) break;
     }
+    fresh = false;
+    const then = await press(page, o);
+    if (!then) continue;
+    found.far.push(...then, ...(await layers(page, o.label)));
+    const second = inPlace(then) ? newIn({ names: [...was.names, ...now.names], text: `${was.text}\n${now.text}` }, await shown(page), o) : null;
+    if (second) found.opened.push(second);
   }
+  return found;
+}
 
-  // Places no click reached: opened by address, so their words still count; their depth stays unknown.
-  for (const [kind, sample] of Object.entries(ROUTE_SAMPLES) as [Kind, Route][]) {
-    if (places.has(kind)) continue;
-    const id = IDS[kind];
-    const url = pathFor(id && "id" in sample ? ({ ...sample, id } as Route) : sample);
-    await load(page, url);
-    const place = await describe(page, kind, null);
-    place.url = url;
-    places.set(kind, place);
-    for (const c of await controls(page)) if (c.href && ours(c.href)) place.to.add(kindOf(c.href));
-  }
+const ours = (u: string) => u.startsWith(APP_ORIGIN);
 
-  // A way back: a Back control, or a way on to a place fewer clicks from Home.
-  for (const p of places.values()) {
-    p.way_back ||= [...p.to].some((k) => {
-      const d = places.get(k)?.depth;
-      return d !== undefined && d !== null && (p.depth === null || d < p.depth);
-    });
-  }
-
-  const out = resolve(root, ".design-harness/measured");
-  mkdirSync(out, { recursive: true });
-  const stamp = { commit: git("rev-parse HEAD"), dirty: git("status --porcelain -- apps packages") !== "", measured_at: new Date().toISOString() };
-  const routes = [...new Set(Object.values(SHAPE))].sort();
-  writeFileSync(resolve(out, "routes.json"), `${JSON.stringify({ ...stamp, source: "apps/web/src/chat/route-samples.ts", routes }, null, 2)}\n`);
-  const pages = [...places.values()]
-    .sort((a, b) => a.route.localeCompare(b.route))
-    .map(({ to, ...p }) => ({ ...p, leads_to: [...to].map((k) => SHAPE[k]).sort() }));
-  writeFileSync(
-    resolve(out, "crawl.json"),
-    `${JSON.stringify({ ...stamp, start: "/", size: DESKTOP.name, pages }, null, 2)}\n`,
+/** Shares `jobs` between the pages, and keeps the answers in the jobs' order, so a run reads the same each time. */
+async function share<T, R>(pages: Page[], jobs: T[], work: (page: Page, job: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(jobs.length);
+  let next = 0;
+  await Promise.all(
+    pages.map(async (page) => {
+      for (let n = next++; n < jobs.length; n = next++) out[n] = await work(page, jobs[n]!);
+    }),
   );
+  return out;
+}
+
+/** Nothing the app kept in this browser stays for the next visit. */
+async function forget(page: Page) {
+  const cdp = sessions.get(page)!;
+  await cdp.send("Storage.clearDataForOrigin", { origin: APP_ORIGIN, storageTypes: "local_storage,indexeddb,cache_storage,cookies" });
+}
+const sessions = new WeakMap<Page, CDPSession>();
+
+/** A browser of its own, at one size, answered by the stand-in API. */
+async function visitor(browser: Browser, size: Size): Promise<Page> {
+  const phone = size.name === "phone";
+  const context = await browser.newContext({ baseURL: APP_ORIGIN, viewport: { width: size.width, height: size.height }, serviceWorkers: "block", ...(phone ? { hasTouch: true, isMobile: true } : {}) });
+  const page = await context.newPage();
+  sessions.set(page, await context.newCDPSession(page));
+  const asked = () => void lastAsked.set(page, Date.now());
+  page.on("request", asked).on("requestfinished", asked).on("requestfailed", asked);
+  page.on("dialog", (d) => void d.dismiss());
+  // A link to another site opens beside the app, where nothing stands in for the API.
+  context.on("page", (other) => void (other !== page && other.close()));
+  // A tab's own storage outlives a reload, so it's emptied as each visit starts.
+  await page.addInitScript(() => sessionStorage.clear());
+  // What neither answers, the pictures' world does (providers, connectors, limits), so a page isn't measured with its data missing.
+  await standIn(page);
+  await serve(page, { tasks: [QUESTION, RUNNING, BEANS, PROPOSED], rest: (r) => r.fallback() });
+  await docsToo(page);
+  return page;
+}
+
+/** The measured commit, on every file the crawl writes. */
+const stamp = () => ({ commit: git("rev-parse HEAD"), dirty: git("status --porcelain -- apps packages") !== "", measured_at: new Date().toISOString() });
+const out = resolve(root, ".design-harness/measured");
+
+test("measure: list the addresses the code answers", () => {
+  test.skip(process.env.WARPCORE_MEASURE !== "1", "measures, doesn't test: run with pnpm measure");
+  const routes = [...new Set(Object.values(SHAPE))].sort();
+  mkdirSync(out, { recursive: true });
+  writeFileSync(resolve(out, "routes.json"), `${JSON.stringify({ ...stamp(), source: "apps/web/src/chat/route-samples.ts", routes }, null, 2)}\n`);
   console.log(`${routes.length} routes -> .design-harness/measured/routes.json`);
-  console.log(`${pages.length} places, ${pages.filter((p) => p.depth !== null).length} reached by clicking -> .design-harness/measured/crawl.json`);
 });
+
+for (const [size, file] of [[DESKTOP, "crawl.json"], [PHONE, "crawl.phone.json"]] as const) {
+  test(`measure: crawl the built app for the design harness, ${size.name}`, async ({ browser }) => {
+    test.skip(process.env.WARPCORE_MEASURE !== "1", "measures, doesn't test: run with pnpm measure");
+    test.setTimeout(30 * 60_000);
+    const pages = await Promise.all(Array.from({ length: VISITORS }, () => visitor(browser, size)));
+    const page = pages[0]!;
+    const places = new Map<Kind, Place>();
+    const best = new Map<Kind, { url: string; depth: number }>([["home", { url: "/", depth: 0 }]]);
+    const pressedInFrame = new Set<string>();
+
+    /** Looks at a place, then opens everything on it, sharing the presses between the visitors. */
+    const visit = async (kind: Kind, url: string, depth: number | null) => {
+      const reach = (urls: string[], clicks: number) => {
+        for (const u of urls.filter((x) => ours(x))) {
+          const k = kindOf(u);
+          if (k === kind) continue;
+          place.to.add(k);
+          const was = best.get(k);
+          if (depth !== null && (!was || depth + clicks < was.depth)) best.set(k, { url: u.slice(APP_ORIGIN.length), depth: depth + clicks });
+        }
+      };
+      await load(page, url);
+      const place = await describe(page, kind, depth);
+      places.set(kind, place);
+      const list = (await controls(page)).filter((c) => c.label && !SKIP.test(c.label));
+      // Links need no pressing: where they go is written on them. One to another part of this place (a
+      // settings section, a tab with an address) opens in place, so it's pressed as well.
+      reach(list.flatMap((c) => (c.href ? [c.href] : [])), 1);
+      const within = (c: Control) => c.href !== null && ours(c.href) && kindOf(c.href) === kind && c.href !== page.url();
+      // The app's frame is the same on every place, so its controls are pressed once, from the nearest place.
+      const toPress = list.filter((c) => (!c.href || within(c)) && !(c.shell && !within(c) && pressedInFrame.has(by(c))));
+      if (toPress.length > MAX_PRESSES) console.log(`${size.name} ${SHAPE[kind]}: ${toPress.length - MAX_PRESSES} controls left unpressed`);
+      const pressed = toPress.slice(0, MAX_PRESSES);
+      for (const c of pressed) if (c.shell) pressedInFrame.add(by(c));
+      for (const found of await share(pages, pressed, (p, c) => follow(p, url, kind, c))) {
+        reach(found.near, 1);
+        reach(found.far, 2);
+        // The same thing opened two ways (a menu in the sidebar and on the page) is written once.
+        place.opened.push(...found.opened.filter((o) => !place.opened.some((x) => JSON.stringify(x) === JSON.stringify(o))));
+      }
+    };
+
+    // Fewest clicks first: always open the nearest place not yet looked at.
+    for (;;) {
+      const next = [...best.entries()].filter(([k]) => !places.has(k)).sort((a, b) => a[1].depth - b[1].depth)[0];
+      if (!next) break;
+      await visit(next[0], next[1].url, next[1].depth);
+    }
+
+    // Places no click reached: opened by address, so their words still count; their depth stays unknown.
+    for (const [kind, sample] of Object.entries(ROUTE_SAMPLES) as [Kind, Route][]) {
+      if (places.has(kind)) continue;
+      const id = IDS[kind];
+      const url = pathFor(id && "id" in sample ? ({ ...sample, id } as Route) : sample);
+      await visit(kind, url, null);
+      places.get(kind)!.url = url;
+    }
+
+    // A way back: a Back control, or a way on to a place fewer clicks from Home.
+    for (const p of places.values()) {
+      p.way_back ||= [...p.to].some((k) => {
+        const d = places.get(k)?.depth;
+        return d !== undefined && d !== null && (p.depth === null || d < p.depth);
+      });
+    }
+
+    const found = [...places.values()].sort((a, b) => a.route.localeCompare(b.route)).map(({ to, ...p }) => ({ ...p, leads_to: [...to].map((k) => SHAPE[k]).sort() }));
+    mkdirSync(out, { recursive: true });
+    writeFileSync(resolve(out, file), `${JSON.stringify({ ...stamp(), start: "/", size: size.name, pages: found }, null, 2)}\n`);
+    console.log(`${size.name}: ${found.length} places, ${found.filter((p) => p.depth !== null).length} reached by clicking, ${found.reduce((n, p) => n + p.opened.length, 0)} opened in place -> .design-harness/measured/${file}`);
+    await Promise.all(pages.map((p) => p.context().close()));
+  });
+}
 
 /**
  * Places open now as a layer (LAYERS), as addresses, so reaching one counts as reaching its place. A layer
@@ -208,16 +346,11 @@ async function layers(page: Page, pressed?: string): Promise<string[]> {
   return open;
 }
 
-/** What a place shows: every named thing (from the accessibility tree) and its visible text. */
+/** A place as it opens, before anything on it is pressed. */
 async function describe(page: Page, kind: Kind, depth: number | null): Promise<Place> {
   const here = new URL(page.url());
-  const names = (await page.locator("body").ariaSnapshot())
-    .split("\n")
-    .map((l) => l.trim().replace(/^- /, ""))
-    .filter((l) => l.includes('"'));
-  const text = await page.locator("body").innerText();
   // A way back: Back, or closing the layer the place opens as (its Close or Cancel).
   const layer = page.getByRole("dialog").getByRole("button", { name: /^(Close|Cancel)$/ });
   const back = (await page.getByRole("button", { name: /^(Back|Go back)\b/ }).or(page.getByRole("link", { name: /^(Back|Go back)\b/ })).count()) + (LAYERS[kind] ? await layer.count() : 0);
-  return { kind, route: SHAPE[kind], url: here.pathname + here.search, depth, way_back: back > 0, names, text, to: new Set() };
+  return { kind, route: SHAPE[kind], url: here.pathname + here.search, depth, way_back: back > 0, ...(await shown(page)), opened: [], to: new Set() };
 }

@@ -36,8 +36,12 @@ const CONTEXT = {
   left: [],
 };
 
+/** The project its chat is in, by the ids in `projects.ts`, so rows name it and the Board's filter finds it. */
+const PROJECT_AT: Record<string, number> = { warpcore: 1, lockdown: 2, unicron: 3, vale: 4 };
+
 const task = (taskId: string, sessionId: string, instructions: string, updated: number, fields: Partial<TaskView>) => {
   const [title = "", ...rest] = instructions.split("\n");
+  const tag = SESSIONS.find((s) => s.id === sessionId)?.projectTag ?? null;
   return withWork(TaskView.parse({
     id: taskId,
     sessionId,
@@ -50,12 +54,12 @@ const task = (taskId: string, sessionId: string, instructions: string, updated: 
     progress: null,
     stepsDone: 0,
     alias: "coding",
-    projectId: "33333333-3333-4333-8333-333333333333",
+    projectId: id(6, PROJECT_AT[tag ?? ""] ?? 1),
     engine: "claude-code",
     spendCapUsd: 2,
     spentUsd: null,
     repo: { remote: "https://github.com/snds/lockdown.git", baseRef: "main" },
-    projectTag: SESSIONS.find((s) => s.id === sessionId)?.projectTag ?? null,
+    projectTag: tag,
     waiting: null,
     outcome: null,
     resolution: null,
@@ -487,7 +491,7 @@ export const MONITOR_REVIEW = MonitorAttention.parse({
 });
 
 /** The tasks with nothing waiting on the person: for pictures of another notice than the needs-you one. */
-export const TASKS_NOT_WAITING = TASKS.filter((t) => t.state !== "needs_you");
+export const TASKS_NOT_WAITING = TASKS.filter((t) => t.state !== "needs_you" && t.state !== "failed");
 
 /** The world with the held, paused and stopping tasks in it, for the scenes of those details. */
 export const DETAIL_STATES = { tasks: [...MORE, ...TASKS], traces: { ...TRACES, ...MORE_TRACES } };

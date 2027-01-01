@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoBlockingViolations } from "./support/axe";
-import { calls, HARBOUR, HARBOUR_CHAT, RUNNING, serve } from "./support/home-api";
+import { task } from "./support/found";
+import { calls, HARBOUR, HARBOUR_CHAT, PLANS, RUNNING, serve } from "./support/home-api";
 import { pickRepo } from "./support/pick-repo";
 
 /**
@@ -219,6 +220,16 @@ test.describe("on a phone", () => {
     await expect(page.getByRole("list", { name: "Projects" })).toBeVisible();
     await expectNoBlockingViolations(page);
   });
+});
+
+test("failed work is under Needs you, with Try again (design check decision 3)", async ({ page }) => {
+  await serve(page, { tasks: [RUNNING, task(4, PLANS, "Audit the harbour", "Audit it", { state: "failed", projectId: HARBOUR, outcome: "It reached its spend cap." })] });
+  await page.goto("/");
+  await expect(page.getByRole("list", { name: "Needs you" })).toContainText("Audit the harbour");
+  await expect(page.getByRole("button", { name: /^Done/ })).toHaveCount(0);
+  await expectNoBlockingViolations(page);
+  await page.getByRole("button", { name: "Try again: Audit the harbour" }).click();
+  await expect(page.getByRole("textbox", { name: "Message" })).toHaveValue("Audit it");
 });
 
 test("with nothing waiting, Home has no Needs you group", async ({ page }) => {

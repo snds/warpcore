@@ -10,6 +10,7 @@ const LIVE_MS = 2_500;
 type NeedsYou = {
   /** Conversations with a task waiting on a person. Null until first known. */
   sessions: Set<string> | null;
+  /** How much work sits in Needs you: what waits on the person, and what failed (./work-groups.ts). */
   count: number;
   /**
    * The tasks that wait on the person, the one waiting longest first: the shell's needs-you block
@@ -73,17 +74,28 @@ export const oldestFirst = (tasks: TaskView[]) => [...tasks].sort((a, b) => Stri
  */
 export function WaitingTasksProvider({ children }: { children: ReactNode }) {
   const [waiting, setWaiting] = useState<{ tasks: TaskView[]; at: number } | null>(null);
+  // Failed work is only counted: it asks nothing, so it never shows in the strip or as a chat's dot.
+  const [broken, setBroken] = useState(0);
   const refresh = useCallback(() => {
-    // Quiet when it fails: offline is normal, and the next look will do.
+    // Quiet when either fails: offline is normal, and the next look will do.
+    api.tasks({ state: "failed" }).then(
+      (r) => setBroken(r.tasks.filter((task) => task.state === "failed").length),
+      () => undefined,
+    );
     api.tasks({ state: "needs_you" }).then(
       (r) => setWaiting({ tasks: oldestFirst(r.tasks), at: Date.now() }),
       () => undefined,
     );
   }, []);
   usePolling(refresh, WAITING_MS);
+  // Work deleted or changed in the app is counted again at once.
+  useEffect(() => {
+    window.addEventListener(TASKS_CHANGED, refresh);
+    return () => window.removeEventListener(TASKS_CHANGED, refresh);
+  }, [refresh]);
   const value = useMemo<NeedsYou>(
-    () => ({ sessions: waiting ? new Set(waiting.tasks.flatMap((task) => (task.sessionId ? [task.sessionId] : []))) : null, count: waiting?.tasks.length ?? 0, tasks: waiting?.tasks ?? [], at: waiting?.at ?? 0, refresh }),
-    [refresh, waiting],
+    () => ({ sessions: waiting ? new Set(waiting.tasks.flatMap((task) => (task.sessionId ? [task.sessionId] : []))) : null, count: (waiting?.tasks.length ?? 0) + broken, tasks: waiting?.tasks ?? [], at: waiting?.at ?? 0, refresh }),
+    [refresh, waiting, broken],
   );
   return <NeedsYouContext.Provider value={value}>{children}</NeedsYouContext.Provider>;
 }

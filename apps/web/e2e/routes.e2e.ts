@@ -321,7 +321,7 @@ for (const size of [DESKTOP, MEDIUM]) {
     test("a task opened from the list closes back to the list; one opened from a link has the list behind it", async ({ page }) => {
       await serve(page);
       await page.goto("/tasks");
-      await tasksList(page).getByRole("listitem").first().getByRole("link", { name: "Say hello" }).click();
+      await tasksList(page).getByRole("listitem").first().getByRole("link", { name: "Say hello", exact: true }).click();
       await expect(page).toHaveURL(`/tasks/${TASK}`);
       const steps = await page.evaluate(() => window.history.length);
       if (!medium) {

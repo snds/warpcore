@@ -5,6 +5,7 @@ import { api, ApiFailure } from "../chat/api";
 import { reportDown, reportUp, resetConnection } from "../chat/connection";
 import { notesPath } from "../chat/route";
 import { navigate } from "./navigation";
+import { tasksChanged } from "../tasks/tasks-state";
 import { Shell } from "./shell";
 
 function setViewport(width: number, height: number) {
@@ -149,6 +150,18 @@ describe("the sidebar (T1.11)", () => {
     cleanup();
     serve({ waiting: 1 });
     render(<Shell />);
+    expect(await within(places()).findByRole("link", { name: "Home, 1 needs you" })).toBeInTheDocument();
+  });
+
+  it("counts failed work with what needs you, as Home's Needs you group does, and drops it once it's deleted", async () => {
+    serve();
+    const work = (id: string, state: string) => ({ id, sessionId: `s-${id}`, title: id, state, updatedAt: NOW }) as TaskView;
+    let all = [work("asks", "needs_you"), work("broke", "failed"), work("finished", "done")];
+    vi.spyOn(api, "tasks").mockImplementation(async (filter) => ({ tasks: all.filter((t) => !filter?.state || t.state === filter.state), available: true }));
+    render(<Shell />);
+    expect(await within(places()).findByRole("link", { name: "Home, 2 need you" })).toBeInTheDocument();
+    all = all.filter((t) => t.id !== "broke");
+    act(() => tasksChanged("s-broke"));
     expect(await within(places()).findByRole("link", { name: "Home, 1 needs you" })).toBeInTheDocument();
   });
 

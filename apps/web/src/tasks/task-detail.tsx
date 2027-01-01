@@ -259,7 +259,7 @@ const typing = (el: Element | null) => !!el && (el.matches("input, textarea, sel
  * chat's panel or beside pane, and its way back is that chat's own things.
  *
  * Ended (A2): Done says what came of its changes and links to them; Stopped and Failed offer
- * "Ask again". Planned (A4) is the plan to check and Start (U-12, `TaskPlan`).
+ * "Try again". Planned (A4) is the plan to check and Start (U-12, `TaskPlan`).
  */
 export function TaskDetail({ taskId, layout, auto = false }: { taskId: string; layout: "page" | "beside"; /** Shown beside the list because it's the list's first row (A3), not because the person opened it: it takes no focus, hears no answer keys, and has no way back. */ auto?: boolean }) {
   const [task, setTask] = useState<TaskView | null>(null);
@@ -397,12 +397,12 @@ export function TaskDetail({ taskId, layout, auto = false }: { taskId: string; l
     </Button>
   );
   const renewable = task?.state === "stopped" || task?.state === "failed";
-  // Ask again is the screen's one solid action (its button here, or the phone's bottom row).
+  // Try again is the screen's one solid action (its button here, or the phone's bottom row).
   useClaimPrimary(renewable && page);
   const renewButton = (
     <Button onClick={renew}>
       <Icon name="renew" data-icon="inline-start" />
-      Ask again
+      Try again
     </Button>
   );
   const deleteButton = (
@@ -529,7 +529,7 @@ export function TaskDetail({ taskId, layout, auto = false }: { taskId: string; l
           proposal ? (
             <FloatButton size="l" kind="primary" icon="arrow--right" label="Review changes" onClick={() => openBeside("diff", task.id)} />
           ) : renewable ? (
-            <FloatButton size="l" kind="primary" icon="renew" label="Ask again" onClick={renew} />
+            <FloatButton size="l" kind="primary" icon="renew" label="Try again" onClick={renew} />
           ) : undefined
         }
       />
