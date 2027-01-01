@@ -16,7 +16,8 @@ P-SEA-2 ("Warpcore", team SEA). When they disagree, this file wins, and the view
   active, none means planned.
 - The new stage (T0–T7) comes from the
   [agent-surfaces teardown](docs/research/2026-11-21-agent-surfaces/design-and-journeys.md#j-roadmap)
-  and decisions [D14](DECISIONS.md#d14), [D15](DECISIONS.md#d15) and [D16](DECISIONS.md#d16).
+  and decisions [D14](DECISIONS.md#d14), [D15](DECISIONS.md#d15) and [D16](DECISIONS.md#d16). [D38](DECISIONS.md#d38) changed
+  T5 and T6 on 2026-12-31 and added TM.
 - The checklist's decisions dec-01 to dec-09 are rows in [DECISIONS.md](DECISIONS.md) (D4–D11 name
   their `dec-` ids). <a id="dec-01"></a><a id="dec-02"></a><a id="dec-03"></a><a id="dec-04"></a><a id="dec-05"></a><a id="dec-06"></a><a id="dec-07"></a><a id="dec-08"></a><a id="dec-09"></a>
 - "Synapse L8.2" and similar ids point at Synapse's own plan (its `STAGE-L.md`).
@@ -104,14 +105,17 @@ A test that has passed says "passed", its date and its evidence. "Built, not pro
 | <a id="tx19"></a>TX19 | Ask hotkey: the median time from hotkey to answer is under 10 s over 20 tries. Measured by the shell's own timing log | T4 |
 | <a id="tx20"></a>TX20 | Desktop readiness: before anyone else installs, PR-DSK-01 to PR-DSK-03 are ticked with evidence (signed and notarized installers, updates that check signatures, a clean install, upgrade and uninstall on Mac and Windows) | T4 |
 | <a id="tx37"></a>TX37 | Permission modes hold on every agent: for each of Claude Code and Codex, a planted task in each mode (Plan only, Ask each step, Auto, Hands-off) asks exactly where its mode says and nowhere else, over 5 runs per mode; an agent that can't enforce a mode runs in the next stricter one and the task says so. Measured by a `task-check` case per agent and mode | TP |
-| <a id="tx21"></a>TX21 | A planted clash is stopped before the second write: on 20 planted clashes between two workers, at least 19 are refused at the choke point (sandbox, PreToolUse hook or pre-commit) and show a clash card | T5 |
-| <a id="tx22"></a>TX22 | Context claims (D16): a second worker's change to a held context item (a skill, a baton) is refused, and the card names the item by the brain's id | T5 |
-| <a id="tx23"></a>TX23 | One coordinator: after the Personal MBP switches, Synapse's hub writes 0 claims on that machine (its log), and a lost worker's claims lapse when its lease ends | T5 |
-| <a id="tx36"></a>TX36 | Where tasks run (TS5): a task that comes from the phone, Linear or a linked project never starts a VM on a desktop coordinator. Measured by a coordinator test with one planted request of each kind | T5 |
-| <a id="tx24"></a>TX24 | A phone approval round-trips with Face ID step-up: push to decision in under 30 s, step-up asked after 18 h, and a relayed "yes" grants nothing in 10 planted tries | T6 |
+| <a id="tx21"></a>TX21 | Dropped 2026-12-31 ([D38](DECISIONS.md#d38)): a planted clash is stopped before the second write. There is no lock table. Each job works in its own copy of the repo | T5 |
+| <a id="tx22"></a>TX22 | Dropped 2026-12-31 ([D38](DECISIONS.md#d38)): context claims. Nothing holds a context item | T5 |
+| <a id="tx23"></a>TX23 | Dropped 2026-12-31 ([D38](DECISIONS.md#d38)): one coordinator writes claims per computer. Warpcore writes no claims | T5 |
+| <a id="tx36"></a>TX36 | Where work runs (TS5): work that comes from the phone, Linear or a linked project never starts on a desktop. Answering a question from work already running there is allowed, and changes nothing about where it runs. Measured by a test with one planted request of each kind | T5 |
+| <a id="tx24"></a>TX24 | Face ID before a risky approval ([T6.8](#t6-8)): on the iPhone, a push, merge or purchase goes through only after Face ID. The server refuses the same approval without it, in 10 planted tries, a relayed "yes" among them | T6 |
 | <a id="tx25"></a>TX25 | Two kinds of push: Needs you reaches the iPhone within 10 s of the change, Worth telling you obeys the per-project switch, nothing is pushed while Sean is active at a desk, and the badge equals the Needs-you count | T6 |
-| <a id="tx26"></a>TX26 | Pairing: a new phone pairs on the first try in at least 9 of 10 tries, gets the `phone` scope, and receives no file content (sealed-frame check). Offline, the phone is read-only (D10): no send is queued and no doc can be typed in | T6 |
-| <a id="tx27"></a>TX27 | Move from Synapse: after the cutover, Synapse's phone app offers no approval Warpcore now owns, and no approval waiting at cutover time is lost | T6 |
+| <a id="tx26"></a>TX26 | Dropped 2026-12-31 ([D38](DECISIONS.md#d38)): pairing a phone. The phone signs in to the Warpcore server. Its offline half ended with [D10](DECISIONS.md#d10) | T6 |
+| <a id="tx27"></a>TX27 | Move from Synapse: Sean approves one job running on the Mac from the iPhone, through Warpcore. Only then does Synapse turn off its phone app, pairing, relay and recovery kit | T6 |
+| <a id="tx39"></a>TX39 | Work on a computer, on the phone ([T6.7](#t6-7)): a question from a job running on the Mac shows on the phone, and the answer reaches that job | T6 |
+| <a id="tx40"></a>TX40 | A repo job asks another project ([T5.8](#t5-8)): the answer comes back to the job that asked, and the job goes on with it | T5 |
+| <a id="tx41"></a>TX41 | The pick ([T5.9](#t5-9)): for one real job, Warpcore picks the agent and model, shows what it picked and why, and the person can change it | T5 |
 | <a id="tx28"></a>TX28 | Requests across a link: of 10 requests from Warpcore to Unicron, at least 8 come back as a delivery card without opening Unicron's project chat | T7 |
 | <a id="tx29"></a>TX29 | No bleed: a private note planted in project B never shows as a source in project A over 20 questions; only briefs, deliveries and public notes cross by default | T7 |
 | <a id="tx30"></a>TX30 | Every crossing shows in the log, and every linked answer names its source project. Measured by comparing the log with the requests made | T7 |
@@ -374,7 +378,7 @@ Deliverable: a Tauri shell around `apps/web` with the Ask hotkey and a read-only
 | T4.1 | Spike: Tauri 2 around the built `apps/web`; check doc editing, Hocuspocus sockets, the artifact host's origin and the offline cache in WKWebView and WebView2 | T0.1 | 2 |
 | T4.2 | The desktop shell: Access sign-in, window, tray | T4.1, T0.8 | 3 |
 | T4.3 | The Ask hotkey | T4.2, T2.6 | 1 |
-| T4.4 | A read-only Workers view of local Claude Code, Codex and Cursor sessions (Synapse's `coord_sessions`, `coord_family`) | T4.2, T1.4 | 3 |
+| T4.4 | A read-only Workers view of local Claude Code, Codex and Cursor sessions (Synapse's `coord_sessions`, `coord_family`). Not built, and Synapse removes that source with its Coordination page ([TM](#tm--moved-from-synapse)) | T4.2, T1.4 | 3 |
 | T4.5 | Import, with suggested projects (E.5) | T4.4, T1.2; Synapse L8.4 | 2 |
 | T4.6 | Desktop readiness: signing and notarizing, signed auto-update, OS permissions (PR-DSK-01 to PR-DSK-03) | T4.2 | 3 |
 | T4.7 | A doc opened while the sync server is unreachable gets a time limit, Try again, and a read-only copy (from APP_FLOW; uses T4.1's offline-cache findings) | T4.1 | 1 |
@@ -424,36 +428,59 @@ Already built toward this: tasks without a repo and chat that starts tasks ([#47
 
 Backlog, not this phase: Workflows (several steps with gates, drafted by an agent, run without one).
 
-### T5 · Coordinator and claims
+### TM · Moved from Synapse
 
-Depends on: T4, TP, Synapse L5d and L8.1.
+Depends on: nothing. TM.1 to TM.4 can run beside T5 and T6.
 
-Deliverable: a background coordinator on each computer that holds every lock and stops clashes before a write.
+Deliverable: Warpcore does the jobs Synapse is giving up. Approved by Sean, 2026-12-31: [the plan](https://claude.ai/artifact/DWgH5shH32sbsu2ZXrLbi7), [D38](DECISIONS.md#d38). Its eight items are TM.1 to TM.4 here, then [T6.7](#t6-7), [T6.8](#t6-8), [T5.8](#t5-8) and [T5.9](#t5-9), in that order. Every new screen gets a canvas Sean approves before code, and has to make sense to someone who isn't technical.
 
-| # | Item | Depends on | Days |
+| # | Item | Done when | Needs Sean | Ticket |
+|---|---|---|---|---|
+| <a id="tm-1"></a>TM.1 | Try each paid agent on a real job: Claude Code, ChatGPT, GitHub Copilot, Grok Build, and OpenRouter | Each one finishes a job, or its problem is written down | Sign-ins, on the Mac | [SEA-197](https://linear.app/snds/issue/SEA-197) |
+| <a id="tm-2"></a>TM.2 | Combine two skills from a Synapse link | The result is one skill, with a note of what each original lost | [Canvas](https://claude.ai/artifact/Jpw6DfvLWSKE7cDY2BqNpN) approval | [SEA-198](https://linear.app/snds/issue/SEA-198) |
+| <a id="tm-3"></a>TM.3 | Draft a note or a skill from a Synapse link: built 2026-12-31 ([#320](https://github.com/snds/warpcore/pull/320), `apps/web/src/chat/ask-link.ts`), not proven in real use | The draft waits as a change the person approves | One real note and one real skill, approved | [SEA-199](https://linear.app/snds/issue/SEA-199) |
+| <a id="tm-4"></a>TM.4 | Notice repeated work in any chat. Built so far, in a project's chat only: a factory offered after the same steps three times (`sessions/factories.ts`), and skills offered for a field that has none (`sessions/making-skills.ts`) | It offers a skill after the third time, and "Not now" holds | Canvas approval | [SEA-200](https://linear.app/snds/issue/SEA-200) |
+
+Synapse removes each part only after Warpcore's version passes its check in real use:
+
+| Synapse removes | After |
+|---|---|
+| Combining skills, "make this a skill", drafting notes | TM.2 and TM.3: one of each finished from a Synapse link, and approved by Sean |
+| Phone app, pairing, relay, recovery kit | [TX27](#tx27) |
+| Coordination page, live sessions, locks | [TX40](#tx40) and [TX41](#tx41) |
+| Agent connections and sign-ins | Every feature in Synapse that uses them is gone or moved |
+
+### T5 · Coordination
+
+<a id="t5--coordinator-and-claims"></a>Depends on: T4, TP.
+
+Deliverable: an agent in a repo can ask another project, and Warpcore picks the best agent and model for a job. Rewritten 2026-12-31 ([D38](DECISIONS.md#d38)): each job has its own copy of the repo, so there is no coordinator service and no lock table.
+
+| # | Item | Depends on | Ticket |
 |---|---|---|---|
-| T5.1 | Phase start: the switch plan per computer | T4.2; Synapse L5d (device checks) | 0.5 |
-| T5.2 | A background coordinator per computer on Synapse's split-out coordination crate | T5.1, T5.7; Synapse L8.1 | 5 |
-| T5.3 | Claims enforced at the choke points (sandbox, PreToolUse hook, pre-commit), advised for watched sessions; the clash card | T5.2, T1.5 | 4 |
-| T5.4 | Context claims named by the brain (D16): a third lock target kind | T5.3, T2.2; Synapse L8.8 | 2 |
-| T5.5 | Switch the Personal MBP first, in one step | T5.3, TP.2, TP.3 | 1 |
-| T5.6 | Then the Enterprise PC and the Unraid server | T5.5 | 2 |
-| T5.7 | A rule for where a task runs, by where it came from: no VM on a desktop coordinator, and remote requests run only on the server (TS5) | T5.1 | 1 |
+| T5.7 | A rule for where work runs, by where it came from: a remote request starts only on the server (TS5) | — | — |
+| <a id="t5-8"></a>T5.8 | An agent working in a repo asks another project, and the answer comes back to that job. Project chats and threads can ask already (`sessions/project-asks.ts`). The repo agent's tools have no ask (`tasks/work-tools.ts`), and they work on the person's computer only ([D35](DECISIONS.md#d35)) | Canvas approval | [SEA-203](https://linear.app/snds/issue/SEA-203) |
+| <a id="t5-9"></a>T5.9 | Pick the best agent and model for a thread or task, show what was picked and why, and let the person change it. Today Auto tells code from other questions (`apps/web/src/chat/auto-alias.ts`). Who answers follows the person's own order and budgets ([D23](DECISIONS.md#d23)), and a thread with a repo always counts as coding. Copilot chooses its own model | Canvas approval; TM.1 | [SEA-204](https://linear.app/snds/issue/SEA-204) |
+
+Dropped: T5.1, T5.5 and T5.6 (switching each computer over), T5.2 (a coordinator service on Synapse's code), T5.3 (locks and the clash card), T5.4 (locks on context items).
+
+Exit tests: [TX36](#tx36), [TX40](#tx40), [TX41](#tx41).
 
 ### T6 · Phone and devices
 
-Depends on: T5, Synapse L8.10.
+Depends on: the server and the desktop app in step ([device-sync-start.md](docs/plan/device-sync-start.md), built). T6 no longer waits for T5.
 
-Deliverable: the phone as a remote: two kinds of push, a badge, trusted devices, pairing and approvals moved from Synapse.
+Deliverable: the phone shows and answers work running on a computer, and asks for Face ID before a risky approval. Rewritten 2026-12-31 ([D38](DECISIONS.md#d38)): the phone opens the person's Warpcore server, so there is no relay and no pairing.
 
-| # | Item | Depends on | Days |
+| # | Item | Depends on | Ticket |
 |---|---|---|---|
-| T6.1 | Phase start | T5.5, T0.8 | 0.5 |
-| T6.2 | The relay (sealed store-and-forward), owned by Warpcore | T6.1; Synapse L8.6 | 3 |
-| T6.3 | Two kinds of push ("needs you" and "worth telling you"), presence, the app badge | T6.2, T1.4 | 3 |
-| T6.4 | Trusted devices and pairing, the `phone` scope, Face ID or passkey step-up after 18 h | T6.2 | 4 |
-| T6.5 | Phone approvals moved from Synapse's phone app, with the batch rules (H) | T6.3, T6.4; Synapse L8.10 retires its places in step | 3 |
-| T6.6 | The phone is read-only offline, as D10 says: no queued sends, no typing into an open doc (from APP_FLOW) | T6.1; w7-02 | 1 |
+| <a id="t6-7"></a>T6.7 | Send work running on a computer to the phone: its state, its questions, and the answers back. Chats and projects match already. Tasks and their questions stay on the computer, and only the server sends notifications. The computer asks the server, never the other way, and looks once a minute today | Canvas approval | [SEA-201](https://linear.app/snds/issue/SEA-201) |
+| <a id="t6-8"></a>T6.8 | Ask for Face ID before a risky approval on the phone: a push, a merge, or a purchase. Nothing is built: no passkey is stored or checked | T6.7; Sean's iPhone | [SEA-202](https://linear.app/snds/issue/SEA-202) |
+| T6.3 | Notifications: built for work that has a question, has changes to review, failed, or finished (`apps/api/src/push/push.ts`). Left: a switch per project, quiet while the person is at a desk, and the app badge | — | — |
+
+Dropped: T6.1 (phase start), T6.2 (the relay), T6.4 (pairing and trusted devices; Face ID is T6.8), T6.5 (moving Synapse's phone approvals; T6.7 replaces it), T6.6 (read-only offline, since [D10](DECISIONS.md#d10) was retired).
+
+Exit tests: [TX24](#tx24), [TX25](#tx25), [TX27](#tx27), [TX39](#tx39).
 
 ### T7 · Linked projects
 
@@ -465,8 +492,8 @@ Deliverable: projects linked by type, with requests and deliveries, and workers 
 |---|---|---|---|
 | T7.1 | Phase start | T1.2, T0.6 | 0.5 |
 | T7.2 | Typed links (uses, feeds, shares repo, related) and what crosses by default (K25). Project Settings, Linked projects says whether two projects ask each other and whether one reads the other's notes; the types, and reading files, are left | T7.1, T2.2; Synapse L8.9 | 2 |
-| T7.3 | Requests and deliveries, at most 5 waiting per link. Asking and answering between project chats is built (`apps/api/src/sessions/project-asks.ts`): the draft, Allow once or Always, the states, questions passed on, taking back. Agents at work in a repo can't ask yet | T7.2, T5.2 | 3 |
-| T7.4 | Workers in the linked project run under its own rules and claims | T7.3, T5.3 | 2 |
+| T7.3 | Requests and deliveries, at most 5 waiting per link. Asking and answering between project chats is built (`apps/api/src/sessions/project-asks.ts`): the draft, Allow once or Always, the states, questions passed on, taking back. Agents at work in a repo can't ask yet: that is [T5.8](#t5-8) | T7.2 | 3 |
+| T7.4 | Workers in the linked project run under its own rules | T7.3 | 2 |
 | T7.5 | A log of every crossing; linked answers name their source project. Answers name it ("First from Synapse"); the log is left | T7.2 | 1 |
 
 ## Out of scope
