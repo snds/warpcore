@@ -1,5 +1,7 @@
 import { AppNotification } from "@warpcore/contracts/notifications";
 import { HealthResponse, MeResponse, ProvidersResponse, SourcesResponse, UpdateStatus } from "@warpcore/contracts";
+import { JoinChoicesRequest } from "@warpcore/contracts/sync";
+import { WorkspaceRepo } from "@warpcore/contracts/workspace-repo";
 import { ago, answer, DAY, HOUR, id, MINUTE, type Area } from "./kit";
 
 /**
@@ -97,7 +99,7 @@ const UPDATES = UpdateStatus.parse({
   history: [],
 });
 
-/** The server has a newer build on offer: the mark on the way into Settings. */
+/** The server has a newer build on offer. */
 export const UPDATE_OFFERED = UpdateStatus.parse({ ...UPDATES, state: "available", offered: "0.1.0-main.20261112140000" });
 
 /** One click through the restart helper, with what the last three updates did: the About screen with an update on offer. */
@@ -133,6 +135,8 @@ export const NOTIFICATIONS: AppNotification[] = [
 
 export type SettingsWorld = { me: MeResponse | null; health: HealthResponse; updates: UpdateStatus; providers: ProvidersResponse; sources: SourcesResponse; notifications: AppNotification[] };
 
+const WORKSPACE_REPO = WorkspaceRepo.parse({ state: "off", busy: false, repo: null, offer: null, publicKey: null, key: null, syncedAt: null, trouble: null });
+
 export const settings: Area<SettingsWorld> = {
   world: { me: ME, health: HEALTH, updates: UPDATES, providers: PROVIDERS, sources: SOURCES, notifications: [] },
   handlers: {
@@ -144,6 +148,12 @@ export const settings: Area<SettingsWorld> = {
     // The chat asks whether a connector it uses has stopped (shell/lapsed-connector.ts). None has.
     "GET /connectors": () => ({ connectors: [], apps: [] }),
     "GET /connectors/apps": () => ({ available: true, apps: [] }),
+    "GET /connectors/apps/choices": () => ({ choices: [] }),
+    // No engine for integrations beside this server, and no workspace repo connected.
+    "GET /integrations": () => ({ available: false, integrations: [] }),
+    "GET /workspace-repo": () => WORKSPACE_REPO,
+    // Nobody else's device has said anything, so what this one has is what everyone has.
+    "PUT /sync/choices": ({ body }) => ({ choices: JoinChoicesRequest.parse(body).mine }),
     // What Home asks beside its board: nothing new since last time, and no import made.
     "GET /recent": () => ({ items: [] }),
     "GET /imports": () => ({ imports: [] }),

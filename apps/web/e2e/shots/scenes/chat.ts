@@ -630,7 +630,8 @@ export const scenes: Scene[] = [
     sean: "after-merge",
     draw: async (page) => {
       await page.goto(`/c/${SESSION.opaque}?beside=diff:${TASK.opaque}`);
-      const pane = page.getByRole("complementary", { name: "Chat panel" });
+      // Beside the chat on a desktop; over it, as a sheet, where there is less room.
+      const pane = page.getByRole("complementary", { name: "Chat panel" }).or(page.getByRole("dialog", { name: "Changes" }));
       // The files have arrived, not only the pane's head (under load the picture showed an empty box).
       await expect(pane.locator("[data-file]").first()).toBeVisible();
       // The diff beside is this task's own block: no top block for the same task (U-04).

@@ -271,5 +271,8 @@ export const chat: Area<ChatWorld> = {
     // No suggested next steps and nothing queued: the pictures show the conversation itself.
     "GET /sessions/:id/messages/:message/next-steps": () => ({ suggestions: [] }),
     "GET /sessions/:id/queue": () => ({ queue: [] }),
+    // No comments on a chat's changes, and no goals shared between chats.
+    "GET /sessions/:id/comments": () => ({ comments: [] }),
+    "GET /goals": () => ({ goals: [] }),
   },
 };

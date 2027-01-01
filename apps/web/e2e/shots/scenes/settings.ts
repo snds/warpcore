@@ -49,9 +49,8 @@ export const scenes: Scene[] = [
     draw: async (page, at) => {
       await openSettings(page);
       if (at.size.name === "desktop") {
-        // Models opens beside the section list (D12's Agents group, U-22).
-        await expect(sectionHead(page, "Providers")).toBeVisible();
-        await expect(providerRow(page, "openrouter")).toBeVisible();
+        // General opens beside the section list.
+        await expect(sectionHead(page, "General")).toBeVisible();
       } else {
         await expect(page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: /^Providers/ })).toBeVisible();
       }
