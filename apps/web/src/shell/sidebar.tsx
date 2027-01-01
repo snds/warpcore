@@ -122,6 +122,8 @@ export function ShellSidebar({ route, section, create, viewer, spend, online, wa
   const inactive = useInactiveProjects();
   const openChat = route.kind === "session" ? route.id : null;
   const openProject = route.kind === "session" ? sessions.find((s) => s.id === route.id && s.kind === "project_chat")?.projectId : route.kind === "notes" ? route.project : route.kind === "project-settings" ? route.id : null;
+  // A thread lights its project too. Only the project's own chat counts as opening it, for the unread mark below.
+  const litProject = openProject ?? (route.kind === "session" ? sessions.find((s) => s.id === route.id)?.projectId : null);
   const actions = useProjectActions(openProject);
 
   // Opening a project reads it: a mark the person left clears. A failure only leaves the dot until next time.
@@ -218,7 +220,7 @@ export function ShellSidebar({ route, section, create, viewer, spend, online, wa
             label={p.name}
             tile={projectMark(p)}
             href={projectHref(p, sessions)}
-            current={openProject === p.id}
+            current={litProject === p.id}
             status={dotsOf(places?.projects.get(p.id), Boolean(p.unread))}
             pulls={places?.projects.get(p.id)?.pulls}
             hoverCard={card(p.name, places?.projects.get(p.id), latest.get(p.id) ?? p.updatedAt)}

@@ -180,6 +180,8 @@ original is archived with a link back and **Undo** for 10 seconds.
 - Home, **today**: the greeting, then one board of every task across projects in **Needs you**,
   **Working**, **To review**, **Coming up** and **Done** (collapsed), with due reminders under Needs you
   and the setup list until setup is done; with Synapse, its workspace row too. The box sits at the foot.
+  **Review** opens the work's chat with its changes beside it, and **Back to Home** leads the path; on a
+  phone, or once its chat was deleted, it opens the review page.
   Empty: "Nothing needs you" with three ways to start. Tasks that can't load: "Tasks couldn't be
   loaded" with **Try again**. Brief: [`design/screens/SCR-home/brief.md`](design/screens/SCR-home/brief.md).
 - Home, **planned (T1)**: a "Since you left" card and recent projects.

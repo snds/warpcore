@@ -11,16 +11,16 @@ const INTEGRATION_PAGES: Record<string, string> = { [FIND_INTEGRATIONS]: "Find",
 
 /**
  * What the title row says for a place (Unicron TitleRow): the place, and the place it sits in when
- * there is one. The open chat goes by its title, and a project by its name once it is known. Settings uses the location label, "Settings | Page".
+ * there is one. The open chat goes by its title, under its project when it has one, and a project by its name once it is known. Settings uses the location label, "Settings | Page".
  */
-export function placeTitle(route: Route, session: Session | null | undefined, projectName?: string, item?: ItemPlace): PlaceTitle {
+export function placeTitle(route: Route, session: Session | null | undefined, projectName?: string, item?: ItemPlace, chatProject?: { label: string; href: string }): PlaceTitle {
   switch (route.kind) {
     case "home":
       return { current: "Home" };
     case "new":
       return { current: "New chat" };
     case "session":
-      return { current: session?.id === route.id ? session.title?.trim() || UNTITLED_CHAT : UNTITLED_CHAT };
+      return { parent: chatProject, current: session?.id === route.id ? session.title?.trim() || UNTITLED_CHAT : UNTITLED_CHAT };
     case "chats":
       return { current: "Chats" };
     case "projects":

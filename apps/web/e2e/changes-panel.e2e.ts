@@ -56,6 +56,29 @@ test.describe("on a laptop", () => {
     await expect(page.getByRole("button", { name: `Go to a file. Now at ${CSS}` })).toBeVisible();
   });
 
+  test("Review on Home opens the chat with its changes, in its project, and Back returns to Home", async ({ page }) => {
+    await open(page, { path: "/", has: { ...withWork, project: { id: "33333333-3333-4333-8333-333333333333", name: "Design audit" } } });
+    const row = page.getByRole("navigation", { name: "Places" }).getByRole("link", { name: /^Design audit/ });
+    const path = page.getByRole("navigation", { name: "Breadcrumb" });
+    await expect(row).not.toHaveAttribute("aria-current", "page");
+    await page.getByRole("link", { name: "Review", exact: true }).click();
+    await expect(page.getByRole("tab", { name: "Changes 6" })).toHaveAttribute("aria-selected", "true");
+    await expect(path).toContainText("Design audit");
+    await expect(path).toContainText("On the desktop");
+    await expect(row).toHaveAttribute("aria-current", "page");
+    await clean(page);
+    // A reload keeps the way back.
+    await page.reload();
+    await page.getByRole("button", { name: "Back to Home" }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole("link", { name: "Review", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Back to Home" })).toHaveCount(0);
+    // The sidebar starts fresh.
+    await page.goto(`/c/${FIRST}`);
+    await expect(path).toContainText("Design audit");
+    await expect(page.getByRole("button", { name: "Back to Home" })).toHaveCount(0);
+  });
+
   test("goes to any file by name, and shows the lines that stayed the same: one run, or whole files", async ({ page }) => {
     await open(page, { kept: { state: "open", tab: "changes" }, has: withWork });
     await page.getByRole("button", { name: /^Go to a file/ }).click();

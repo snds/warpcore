@@ -133,7 +133,7 @@ export function lastActive(sessions: Session[]): Map<string, string> {
 }
 
 /** A project opens on its own chat, with its panel beside it; one with no chat yet, on its own page: its threads and context. */
-export function projectHref(project: Project, sessions: Session[]): string {
+export function projectHref(project: Pick<Project, "id">, sessions: Session[]): string {
   const chat = sessions.find((s) => s.kind === "project_chat" && s.projectId === project.id);
   return chat ? sessionPath(chat.id) : projectPath(project.id);
 }

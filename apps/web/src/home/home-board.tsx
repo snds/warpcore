@@ -61,8 +61,9 @@ export function inBoardProject(project: string, task: Pick<TaskView, "projectId"
 }
 
 /** The one action a row offers, by its group: answer or reply, review, or open. */
-function actionFor(task: TaskView, group: BoardGroup): { label: string; href: string } {
-  if (group === "review") return { label: "Review", href: taskReviewPath(task.id) };
+function actionFor(task: TaskView, group: BoardGroup, phone: boolean): { label: string; href: string } {
+  // A review opens in its chat, with the changes beside it. A phone, and work whose chat was deleted, keep the review page.
+  if (group === "review") return { label: "Review", href: task.sessionId && !phone ? sessionPath(task.sessionId, { kind: "diff", id: task.id }) : taskReviewPath(task.id) };
   if (group === "needs") return { label: "Reply", href: taskPath(task.id) };
   return { label: "Open", href: taskPath(task.id) };
 }
@@ -156,7 +157,7 @@ export function HomeBoard({
   // On a phone a row opens by a tap and ends in a chevron; a desktop row keeps its one button (page review, Home).
   const rowOf = (task: TaskView, group: BoardGroup) => {
     const project = nameOf(task.projectId);
-    const go = actionFor(task, group);
+    const go = actionFor(task, group, phone);
     const row = (
       <TaskRow
         key={task.id}
@@ -191,7 +192,7 @@ export function HomeBoard({
           phone ? (
             <RowChevron />
           ) : (
-            <a href={go.href} className={buttonVariants({ variant: "secondary", size: "sm" })}>
+            <a href={go.href} data-from={group === "review" ? "Home" : undefined} className={buttonVariants({ variant: "secondary", size: "sm" })}>
               {go.label}
             </a>
           )

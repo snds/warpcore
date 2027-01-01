@@ -277,6 +277,23 @@ describe("the sidebar (T1.11)", () => {
     expect(current()).toEqual(["Tile grout colors"]);
   });
 
+  it("a thread in a project: its row is lit, the path starts with it, and Back names where the person came from", async () => {
+    const id = "22222222-2222-4222-8222-222222222222";
+    const harbour = { id: "33333333-3333-4333-8333-333333333333", name: "Harbour", folder: "harbour", unsorted: false, partition: "personal", createdAt: NOW, updatedAt: NOW, archived: false, icon: null, swatch: null };
+    serve({ sessions: [{ ...sessionOf(id, "Tile grout colors"), projectId: harbour.id } as Session] });
+    const rest = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => (String(url).startsWith("/api/projects") ? new Response(JSON.stringify({ projects: [harbour] })) : rest(url))));
+    render(<Shell />);
+    await within(places()).findByRole("link", { name: "Harbour" });
+    act(() => navigate(`/c/${id}`, { from: "Home" }));
+    await waitFor(() => expect(within(titleRow()).getByRole("link", { name: "Harbour" })).toHaveAttribute("href", `/projects/${harbour.id}`));
+    expect(current()).toEqual(["Harbour"]);
+    fireEvent.click(within(titleRow()).getByRole("button", { name: "Back to Home" }));
+    await waitFor(() => expect(current()).toEqual(["Home"]));
+    go(`/c/${id}`);
+    expect(within(titleRow()).queryByRole("button", { name: /^Back/ })).toBeNull();
+  });
+
   it("puts the title row over the place, with the place's name", async () => {
     serve();
     render(<Shell />);

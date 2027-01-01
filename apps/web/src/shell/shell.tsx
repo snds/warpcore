@@ -16,7 +16,7 @@ import { CreateProvider, createKindFor } from "./create";
 import { DesktopWindowControls, windowControls } from "./desktop-window";
 import { DetailChromeHost, DetailChromeProvider } from "./detail-chrome";
 import { useShellKeys } from "./keys";
-import { navigate, settleAddress, useInAppLinks, useRoute, useSection } from "./navigation";
+import { navigate, settleAddress, useCameFrom, useInAppLinks, useRoute, useSection } from "./navigation";
 import { AppLoading, CantReach, FirstRun, SignedOut, useFirstRun } from "./focus-frame";
 import { OwnNeedsYouProvider } from "./needs-you";
 import { useNewerBuild } from "./new-version";
@@ -30,7 +30,7 @@ import { ShellSidebar, useSidebarCollapsed } from "./sidebar";
 import { OPEN_HELP } from "./help";
 import { useOfferedItem } from "../workspace/open-item";
 import { placeTitle } from "./place-title";
-import { onThisComputer, useProjectNames } from "./projects";
+import { onThisComputer, projectHref, useProjectNames } from "./projects";
 import { ToastsProvider } from "./toasts";
 
 // Chat is what the app opens on, so it loads with it. Every other place loads when it's first gone to,
@@ -191,7 +191,13 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
   const projectNames = useProjectNames();
   const searchScope = scopeFor(route, session, (id) => projectNames.get(id));
   const places = useItemPlaces();
-  const title = placeTitle(route, session, route.kind === "project" ? projectNames.get(route.id) : undefined, route.kind === "settings" && route.item ? places.get(route.item) : undefined);
+  const { sessions } = useConversation();
+  const from = useCameFrom();
+  // A thread's path starts with its project. The project's own chat is the project, so it has no parent.
+  const thread = route.kind === "session" ? sessions.find((s) => s.id === route.id && s.kind !== "project_chat") : undefined;
+  const threadOf = thread?.projectId ?? null;
+  const threadProject = threadOf ? projectNames.get(threadOf) : undefined;
+  const title = placeTitle(route, session, route.kind === "project" ? projectNames.get(route.id) : undefined, route.kind === "settings" && route.item ? places.get(route.item) : undefined, threadOf && threadProject ? { label: threadProject, href: projectHref({ id: threadOf }, sessions) } : undefined);
   // An open chat's name is its menu (rename, pin, delete), once, in the title row (page review, 2026-11-28).
   const chatMenu = useChatTitleMenu();
   const titleMenu = route.kind === "session" && session?.id === route.id ? chatMenu : null;
@@ -233,6 +239,7 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
             }
             // The bell lives at the sidebar's foot. With the sidebar hidden, or down to icons, it stands at the row's start.
             sidebarActions={sidebarHidden || layout === "medium" ? <Bell side="bottom" /> : undefined}
+            back={from ? { label: `Back to ${from}`, onClick: () => window.history.back() } : undefined}
             panelToggle={
               // TH.5: no rail. The open chat's panel is shown or hidden from here (and ⌘.).
               route.kind === "session" && contextPanel.placement === "beside"
