@@ -1,4 +1,4 @@
-import { CreateTaskRequest, expertOf, type Message, type Session } from "@warpcore/contracts";
+import { combineOf, combineTitle, CreateTaskRequest, expertOf, type Message, type Session } from "@warpcore/contracts";
 import type { BudgetService } from "../budgets/service";
 import { onlyAgents, type Gateway } from "../gateway";
 import { quoteData } from "../prompt/quote";
@@ -7,6 +7,7 @@ import { modelTitle, titleFromText } from "../sessions/naming";
 import type { SessionStore } from "../sessions/store";
 import type { Over } from "../sessions/threads";
 import type { WorkspaceContext } from "../workspace/context";
+import { COMBINE_PLAN, combineBrief } from "./combine";
 import { reviewChanges, reviewText } from "./expert-review";
 import { TaskConflict, type TaskRunner } from "./runner";
 import type { TaskStore } from "./store";
@@ -79,12 +80,14 @@ export function createChatWork({ sessions, tasks, runner, gateway, taskCap, work
     if (last && (await runner.goOn(last.id, words, seq))) return { work: last.id };
 
     const earlier = before(messages.filter((it) => it.seq < (last ? fresh[0]!.seq : seq)));
-    const instructions = earlier ? `${words}\n\n${quoteData("the chat before this", earlier)}` : words;
+    const combine = combineOf(words);
+    const asked = combine ? `${words}\n\n${combineBrief(combine.skills)}` : words;
+    const instructions = earlier ? `${asked}\n\n${quoteData("the chat before this", earlier)}` : asked;
     const cap = taskCap ? await taskCap() : null;
-    const request = CreateTaskRequest.parse({ instructions, plan: [titleFromText(words) || "Do what was asked"], repo: session.repo, alias });
+    const request = CreateTaskRequest.parse({ instructions, plan: combine ? COMBINE_PLAN(combine.skills) : [titleFromText(words) || "Do what was asked"], repo: session.repo, alias });
     if (cap !== null) request.spendCapUsd = Math.min(request.spendCapUsd, cap);
     const context = workspace ? await workspace.pick(words, { sub: ownerSub, sessionId: session.id }).catch(() => null) : null;
-    const title = titleFromText(words) || "Work in this repo";
+    const title = combine ? combineTitle(combine.skills) : titleFromText(words) || "Work in this repo";
     const row = await tasks.create(ownerSub, session.id, request, context, { seq, title });
     if (!row) return { refused: "work_unavailable", message: "This chat is gone." };
     note(row.id);
@@ -96,8 +99,9 @@ export function createChatWork({ sessions, tasks, runner, gateway, taskCap, work
       if (error instanceof TaskConflict) return { refused: "work_unavailable", message: error.message };
       throw error;
     }
-    if (!session.title) await sessions.autoName(ownerSub, session.id, title);
-    void name(ownerSub, session, row.id, words, alias).catch(() => undefined);
+    if (!session.title) await sessions.autoName(ownerSub, session.id, combine ? "Combine skills" : title);
+    // Work that combines skills says so already.
+    if (!combine) void name(ownerSub, session, row.id, words, alias).catch(() => undefined);
     return { work: row.id };
   }
 

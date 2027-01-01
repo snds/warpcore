@@ -565,3 +565,19 @@ describe("the changes beside the chat", () => {
     expect(engine.given[1]).toContain("About hello.txt, line 1: `hi`\n\nToo short.");
   });
 });
+
+describe("combining two skills from a chat", () => {
+  it("is told how, goes by what it does, and keeps its skills as the talk goes on", async () => {
+    const { chat, say, tasks } = setup();
+    engine.scripts = [changes("One skill."), changes("Shorter.")];
+    const session = await chat();
+    await say(session.id, "Make them one.\n\nSkills to combine: release-notes, changelog-writer");
+    await vi.waitFor(async () => expect((await tasks(session.id))[0]!.state).toBe("needs_you"));
+    expect(engine.given[0]).toContain("LEFT-OUT.md");
+    expect((await tasks(session.id))[0]).toMatchObject({ title: "One skill from Release notes and Changelog writer", combines: ["release-notes", "changelog-writer"] });
+    await say(session.id, "Shorter, please.");
+    await vi.waitFor(() => expect(engine.given).toHaveLength(2));
+    await vi.waitFor(async () => expect((await tasks(session.id))[0]!.state).toBe("needs_you"));
+    expect((await tasks(session.id))[0]!.combines).toHaveLength(2);
+  });
+});

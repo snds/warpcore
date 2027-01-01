@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, gt, inArray, isNotNull, lt, sql } from "drizzle-orm";
-import { type Checkpoint, type CreateTaskRequest, draftPlan, recapOf, STATE_LOOK, workStateOf, type EngineEvent, isPermissionQuestion, parseAsk, type TaskLifecycleEvent, type TaskRunState, type TaskTraceEntry, type TaskView, taskTitle } from "@warpcore/contracts";
+import { combineOf, type Checkpoint, type CreateTaskRequest, draftPlan, recapOf, STATE_LOOK, workStateOf, type EngineEvent, isPermissionQuestion, parseAsk, type TaskLifecycleEvent, type TaskRunState, type TaskTraceEntry, type TaskView, taskTitle } from "@warpcore/contracts";
 import type { OwnExpert } from "@warpcore/contracts/project-asks";
 import type { Db } from "../db/client";
 import { contextView, type StoredContext } from "../workspace/context";
@@ -35,6 +35,11 @@ export function toTaskView(row: TaskRow, session: { sessionTitle: string | null;
   const state = workStateOf(view);
   return { ...view, work: { state, group: STATE_LOOK[state].group, recap: recapOf(view), unread: row.seenAt === null || row.updatedAt.getTime() > row.seenAt.getTime() } };
 }
+
+const combines = (instructions: string) => {
+  const found = combineOf(instructions);
+  return found && { combines: found.skills };
+};
 
 function baseView(row: TaskRow, session: { sessionTitle: string | null; projectTag: string | null }, now: number, apply: ApplyInfo | null): Omit<TaskView, "work"> {
   const state = runStateOf(row);
@@ -82,7 +87,9 @@ function baseView(row: TaskRow, session: { sessionTitle: string | null; projectT
               ...(waiting.reviews && { reviews: waiting.reviews }),
             },
     outcome: row.outcome,
-    resolution: row.resolution === "rejected" || row.resolution === "applied" ? row.resolution : null,
+    resolution: row.resolution === "rejected" || row.resolution === "applied" ? row.resolution : row.resolution === "undone" ? "applied" : null,
+    ...(row.resolution === "undone" && { undone: true }),
+    ...(row.askedSeq !== null && combines(row.instructions)),
     resultUrl: row.resultUrl,
     context: contextView(row.context),
     elapsedMs: row.startedAt ? Math.round(row.ranMs + running) : null,

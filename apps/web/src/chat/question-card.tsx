@@ -26,6 +26,8 @@ type CardProps = {
   source?: ReactNode;
   openLabel?: string;
   onOpen?: () => void;
+  /** A list even for two, since each says where it's from. */
+  asList?: boolean;
 };
 
 /**
@@ -33,7 +35,7 @@ type CardProps = {
  * Unicron gap: Ask Row draws every choice as a button and has no room for what each one does. So is the field for
  * the person's own words, which Ask Row has no place for, and which Unicron's Input can't draw fully rounded.
  */
-export function QuestionCard({ question: { question, choices, recommended, signIn, connect }, sessionId, onChoose, onElse, onSay, answer = null, onUndo, source, openLabel, onOpen }: CardProps) {
+export function QuestionCard({ question: { question, choices, recommended, signIn, connect }, sessionId, onChoose, onElse, onSay, answer = null, onUndo, source, openLabel, onOpen, asList = false }: CardProps) {
   const [saying, setSaying] = useState(false);
   const [busy, setBusy] = useState(false);
   const titleId = useId();
@@ -62,7 +64,7 @@ export function QuestionCard({ question: { question, choices, recommended, signI
   const other = () => (onElse ? onElse() : setSaying(true));
   const field = saying && answer === null && onSay && <SayField question={question} busy={busy} onSay={(words) => void once(() => onSay(words))} onClose={() => setSaying(false)} />;
 
-  if (choices.length <= BUTTONS || answer !== null)
+  if ((choices.length <= BUTTONS && !asList) || answer !== null)
     return (
       <div data-question="" aria-busy={busy || undefined} className="flex min-w-0 flex-col">
         <AskRow

@@ -292,7 +292,7 @@ export type GitHub = ReturnType<typeof createGitHub>;
 // Accept
 
 export type Applied = { how: Conduct; branch: string; url: string };
-export type ApplyTask = { id: string; ownerSub?: string; title: string; instructions: string; repoRemote: string | null; repoBaseRef: string | null; /** The chat and project it's for, which may have an account of their own. */ sessionId?: string | null; projectId?: string | null };
+export type ApplyTask = { id: string; ownerSub?: string; title: string; instructions: string; repoRemote: string | null; repoBaseRef: string | null; /** The chat and project it's for, which may have an account of their own. */ sessionId?: string | null; projectId?: string | null; /** Set for an undo, whose work has a branch already. */ branch?: string };
 
 export const NO_TOKEN = "Accept needs a GitHub token on the server. Save the patch to apply it yourself.";
 export const NO_REPO = "This work has no repo, so its files stay with it. Save them, or mark it done.";
@@ -360,7 +360,7 @@ export function createApplier(options: { github: GitHub | null; /** GitHub as th
       const tree = await hub.tree(repo, baseTree, entries);
       const message = `${task.title}\n\nMade by a Warpcore task (${task.id}) and approved in the app.`;
       const commit = await hub.commit(repo, message, tree, head);
-      const branch = `warpcore/task-${task.id.slice(0, 8)}`;
+      const branch = task.branch ?? `warpcore/task-${task.id.slice(0, 8)}`;
       await hub.createBranch(repo, branch, commit);
 
       if (conduct === "push" && (await hub.fastForward(repo, task.repoBaseRef, commit))) {

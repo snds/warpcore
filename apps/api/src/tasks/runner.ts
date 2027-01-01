@@ -10,7 +10,7 @@ import { inFiles, needsTests, polish, sameWork, TEST_AGAIN } from "./polish";
 import type { TaskSource } from "../sources/store";
 import { quoteContext } from "../workspace/context";
 import { type Applier, GitHubError, PatchError } from "./apply";
-import { changedBetween, editLine, type LineEdit, NOTHING_LEFT } from "./edit-line";
+import { changedBetween, editLine, type LineEdit, NOTHING_LEFT, reversed } from "./edit-line";
 import { type GamingMove, type GamingSignal, gamingMove, type Lanes } from "./gaming";
 import type { TaskRow, TaskStore } from "./store";
 import { errorType, type Span, tracer } from "../telemetry";
@@ -594,26 +594,33 @@ export function createTaskRunner(options: RunnerOptions) {
 
     /** The person changed a line of the changes themselves. One at a time, and whatever comes next waits for it. */
     async edit(id: string, change: LineEdit, read: (path: string) => Promise<string | null>): Promise<void> {
+      return runner.rewrite(id, async (was) => {
+        const { diff, before, after } = await editLine(was, change, read);
+        return { diff, files: [{ path: change.path, before, after }] };
+      });
+    },
+
+    /** The person changed what's waiting for them, one or more files at once. */
+    async rewrite(id: string, change: (diff: string) => Promise<{ diff: string; files: { path: string; before: string; after: string }[] }>): Promise<void> {
       await bringIn(id);
       const mine = (editing.get(id) ?? Promise.resolve()).then(async () => {
         const row = await loadOrConflict(id);
         if (row.state !== "needs_you" || row.waiting?.kind !== "proposal" || !row.diff || applying.has(id)) throw new TaskConflict("There are no changes waiting.");
-        let edited;
+        let next;
         try {
-          edited = await editLine(row.diff, change, read);
+          next = await change(row.diff);
         } catch (error) {
           if (error instanceof PatchError) throw new TaskConflict(error.message);
           throw error;
         }
-        if (edited.before === edited.after) return;
-        const { diff, gone, before, after } = edited;
-        await parts?.sandboxes.change?.(id, { path: change.path, before, after });
-        const waiting = gone ? { ...row.waiting, files: row.waiting.files.filter((it) => it.path !== change.path) } : row.waiting;
-        if (!(await store.edit(id, row.diff, { diff, waiting }))) {
-          await parts?.sandboxes.change?.(id, { path: change.path, before: after, after: before });
+        const files = next.files.filter((it) => it.before !== it.after);
+        if (!files.length) return;
+        for (const file of files) await parts?.sandboxes.change?.(id, file);
+        if (!(await store.edit(id, row.diff, { diff: next.diff, waiting: { ...row.waiting, files: filesInDiff(next.diff) } }))) {
+          for (const { path, before, after } of files) await parts?.sandboxes.change?.(id, { path, before: after, after: before });
           throw new TaskConflict("There are no changes waiting.");
         }
-        await store.append(id, { type: "edited", path: change.path });
+        for (const { path } of files) await store.append(id, { type: "edited", path });
       });
       const settled = mine.catch(() => undefined);
       editing.set(id, settled);
@@ -761,6 +768,29 @@ export function createTaskRunner(options: RunnerOptions) {
         const outcome = applied.how === "push" ? `Pushed to ${row.repoBaseRef}.` : "Opened a pull request.";
         if (!(await end(id, ["needs_you"], "done", outcome, { resolution: "applied", diff: row.diff, resultUrl: applied.url }))) throw new TaskConflict("There are no changes waiting.");
         await store.append(id, { type: "applied" });
+      } finally {
+        applying.delete(id);
+      }
+    },
+
+    /**
+     * Puts everything approved changes did back as it was. `closed`: they never went in, as their pull request was
+     * closed. Refused when one of the files has changed since, so nobody's later work is lost.
+     */
+    async undo(id: string, closed = false): Promise<void> {
+      const row = await loadOrConflict(id);
+      if (row.state !== "done" || row.resolution !== "applied" || !row.diff) throw new TaskConflict("There's nothing to undo.");
+      if (applying.has(id)) throw new TaskConflict("That's being undone already.");
+      const applier = options.applier;
+      if (!applier) throw new TaskConflict("Accept isn't set up on this server.");
+      applying.add(id);
+      try {
+        const applied = closed ? null : await applier.apply({ ...row, title: `Undo: ${row.title}`, branch: `warpcore/undo-${id.slice(0, 8)}` }, reversed(row.diff));
+        await store.set(id, { resolution: "undone", ...(applied && { resultUrl: applied.url }) });
+        await store.append(id, { type: "undone" });
+      } catch (error) {
+        if (error instanceof PatchError || error instanceof GitHubError) throw new TaskConflict(error.message);
+        throw error;
       } finally {
         applying.delete(id);
       }

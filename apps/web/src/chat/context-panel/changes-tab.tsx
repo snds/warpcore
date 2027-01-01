@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AdaptiveMenu, AdaptiveMenuItem, Button, buttonVariants, ConfirmDialog, diffLineKey, DiffSection, EmptyState, Icon, IconButton, ListRow, SegmentedToggle, SegmentedToggleItem, Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle, Skeleton, type DiffGap, type DiffLine } from "@unicron/ui";
 import { isTaskActive, type LineNote, type TaskView } from "@warpcore/contracts";
 import { counted } from "../../shell/format";
@@ -6,6 +6,7 @@ import { useClaimPrimary } from "../../shell/primary";
 import { RowChevron } from "../../shell/row-group";
 import { useToast } from "../../shell/toasts";
 import { approveWord, changedFiles, isGenerated, mostFirst, shortName, type ChangedFile } from "../../tasks/changed-files";
+import { useCombined } from "../../tasks/combined";
 import { useNeedsYou } from "../../tasks/tasks-state";
 import { api, ApiFailure, wordsFor } from "../api";
 import { useConversation } from "../conversation-state";
@@ -19,13 +20,15 @@ import { CommentBox, CommentCard, EditBox, type LineComment } from "./line-notes
 import { lineFor, withSame } from "./same-lines";
 import { BelowBody, AboveBody, usePanelHead, usePanelSlots } from "./slots";
 
+const CombinedSkill = lazy(() => import("../../tasks/combine-card").then((m) => ({ default: m.CombinedSkill })));
+
 /** Lines drawn before the rest of the files wait folded: a long list of changes still opens at once. */
 const LINES_OPEN = 1_500;
 
 /** What someone did with a piece of work's changes. Kept while the app runs, so the panel can close, or fill the window, and lose none of it. */
-type Kept = { leftOut: ReadonlySet<string>; whole: boolean; split: boolean; order: FileOrder; since: "latest" | "all"; replying: { path: string; key: string; edits?: boolean; /** The note being reworded. */ note?: string } | null; words: string; /** Comments go to the agent. */ toAgent: boolean; /** Every comment, in place of the files. */ listing: boolean; /** Back from there, a phone starts at its list of files. */ fromList: boolean; /** The comment to show, resolved or not. */ showing: string | null };
+type Kept = { /** A combined skill, read whole. */ reading: boolean; leftOut: ReadonlySet<string>; whole: boolean; split: boolean; order: FileOrder; since: "latest" | "all"; replying: { path: string; key: string; edits?: boolean; /** The note being reworded. */ note?: string } | null; words: string; /** Comments go to the agent. */ toAgent: boolean; /** Every comment, in place of the files. */ listing: boolean; /** Back from there, a phone starts at its list of files. */ fromList: boolean; /** The comment to show, resolved or not. */ showing: string | null };
 const kept = new Map<string, Kept>();
-const START: Kept = { leftOut: new Set(), whole: false, split: true, order: "size", since: "latest", replying: null, words: "", toAgent: true, listing: false, fromList: false, showing: null };
+const START: Kept = { reading: true, leftOut: new Set(), whole: false, split: true, order: "size", since: "latest", replying: null, words: "", toAgent: true, listing: false, fromList: false, showing: null };
 
 /** The files the person left out here, for sending the work from somewhere else. */
 export const leftOutOf = (taskId: string) => [...(kept.get(taskId)?.leftOut ?? [])];
@@ -68,6 +71,7 @@ export function ChangesTab({ changes }: { changes: Changes }) {
   const [now, keep] = useKept(task.id);
   const { order, since, leftOut } = now;
   const latest = changes.latest;
+  const combined = useCombined(task);
   const showLatest = latest !== null && since === "latest";
   const all = useMemo(() => changedFiles(diff, task.waiting?.kind === "proposal" ? task.waiting.files : null).sort(order === "size" ? mostFirst : byFolder), [diff, order, task.waiting]);
   const fixed = useMemo(() => (latest ? changedFiles(latest, null).sort(mostFirst) : []), [latest]);
@@ -82,8 +86,20 @@ export function ChangesTab({ changes }: { changes: Changes }) {
       </div>
     );
   if (all.length === 0) return <EmptyState size="sm" icon="compare" title="No changes" />;
+  if (combined && now.reading)
+    return (
+      <div data-tab="changes" className="flex flex-col">
+        <AboveBody>
+          <ReadToggle reading keep={keep} />
+        </AboveBody>
+        <Suspense fallback={null}>
+          <CombinedSkill combined={combined} />
+        </Suspense>
+        <Decision task={task} files={all} leftOut={leftOut} />
+      </div>
+    );
 
-  const parts = { task, files, all, showLatest, hasLatest: latest !== null, latestPaths: fixed.map((it) => it.path), keep, leftOut, now, messages, answer, comments };
+  const parts = { task, combined: Boolean(combined), files, all, showLatest, hasLatest: latest !== null, latestPaths: fixed.map((it) => it.path), keep, leftOut, now, messages, answer, comments };
   return form === "phone" ? <PhoneChanges {...parts} /> : <AllChanges {...parts} />;
 }
 
@@ -92,6 +108,8 @@ const hears = (task: TaskView) => task.asked && (task.waiting?.kind === "proposa
 const openCount = (comments: Comments) => (comments.all ?? []).filter((it) => !it.resolved).length;
 
 type Parts = {
+  /** It makes one skill, which can be read whole. */
+  combined: boolean;
   comments: Comments;
   task: TaskView;
   /** The ones shown: all of them, or what the last round changed. */
@@ -114,6 +132,16 @@ function SinceToggle({ keep, showLatest }: Pick<Parts, "keep" | "showLatest">) {
   );
 }
 
+/** One skill from two: read it as a skill, or see what changed in each file. */
+function ReadToggle({ reading, keep }: { reading: boolean; keep: Parts["keep"] }) {
+  return (
+    <SegmentedToggle size="sm" aria-label="How to show it" value={reading ? "skill" : "changes"} onValueChange={(next) => keep({ reading: next === "skill" })}>
+      <SegmentedToggleItem value="changes">Changes only</SegmentedToggleItem>
+      <SegmentedToggleItem value="skill">Whole skill</SegmentedToggleItem>
+    </SegmentedToggle>
+  );
+}
+
 function WholeToggle({ whole, keep }: { whole: boolean; keep: Parts["keep"] }) {
   return (
     <SegmentedToggle size="sm" aria-label="How much of each file" value={whole ? "whole" : "changes"} onValueChange={(next) => keep({ whole: next === "whole" })}>
@@ -123,7 +151,7 @@ function WholeToggle({ whole, keep }: { whole: boolean; keep: Parts["keep"] }) {
   );
 }
 
-function AllChanges({ task, files, all, showLatest, hasLatest, latestPaths, leftOut, keep, now: { whole, split, order, replying, toAgent, showing }, messages, answer, comments }: Parts) {
+function AllChanges({ task, combined, files, all, showLatest, hasLatest, latestPaths, leftOut, keep, now: { whole, split, order, replying, toAgent, showing }, messages, answer, comments }: Parts) {
   const { form } = usePanelSlots();
   const { changes: asked } = useContextControls();
   const root = useRef<HTMLDivElement>(null);
@@ -235,7 +263,7 @@ function AllChanges({ task, files, all, showLatest, hasLatest, latestPaths, left
                   <SegmentedToggleItem value="split">Side by side</SegmentedToggleItem>
                 </SegmentedToggle>
               )}
-              {canRead && <WholeToggle whole={whole} keep={keep} />}
+              {combined ? <ReadToggle reading={false} keep={keep} /> : canRead && <WholeToggle whole={whole} keep={keep} />}
             </span>
           </>
         )}
@@ -490,7 +518,7 @@ const File = memo(function File({ task, file, open, onFold, whole, split, readab
 });
 
 /** On a phone: the list first, then one file at a time. */
-function PhoneChanges({ task, files, all, showLatest, hasLatest, latestPaths, leftOut, keep, now: { whole, replying, toAgent, showing, fromList }, messages, answer, comments }: Parts) {
+function PhoneChanges({ task, combined, files, all, showLatest, hasLatest, latestPaths, leftOut, keep, now: { whole, replying, toAgent, showing, fromList }, messages, answer, comments }: Parts) {
   const { changes: asked } = useContextControls();
   const [path, setPath] = useState<string | null>(asked.taskId === task.id && !fromList ? asked.path : null);
   useEffect(() => keep({ fromList: false }, true), [keep]);
@@ -528,6 +556,7 @@ function PhoneChanges({ task, files, all, showLatest, hasLatest, latestPaths, le
   }
   return (
     <div ref={root} data-tab="changes" className="flex flex-col gap-3">
+      {combined && <ReadToggle reading={false} keep={keep} />}
       {hasLatest && <SinceToggle keep={keep} showLatest={showLatest} />}
       <div role="list" aria-label="Changed files" className="-mx-4 flex flex-col">
         {!!comments.all?.length && <ListRow role="listitem" size="compact" leading={<Icon name="chat" size="sm" />} title="Comments" onClick={() => keep({ listing: true })} action={<span className="pointer-events-none flex items-center gap-2 type-meta tabular-nums"><span aria-label={`${openCount(comments)} open`}>{openCount(comments)}</span><RowChevron /></span>} />}
@@ -574,7 +603,7 @@ function Decision({ task, files, leftOut }: { task: TaskView; files: readonly Ch
   );
   const go = (
     <Button size={form === "phone" ? "default" : "sm"} loading={busy} disabled={proposal?.applyBlocked != null} disabledReason={proposal?.applyBlocked ?? undefined} onClick={send}>
-      {approveWord(proposal?.applyAs ?? null, task.repo?.baseRef ?? "")}
+      {approveWord(proposal?.applyAs ?? null, task.repo?.baseRef ?? "", task.combines)}
     </Button>
   );
   return (
