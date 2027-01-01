@@ -55,7 +55,7 @@ export type Opened = (skill: { name: string; from?: { id: string; name: string }
 
 const leftOut = (session: Session, name: string) => session.added?.some((it) => it.kind === "skill" && it.id === name && it.out) ?? false;
 
-export function createExpertSkills({ skills, mayUse }: WorkspaceSkills, experts: OwnExperts, lastSpoke: (chatId: string) => Promise<Date>, ofProject: (ownerSub: string, projectId: string) => Promise<string[]> = async () => []) {
+export function createExpertSkills({ skills, mayUse, repo }: WorkspaceSkills, experts: OwnExperts, lastSpoke: (chatId: string) => Promise<Date>, ofProject: (ownerSub: string, projectId: string) => Promise<string[]> = async () => []) {
   let more: MoreSkills = async () => [];
   const findTool = (session: Session): ChatTool => ({
     quiet: true,
@@ -165,6 +165,11 @@ export function createExpertSkills({ skills, mayUse }: WorkspaceSkills, experts:
       if (!mayUse(identity)) return [];
       const all = await skills.all().catch(() => []);
       return all.map(({ name, about }) => ({ name, about })).sort((a, b) => a.name.localeCompare(b.name));
+    },
+
+    /** Where a new note or skill is written, for someone whose workspace it is. */
+    async repo(identity: Identity): Promise<TaskRepo | null> {
+      return mayUse(identity) ? ((await repo?.().catch(() => null)) ?? null) : null;
     },
 
     /** Someone was named that isn't here. When there are skills for it, says so instead of starting, once. */
