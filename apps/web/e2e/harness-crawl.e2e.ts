@@ -55,7 +55,7 @@ const VISITORS = 4;
 type Control = { i: number; role: string; label: string; href: string | null; shell: boolean };
 /** What a tab, dialog, menu or list item showed when it was opened in place. `by` is its role and name. */
 type Opened = { by: string; names: string[]; text: string };
-type Place = { kind: Kind; route: string; url: string; depth: number | null; way_back: boolean; names: string[]; text: string; opened: Opened[]; to: Set<Kind> };
+type Place = { kind: Kind; route: string; url: string; depth: number | null; way_back: boolean; names: string[]; text: string; opened: Opened[]; to: Set<Kind>; near: Set<Kind> };
 /** A screen: its named things and its lines of text. */
 type Shown = { names: string[]; text: string };
 /** What pressing one control led to: addresses by how many clicks from the place, and what opened in place. */
@@ -294,6 +294,7 @@ for (const [size, file] of [[DESKTOP, "crawl.json"], [PHONE, "crawl.phone.json"]
           const k = kindOf(u);
           if (k === kind) continue;
           place.to.add(k);
+          if (clicks === 1) place.near.add(k);
           const was = best.get(k);
           if (depth !== null && (!was || depth + clicks < was.depth)) best.set(k, { url: u.slice(APP_ORIGIN.length), depth: depth + clicks });
         }
@@ -335,15 +336,16 @@ for (const [size, file] of [[DESKTOP, "crawl.json"], [PHONE, "crawl.phone.json"]
       places.get(kind)!.url = url;
     }
 
-    // A way back: a Back control, or a way on to a place fewer clicks from Home.
+    // A way back: a Back control, or one click on to a place nearer Home. Two don't count: the way out may
+    // belong to what the first one opened (an Exit on a next step).
     for (const p of places.values()) {
-      p.way_back ||= [...p.to].some((k) => {
+      p.way_back ||= [...p.near].some((k) => {
         const d = places.get(k)?.depth;
         return d !== undefined && d !== null && (p.depth === null || d < p.depth);
       });
     }
 
-    const found = [...places.values()].sort((a, b) => a.route.localeCompare(b.route)).map(({ to, ...p }) => ({ ...p, leads_to: [...to].map((k) => SHAPE[k]).sort() }));
+    const found = [...places.values()].sort((a, b) => a.route.localeCompare(b.route)).map(({ to, near: _near, ...p }) => ({ ...p, leads_to: [...to].map((k) => SHAPE[k]).sort() }));
     mkdirSync(out, { recursive: true });
     writeFileSync(resolve(out, file), `${JSON.stringify({ ...stamp(), start: "/", size: size.name, pages: found }, null, 2)}\n`);
     console.log(`${size.name}: ${found.length} places, ${found.filter((p) => p.depth !== null).length} reached by clicking, ${found.reduce((n, p) => n + p.opened.length, 0)} opened in place -> .design-harness/measured/${file}`);
@@ -371,5 +373,5 @@ async function describe(page: Page, kind: Kind, depth: number | null): Promise<P
   // A way back: Back, or closing the layer the place opens as (its Close or Cancel).
   const layer = page.getByRole("dialog").getByRole("button", { name: /^(Close|Cancel)$/ });
   const back = (await page.getByRole("button", { name: /^(Back|Go back)\b/ }).or(page.getByRole("link", { name: /^(Back|Go back)\b/ })).count()) + (LAYERS[kind] ? await layer.count() : 0);
-  return { kind, route: SHAPE[kind], url: here.pathname + here.search, depth, way_back: back > 0, ...(await shown(page)), opened: [], to: new Set() };
+  return { kind, route: SHAPE[kind], url: here.pathname + here.search, depth, way_back: back > 0, ...(await shown(page)), opened: [], to: new Set(), near: new Set() };
 }
