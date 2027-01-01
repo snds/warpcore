@@ -2,7 +2,7 @@ import { execSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { ConnectedApp } from "@warpcore/contracts";
-import { test, type Browser, type CDPSession, type Page } from "@playwright/test";
+import { test, type Browser, type CDPSession, type Page, type Request } from "@playwright/test";
 import { pathFor, routeFor, type Route } from "../src/chat/route";
 import { LAYERS, ROUTE_SAMPLES, routeShape } from "../src/chat/route-samples";
 import { settled } from "./support/axe";
@@ -87,12 +87,14 @@ async function docsToo(page: Page) {
 }
 
 /**
- * Waits until nothing on the page has changed, and nothing was asked for, for 200 ms, and it has stopped
- * moving. Quicker than Playwright's networkidle, whose half second on every press adds up, and surer: an answer
- * can arrive well before it's drawn. A clock that ticks each second still leaves a gap.
+ * Waits until nothing on the page has changed for 200 ms, every answer it asked for has come and the last is
+ * 200 ms old, and it has stopped moving. On a busy machine an answer can take longer than the quiet, and a page
+ * read before it came would be missing what it leads to. Quicker than Playwright's networkidle, whose half second
+ * on every press adds up, and surer: an answer can arrive well before it's drawn. A clock that ticks each second
+ * still leaves a gap.
  */
 async function still(page: Page) {
-  const until = Date.now() + 5_000;
+  const until = Date.now() + 10_000;
   do {
     await page.evaluate(
       (most) =>
@@ -105,14 +107,18 @@ async function still(page: Page) {
         }),
       Math.max(200, until - Date.now()),
     );
-  } while (Date.now() < until && Date.now() - (lastAsked.get(page) ?? 0) < 200);
+  } while (Date.now() < until && (waitingOn.get(page)!.size > 0 || Date.now() - (lastAsked.get(page) ?? 0) < 200));
+  if (Date.now() >= until) console.log(`never still: ${page.url()}, waiting on ${[...waitingOn.get(page)!].map((r) => r.url()).join(" ") || "the page"}`);
   await settled(page);
 }
 const lastAsked = new WeakMap<Page, number>();
+/** What the page has asked for and not been answered yet. */
+const waitingOn = new WeakMap<Page, Set<Request>>();
 
 /** Opens an address as a first visit: nothing kept from the press before, so the order of presses changes nothing. */
 async function load(page: Page, url: string) {
   await page.goto("about:blank");
+  waitingOn.get(page)!.clear();
   await forget(page);
   await page.goto(url);
   await still(page);
@@ -142,7 +148,7 @@ async function press(page: Page, c: Control): Promise<string[] | null> {
   const seen = (f: { url(): string }) => void went.push(f.url());
   page.on("framenavigated", seen);
   try {
-    await page.locator(PRESSABLE).nth(at.i).click({ timeout: 2_000 });
+    await page.locator(PRESSABLE).nth(at.i).click({ timeout: 3_000 });
     await page.waitForTimeout(50);
     await still(page);
   } catch {
@@ -177,7 +183,12 @@ async function follow(page: Page, url: string, place: Kind, c: Control): Promise
   await load(page, url);
   const before = new Set((await controls(page)).map((x) => `${by(x)}|${x.href}`));
   const was = await shown(page);
-  const went = await press(page, c);
+  let went = await press(page, c);
+  if (!went) {
+    // A busy machine can miss a press. One that's really covered is missed twice.
+    await load(page, url);
+    went = await press(page, c);
+  }
   if (!went) return found;
   found.near.push(...went, ...(await layers(page, c.label)));
   if (!inPlace(went)) return found;
@@ -196,7 +207,12 @@ async function follow(page: Page, url: string, place: Kind, c: Control): Promise
       if (!(await press(page, c))) break;
     }
     fresh = false;
-    const then = await press(page, o);
+    let then = await press(page, o);
+    if (!then) {
+      await load(page, url);
+      if (!(await press(page, c))) break;
+      then = await press(page, o);
+    }
     if (!then) continue;
     found.far.push(...then, ...(await layers(page, o.label)));
     const second = inPlace(then) ? newIn({ names: [...was.names, ...now.names], text: `${was.text}\n${now.text}` }, await shown(page), o) : null;
@@ -232,8 +248,11 @@ async function visitor(browser: Browser, size: Size): Promise<Page> {
   const context = await browser.newContext({ baseURL: APP_ORIGIN, viewport: { width: size.width, height: size.height }, serviceWorkers: "block", ...(phone ? { hasTouch: true, isMobile: true } : {}) });
   const page = await context.newPage();
   sessions.set(page, await context.newCDPSession(page));
-  const asked = () => void lastAsked.set(page, Date.now());
-  page.on("request", asked).on("requestfinished", asked).on("requestfailed", asked);
+  const waiting = new Set<Request>();
+  waitingOn.set(page, waiting);
+  const asked = (r: Request) => (waiting.add(r), lastAsked.set(page, Date.now()));
+  const answered = (r: Request) => (waiting.delete(r), lastAsked.set(page, Date.now()));
+  page.on("request", asked).on("requestfinished", answered).on("requestfailed", answered);
   page.on("dialog", (d) => void d.dismiss());
   // A link to another site opens beside the app, where nothing stands in for the API.
   context.on("page", (other) => void (other !== page && other.close()));
