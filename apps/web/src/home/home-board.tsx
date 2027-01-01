@@ -13,6 +13,8 @@ import { onThisComputer } from "../shell/projects";
 import { useViewer } from "../shell/status";
 import { setupAnswered } from "./setup-answered";
 import { TaskRow } from "../tasks/task-row";
+import { TryAgain } from "../tasks/try-again";
+import { groupWork, isReview, type WorkGroup } from "../tasks/work-groups";
 import { RowChevron, RowGroup } from "../shell/row-group";
 
 /** The Ask Row loads apart from the first screen, so a question costs nothing until one waits. */
@@ -26,32 +28,12 @@ const SharedGoals = lazy(() => import("./shared-goals").then((m) => ({ default: 
 const ChatQuestion = lazy(() => import("./chat-question").then((m) => ({ default: m.ChatQuestion })));
 const TaskAsk = lazy(() => import("../tasks/task-ask").then((m) => ({ default: m.TaskAsk })));
 
-/** Home's board groups (TH.4), in the order they show. */
-export type BoardGroup = "needs" | "working" | "review" | "coming" | "done";
-export type BoardShow = "all" | BoardGroup;
-
-export const BOARD_GROUPS: { group: BoardGroup; title: string }[] = [
-  { group: "needs", title: "Needs you" },
-  { group: "working", title: "Working" },
-  { group: "review", title: "To review" },
-  { group: "coming", title: "Coming up" },
-  { group: "done", title: "Done" },
-];
-
 /** No project: tasks in none of the person's listed projects (Unsorted, or none at all). */
 export const NO_PROJECT = "none";
 const ALL = "all";
 
-/**
- * Where a task sits on the board. A change to look over is To review; any other wait is Needs you.
- * Planned work is Coming up. Ended work is Done.
- */
-export function boardGroupOf(task: Pick<TaskView, "state" | "waiting">): BoardGroup {
-  if (task.state === "needs_you") return task.waiting?.kind === "proposal" ? "review" : "needs";
-  if (task.state === "planned") return "coming";
-  if (isTaskEnded(task.state)) return "done";
-  return "working";
-}
+/** A row's group: Needs you holds both an answer and a change to look over, which open different screens. */
+export type BoardGroup = WorkGroup | "review";
 
 /** The board's tasks for a project filter: one project's, those in no project, or all. */
 export function inBoardProject(project: string, task: Pick<TaskView, "projectId">, listed: ReadonlySet<string>): boolean {
@@ -142,15 +124,8 @@ export function HomeBoard({
   const [peeking, setPeeking] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<TaskView | null>(null);
 
-  const grouped = useMemo(() => {
-    const out: Record<BoardGroup, TaskView[]> = { needs: [], working: [], review: [], coming: [], done: [] };
-    // A question asked in a chat was answered there, and leaves nothing here.
-    for (const task of tasks) if (!isJustAnswered(task)) out[boardGroupOf(task)].push(task);
-    // What has waited longest first; everything else, the newest change first.
-    out.needs.sort((a, b) => (a.updatedAt ?? "").localeCompare(b.updatedAt ?? ""));
-    for (const g of ["working", "review", "coming", "done"] as const) out[g].sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""));
-    return out;
-  }, [tasks]);
+  // A question asked in a chat was answered there, and leaves nothing here.
+  const grouped = useMemo(() => groupWork(tasks.filter((task) => !isJustAnswered(task))), [tasks]);
   const nameOf = (id: string | null | undefined) => (id ? projects.find((p) => p.id === id)?.name : undefined);
 
   // On a phone a row opens by a tap and ends in a chevron; a desktop row keeps its one button (page review, Home).
@@ -164,8 +139,8 @@ export function HomeBoard({
         task={task}
         project={project}
         href={phone ? go.href : taskPath(task.id)}
-        // A row that only opens (Working, Coming up, Done) opens here, in the sheet; Reply and Review keep their screens.
-        onOpen={go.label === "Open" ? () => setPeeking(task.id) : undefined}
+        // A row that only opens (Working, Coming up, Done, or failed) opens here, in the sheet; Reply and Review keep their screens.
+        onOpen={go.label === "Open" || task.state === "failed" ? () => setPeeking(task.id) : undefined}
         // The same things the Tasks page offers on a row (Sean, 2026-11-29): open it, its chat, and Delete once it ended.
         menu={
           <>
@@ -190,6 +165,8 @@ export function HomeBoard({
         action={
           phone ? (
             <RowChevron />
+          ) : task.state === "failed" ? (
+            <TryAgain task={task} />
           ) : (
             <a href={go.href} className={buttonVariants({ variant: "secondary", size: "sm" })}>
               {go.label}
@@ -208,8 +185,7 @@ export function HomeBoard({
     );
   };
 
-  // Review joins Needs you: a change to look over is one more thing waiting on the person (page review, shared fix 10).
-  const needs = [...grouped.needs, ...grouped.review];
+  const needs = grouped.needs;
   // Nothing waits, runs or is coming: Home leads with the ways to start, and anything Done stays folded under them
   // (Sean, 2026-11-29: a Home holding only Done work showed no suggestions).
   const quiet = needs.length + reminders.length + asking.length + grouped.working.length + grouped.coming.length === 0;
@@ -308,7 +284,7 @@ export function HomeBoard({
               }
             />
           ))}
-          {needs.map((task) => rowOf(task, boardGroupOf(task)))}
+          {needs.map((task) => rowOf(task, isReview(task) ? "review" : "needs"))}
         </RowGroup>
       )}
 

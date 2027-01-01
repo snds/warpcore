@@ -289,8 +289,9 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
         const at = link.make && (await m.workspaceRepo().catch(() => null));
         const asked = link.make ? [m.draftWords(link.make, at !== null), link.draft].filter(Boolean).join("\n\n") : link.draft;
         // Words the person typed and hasn't sent stay, with the ask after them. The same ask twice is there once.
-        const typed = readDraft(NEW_DRAFT).trim();
-        const words = typed.endsWith(asked.trim()) ? typed : [typed, asked].filter(Boolean).join("\n\n");
+        const kept = readDraft(NEW_DRAFT);
+        const typed = kept.trim();
+        const words = typed.endsWith(asked.trim()) ? kept : [typed, asked].filter(Boolean).join("\n\n");
         saveDraft(NEW_DRAFT, words);
         if (currentRoute().kind === "new") {
           setDraftState(words);

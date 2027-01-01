@@ -50,5 +50,5 @@ Sean finds a chat from last week in under 15 seconds, checked 2027-01-31.
 
 ## Why it's built this way
 
-- **Unread is a separate mark, not a state.** Because: Our guess, not tested yet: "Six attention groups, with unread kept separate, are enough to triage a day's work" (ASM-0005)
+- **Unread is a separate mark, not a state.** Because: Our guess, not tested yet: "Four attention groups, with unread kept separate, are enough to triage a day's work" (ASM-0005)
 - **Names come from what a chat is about; the person's name wins.** Because: "The practitioner loses his place across about 15 sessions on 3 machines; Monday morning is the worst pain (5 of 5)" (interview, INS-0002)

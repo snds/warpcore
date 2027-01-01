@@ -9,7 +9,7 @@ import type { TaskView } from "./tasks";
 export const WorkState = z.enum(["draft", "queued", "working", "waiting_on_you", "failed", "waiting", "ready_to_check", "finishing", "quiet", "done"]);
 export type WorkState = z.infer<typeof WorkState>;
 
-/** The six attention groups the Board sorts by, most urgent first (D.1). */
+/** The attention group each state carries (D.1). Home and the Board draw four, by `workGroupOf` in the web app. */
 export const AttentionGroup = z.enum(["waiting_on_you", "working", "waiting", "ready", "quiet", "done"]);
 export type AttentionGroup = z.infer<typeof AttentionGroup>;
 

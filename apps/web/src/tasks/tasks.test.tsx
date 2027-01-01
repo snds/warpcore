@@ -11,8 +11,8 @@ import { TaskQuestion, timeLeftWords } from "./task-question";
 import { FoldedRun, orbLabel, SpendBar, TaskOrb } from "./task-status";
 import { activityOf, runOf, traceOf } from "./trace";
 import { CancelTaskAsk, DeleteTaskAsk } from "./task-cancel";
-import { countsOf, inProject, leadingFor, orderTasks, tasksOverline, TasksPlace } from "./tasks-place";
-import { ALL_PROJECTS, chipOrder, openByProject, openWords, ProjectChips } from "./project-chips";
+import { inProject, leadingFor, orderTasks, TasksPlace } from "./tasks-place";
+import { ALL_PROJECTS, BoardBar } from "./board-bar";
 import { CANT_RUN, cantRun } from "./tasks-state";
 import { EVERY_STEP_EMPTY, ONE_STEP, STEPS_AT_MOST, TaskPlan } from "./task-plan";
 
@@ -424,7 +424,7 @@ describe("task detail, ended (Warpcore U-15)", () => {
     const steps = screen.getByRole("region", { name: "Steps" });
     expect(within(steps).getAllByRole("listitem").map((r) => r.querySelector("[data-slot=list-row-status]")?.textContent)).toEqual(["Done", "Not run"]);
     expect(screen.getByRole("button", { name: "Open chat" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Ask again" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   });
 
   it("names a pushed result Commit", async () => {
@@ -440,18 +440,18 @@ describe("task detail, ended (Warpcore U-15)", () => {
     expect(banner.textContent).toContain("Failed");
     expect(banner.textContent).toContain("It reached its spend cap.");
     expect(screen.queryByRole("button", { name: /Raise cap|Retry/ })).toBeNull();
-    expect(screen.getByRole("button", { name: "Ask again" })).toHaveAttribute("data-variant", "default");
+    expect(screen.getByRole("button", { name: "Try again" })).toHaveAttribute("data-variant", "default");
     expect(screen.getByRole("button", { name: "Open chat" })).toHaveAttribute("data-variant", "secondary");
   });
 
-  it("offers Ask again on a stopped task, which opens a new chat with its words and repo", async () => {
+  it("offers Try again on a stopped task, which opens a new chat with its words and repo", async () => {
     const stopped = task({ state: "stopped", instructions: "Say hello\n- Write it", plan: ["Write it"], outcome: "Stopped.", repo: { remote: "https://github.com/snds/hello.git", baseRef: "dev" } });
     vi.spyOn(api, "task").mockResolvedValue({ task: stopped, trace: [] });
     render(withPanel(<TaskDetail taskId={TASK} layout="page" />));
     expect(await screen.findByText("Stopped · snds/hello · dev")).toBeTruthy();
     // The head already says Stopped: an outcome that only repeats it isn't said again.
     expect(screen.queryByText("Stopped.")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Ask again" }));
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(draftNew).toHaveBeenLastCalledWith("Say hello\n- Write it", stopped.repo);
   });
 });
@@ -616,66 +616,59 @@ describe("the Board (Warpcore U-15, canvas Board)", () => {
   ];
   const place = (tasks: TaskView[] | null, over: { project?: string; failed?: boolean } = {}) => {
     const read = { tasks, failed: over.failed ?? false, load: vi.fn(() => Promise.resolve()), put: vi.fn() };
-    render(<TasksPlace read={read} project={over.project ?? ALL_PROJECTS} onProject={() => {}} selectedId={null} />);
+    render(<TasksPlace read={read} project={over.project ?? ALL_PROJECTS} onProject={() => {}} sort="urgent" onSort={() => {}} selectedId={null} />);
     return read;
   };
   const NOW = new Date(0).toISOString();
   const project = (id: string, name: string) => ({ id, name, folder: name, unsorted: false, partition: "personal" as const, createdAt: NOW, updatedAt: NOW, archived: false });
   const P = ["33333333-3333-4333-8333-000000000001", "33333333-3333-4333-8333-000000000002", "33333333-3333-4333-8333-000000000003", "33333333-3333-4333-8333-000000000004", "33333333-3333-4333-8333-000000000005"];
   const PROJECTS = [project(P[0]!, "Legion"), project(P[1]!, "Warpcore"), project(P[2]!, "Synapse"), project(P[3]!, "Unicron"), project(P[4]!, "Workspace")];
-  const SPREAD: TaskView[] = [
-    task({ id: n(31), state: "needs_you", projectId: P[1]! }),
-    task({ id: n(32), state: "working", projectId: P[1]! }),
-    task({ id: n(33), state: "working", projectId: P[2]! }),
-    task({ id: n(34), state: "planned", projectId: P[3]! }),
-    task({ id: n(35), state: "done", projectId: P[0]! }),
-  ];
-
-  it("counts its four groups so they add up to all: running covers queued, thinking, working and paused", () => {
-    const counts = countsOf(MIX);
-    expect(counts).toEqual({ all: 8, planned: 1, running: 3, waiting: 2, done: 2 });
-    expect(counts.planned + counts.running + counts.waiting + counts.done).toBe(counts.all);
+  it("filters by project from one menu, and a token takes the filter off", async () => {
+    expect(inProject(ALL_PROJECTS, { projectId: P[1]! })).toBe(true);
+    expect(inProject(P[2]!, { projectId: P[1]! })).toBe(false);
+    const onProject = vi.fn();
+    const bar = (project: string) => <BoardBar projects={PROJECTS} project={project} onProject={onProject} sort="urgent" onSort={() => {}} />;
+    const { rerender } = render(bar(ALL_PROJECTS));
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "Warpcore" }));
+    expect(onProject).toHaveBeenLastCalledWith(P[1]);
+    rerender(bar(P[1]!));
+    fireEvent.click(screen.getByRole("button", { name: "Remove Warpcore" }));
+    expect(onProject).toHaveBeenLastCalledWith(ALL_PROJECTS);
   });
 
-  it("orders the project chips pinned, then by what waits on you, then by what's open; ended tasks don't count", () => {
-    const counts = openByProject(SPREAD);
-    expect(counts.get(P[1]!)).toEqual({ open: 2, waiting: 1 });
-    expect(counts.get(P[0]!)).toBeUndefined();
-    expect(chipOrder(PROJECTS, counts, []).map((p) => p.name)).toEqual(["Warpcore", "Synapse", "Unicron", "Legion", "Workspace"]);
-    expect(chipOrder(PROJECTS, counts, [P[4]!]).map((p) => p.name)).toEqual(["Workspace", "Warpcore", "Synapse", "Unicron", "Legion"]);
-    expect(openWords(3)).toBe("3 open");
-    expect(openWords(0)).toBe("Quiet");
-    expect(inProject(ALL_PROJECTS, SPREAD[0]!)).toBe(true);
-    expect(inProject(P[2]!, SPREAD[0]!)).toBe(false);
+  it("sorts from one menu, whose button names the sort", async () => {
+    const onSort = vi.fn();
+    render(<BoardBar projects={PROJECTS} project={ALL_PROJECTS} onProject={() => {}} sort="urgent" onSort={onSort} />);
+    fireEvent.click(screen.getByRole("button", { name: "Sort by: Most urgent" }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "Recent" }));
+    expect(onSort).toHaveBeenCalledWith("recent");
   });
 
-  it("stands three projects as chips with their waiting counts, the rest behind N more, where a pin keeps one standing", async () => {
-    localStorage.clear();
-    const onValueChange = vi.fn();
-    render(<ProjectChips projects={PROJECTS} tasks={SPREAD} value={ALL_PROJECTS} onValueChange={onValueChange} />);
-    const chips = screen.getByRole("radiogroup", { name: "Project" });
-    expect(within(chips).getAllByRole("radio").map((r) => r.textContent)).toEqual(["All projects", "Warpcore 1", "Synapse", "Unicron"]);
-    fireEvent.click(screen.getByRole("button", { name: "2 more projects" }));
-    const list = await screen.findByRole("list", { name: "Projects" });
-    expect(within(list).getAllByRole("listitem")).toHaveLength(5);
-    fireEvent.change(screen.getByRole("searchbox", { name: "Find a project" }), { target: { value: "w" } });
-    expect(within(list).getAllByRole("listitem").map((r) => r.getAttribute("data-project"))).toEqual([P[1], P[4]]);
-    fireEvent.click(within(list).getByRole("button", { name: "Pin Workspace" }));
-    expect(JSON.parse(localStorage.getItem("warpcore.board.pinned")!)).toEqual([P[4]]);
-    expect(within(chips).getAllByRole("radio").map((r) => r.textContent)).toEqual(["All projects", "Workspace", "Warpcore 1", "Synapse"]);
-    localStorage.clear();
+  it("has Home's groups, each with its count, and failed work under Needs you", () => {
+    place(MIX);
+    const rows = (name: string) => within(screen.getByRole("list", { name })).getAllByRole("listitem").map((r) => r.getAttribute("data-task"));
+    expect(rows("Needs you")).toEqual([n(7), n(6), n(2)]);
+    expect(rows("Working")).toEqual([n(3), n(4), n(8)]);
+    expect(rows("Coming up")).toEqual([n(5)]);
+    expect(screen.getByRole("heading", { name: "Needs you 3" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Done/ })).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("offers the one thing to do on each row that waits: Try again, Answer, Review or Start", async () => {
+    const start = vi.spyOn(api, "taskAction").mockResolvedValue({ ...MIX[4]!, state: "queued" });
+    const read = place(MIX);
+    expect(screen.getByRole("link", { name: "Answer: Waited less" })).toHaveAttribute("href", `/tasks/${n(7)}`);
+    expect(screen.getByRole("link", { name: "Review: Waited long" })).toHaveAttribute("href", `/tasks/${n(2)}/review`);
+    fireEvent.click(screen.getByRole("button", { name: "Try again: Failed" }));
+    expect(draftNew).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Start: Planned" }));
+    await waitFor(() => expect(read.put).toHaveBeenCalled());
+    expect(start).toHaveBeenCalledWith(n(5), "start");
   });
 
   it("puts what needs you first, the longest waiting at the top, then the newest change", () => {
     expect(orderTasks(MIX).map((t) => t.title)).toEqual(["Waited long", "Waited less", "Done one", "Running", "Paused", "Planned", "Failed", "Queued"]);
-  });
-
-  it("heads the list with its counts, and planned only when there is one", () => {
-    expect(tasksOverline(countsOf(MIX))).toBe("3 running · 2 waiting on you · 1 planned");
-    expect(tasksOverline(countsOf(MIX.filter((t) => t.state !== "planned")))).toBe("3 running · 2 waiting on you");
-    // A phone leaves planned out, so the line fits.
-    expect(tasksOverline(countsOf(MIX), false, true)).toBe("3 running · 2 needs you");
-    expect(tasksOverline(countsOf([]), false, true)).toBe("Quiet");
   });
 
   it("at the server's cap, the title carries no count and the list ends with the newest 200", { timeout: 30_000 }, () => {
@@ -697,7 +690,8 @@ describe("the Board (Warpcore U-15, canvas Board)", () => {
   it("keeps the last list under a critical Banner when a read fails, and says so plainly when there's nothing", () => {
     const read = place(MIX, { failed: true });
     expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load the work");
-    expect(screen.getAllByRole("listitem")).toHaveLength(8);
+    // The done one is in Done, which is shut.
+    expect(screen.getAllByRole("listitem")).toHaveLength(7);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(read.load).toHaveBeenCalled();
     cleanup();

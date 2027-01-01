@@ -46,7 +46,7 @@ panels:
   - name: "Board"
     decision: "Which task needs me, and which is stuck?"
 decisions:
-  - decision: "Six attention groups with unread kept separate"
+  - decision: "Home's four groups (Needs you, Working, Coming up, Done) with unread kept separate. Failed work needs you (Sean, 2027-01-01, design check decision 3)"
     cites: [ASM-0005]
 ---
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { greeting, phoneGreeting } from "./home";
-import { boardGroupOf, inBoardProject, NO_PROJECT } from "./home-board";
+import { inBoardProject, NO_PROJECT } from "./home-board";
 import { projectState } from "./project-rows";
 import { greetingNameFrom } from "../shell/projects";
 
@@ -27,20 +27,6 @@ describe("Home's words", () => {
 });
 
 describe("Home's board (TH.4)", () => {
-  const q = { kind: "question" } as const;
-  const p = { kind: "proposal" } as const;
-  it("puts a change to look over in To review, any other wait in Needs you", () => {
-    expect(boardGroupOf({ state: "needs_you", waiting: p } as never)).toBe("review");
-    expect(boardGroupOf({ state: "needs_you", waiting: q } as never)).toBe("needs");
-    expect(boardGroupOf({ state: "needs_you", waiting: null })).toBe("needs");
-  });
-
-  it("puts planned work in Coming up, ended work in Done, and the rest in Working", () => {
-    expect(boardGroupOf({ state: "planned", waiting: null })).toBe("coming");
-    expect(boardGroupOf({ state: "done", waiting: null })).toBe("done");
-    expect(boardGroupOf({ state: "working", waiting: null })).toBe("working");
-  });
-
   it("filters by project, with No project for tasks in none of the listed ones", () => {
     const listed = new Set(["a"]);
     expect(inBoardProject("all", { projectId: "b" }, listed)).toBe(true);
