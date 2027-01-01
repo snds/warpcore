@@ -11,16 +11,16 @@ const INTEGRATION_PAGES: Record<string, string> = { [FIND_INTEGRATIONS]: "Find",
 
 /**
  * What the title row says for a place (Unicron TitleRow): the place, and the place it sits in when
- * there is one. The open chat goes by its title, under its project when it has one, and a project by its name once it is known. Settings uses the location label, "Settings | Page".
+ * there is one. The open chat goes by its title, under its project when it has one, and a project by its name once it is known. A review goes by its chat's title, or the work's own once that chat is gone. Settings uses the location label, "Settings | Page".
  */
-export function placeTitle(route: Route, session: Session | null | undefined, projectName?: string, item?: ItemPlace, chatProject?: { label: string; href: string }): PlaceTitle {
+export function placeTitle(route: Route, session: Session | null | undefined, projectName?: string, item?: ItemPlace, inProject?: { label: string; href: string }, work?: string): PlaceTitle {
   switch (route.kind) {
     case "home":
       return { current: "Home" };
     case "new":
       return { current: "New chat" };
     case "session":
-      return { parent: chatProject, current: session?.id === route.id ? session.title?.trim() || UNTITLED_CHAT : UNTITLED_CHAT };
+      return { parent: inProject, current: session?.id === route.id ? session.title?.trim() || UNTITLED_CHAT : UNTITLED_CHAT };
     case "chats":
       return { current: "Chats" };
     case "projects":
@@ -38,7 +38,7 @@ export function placeTitle(route: Route, session: Session | null | undefined, pr
     case "task":
       return { parent: { label: "Board", href: TASKS_PATH }, current: "Work" };
     case "task-review":
-      return { parent: { label: "Work", href: taskPath(route.id) }, current: "Changes" };
+      return { parent: inProject ?? { label: "Work", href: taskPath(route.id) }, current: work?.trim() || "Changes" };
     case "search":
       return { current: "Search" };
     case "spend":

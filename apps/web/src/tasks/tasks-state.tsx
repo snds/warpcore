@@ -47,6 +47,23 @@ export function usePolling(run: () => void, ms: number | null) {
   }, [ms]);
 }
 
+/** One piece of work by its id: from what waits when it's there, else read once. Null until known, or when it's gone. */
+export function useWork(id: string | null): TaskView | null {
+  const waiting = useNeedsYou().tasks.find((task) => task.id === id);
+  const [read, setRead] = useState<TaskView | null>(null);
+  const wanted = waiting ? null : id;
+  useEffect(() => {
+    if (!wanted) return;
+    let live = true;
+    // Quiet when it fails: the screen itself says when the work is gone.
+    api.task(wanted).then((r) => live && setRead(r.task), () => undefined);
+    return () => {
+      live = false;
+    };
+  }, [wanted]);
+  return waiting ?? (read?.id === id ? read : null);
+}
+
 /** The task that has waited longest first: its last change is when it started to wait. */
 export const oldestFirst = (tasks: TaskView[]) => [...tasks].sort((a, b) => String(a.updatedAt ?? "").localeCompare(String(b.updatedAt ?? "")) || String(a.id).localeCompare(String(b.id)));
 

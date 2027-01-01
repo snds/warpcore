@@ -79,6 +79,22 @@ test.describe("on a laptop", () => {
     await expect(page.getByRole("button", { name: "Back to Home" })).toHaveCount(0);
   });
 
+  test("the review page, opened by a link, says its project and chat and lights the project, not Home", async ({ page }) => {
+    await open(page, { path: "/", has: { ...withWork, project: { id: "33333333-3333-4333-8333-333333333333", name: "Design audit" } } });
+    await page.goto(`/tasks/${TASK}/review`);
+    const places = page.getByRole("navigation", { name: "Places" });
+    const path = page.getByRole("navigation", { name: "Breadcrumb" });
+    await expect(path.getByRole("link", { name: "Design audit" })).toBeVisible();
+    await expect(path.getByText("On the desktop")).toHaveAttribute("aria-current", "page");
+    await expect(places.getByRole("link", { name: /^Design audit/ })).toHaveAttribute("aria-current", "page");
+    await expect(places.getByRole("link", { name: /^Home/ })).not.toHaveAttribute("aria-current", "page");
+    await clean(page);
+    // Narrower, the work is a step up, not the project.
+    await page.setViewportSize({ width: 900, height: 900 });
+    await page.getByRole("button", { name: "Back to the work" }).click();
+    await expect(page).toHaveURL(new RegExp(`/tasks/${TASK}$`));
+  });
+
   test("goes to any file by name, and shows the lines that stayed the same: one run, or whole files", async ({ page }) => {
     await open(page, { kept: { state: "open", tab: "changes" }, has: withWork });
     await page.getByRole("button", { name: /^Go to a file/ }).click();

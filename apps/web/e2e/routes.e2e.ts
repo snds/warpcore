@@ -186,7 +186,8 @@ for (const size of [DESKTOP, MEDIUM]) {
       {
         address: `/tasks/${TASK}/review`,
         lands: `/tasks/${TASK}/review`,
-        section: "Home",
+        // It lights the chat that asked for it, not Home.
+        section: "Chat",
         there: async (page) => {
           // The review is a screen of its own: the changes, and the way back to the task.
           await expect(openTask(page).getByRole("region", { name: "Changes" })).toBeInViewport();
