@@ -1,5 +1,5 @@
 import { Hono, type Context } from "hono";
-import type { ApiError, SkillsResponse } from "@warpcore/contracts";
+import type { ApiError, SkillsRepoResponse, SkillsResponse } from "@warpcore/contracts";
 import { SaveExpertRequest } from "@warpcore/contracts/project-asks";
 import { z } from "zod";
 import type { AccessVariables } from "../access";
@@ -9,7 +9,7 @@ import type { OwnExperts } from "./own-experts";
 type C = Context<{ Variables: AccessVariables }>;
 
 /** The experts a person added, and the skills in their workspace. */
-export function expertRoutes(experts: OwnExperts, skills: Pick<ExpertSkills, "list"> | null) {
+export function expertRoutes(experts: OwnExperts, skills: Pick<ExpertSkills, "list" | "repo"> | null) {
   const app = new Hono<{ Variables: AccessVariables }>();
   const notFound = (c: C) => c.json<ApiError>({ error: { code: "not_found", message: "There's no such expert." } }, 404);
   const invalid = (c: C, message: string) => c.json<ApiError>({ error: { code: "invalid_request", message } }, 400);
@@ -19,6 +19,7 @@ export function expertRoutes(experts: OwnExperts, skills: Pick<ExpertSkills, "li
 
   app.get("/experts", async (c) => c.json({ experts: await experts.list(c.get("identity").sub) }));
   app.get("/skills", async (c) => c.json<SkillsResponse>({ skills: (await skills?.list(c.get("identity"))) ?? [] }));
+  app.get("/skills/repo", async (c) => c.json<SkillsRepoResponse>({ repo: (await skills?.repo(c.get("identity"))) ?? null }));
   app.post("/experts", async (c) => {
     const it = await read(c);
     if (!it) return invalid(c, NEEDS);

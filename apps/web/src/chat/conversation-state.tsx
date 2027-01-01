@@ -285,8 +285,14 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       .then(async (m) => {
         const link = m.askLink(search);
         if (!link) return;
-        saveDraft(NEW_DRAFT, link.draft);
-        if (currentRoute().kind === "new") setDraftState(link.draft);
+        // A draft is written in the workspace's repo. Known first, so the request can't be sent before it's there.
+        const at = link.make && (await m.workspaceRepo().catch(() => null));
+        const words = link.make ? [m.draftWords(link.make, at !== null), link.draft].filter(Boolean).join("\n\n") : link.draft;
+        saveDraft(NEW_DRAFT, words);
+        if (currentRoute().kind === "new") {
+          setDraftState(words);
+          if (at) setPickedRepo(at);
+        }
         const id = link.project ? await m.askedProjectId(link.project) : null;
         if (id) setNewProjectId(id);
       })
