@@ -45,7 +45,6 @@ and the context panel take turns. A short screen (phone in landscape, folded pho
 - A **Project page** address and the **Board** (T1).
 - A tap on a push: **Needs you** or **Worth telling you** (T6). It opens the decision card or
   the worker.
-- A pairing link or code from another device (T6).
 - Linear: delegate an issue to Warpcore (T3). It lands as a task in its project.
 
 ## Primary journey
@@ -199,8 +198,7 @@ original is archived with a link back and **Undo** for 10 seconds.
 | Review | Push (personal project) or open a pull request (others), or Reject | Today |
 | Spend cap reached | Paid models wait until 00:00 UTC; free local models still answer | Today |
 | Conversation looks like project work | Continue in project / Keep here / Start a project from this; never across the personal–work line | T1 |
-| Two workers want the same files | A clash card: who continues, who waits | T5 |
-| Phone decision | One tap for safe replies; never one tap for push, merge, deploy, spend or network allows | T6 |
+| Phone decision | One tap for safe replies; Face ID first for a push, a merge or a purchase; never one tap for deploy or network allows | T6 |
 | A project needs another project | Send a request card; the linked project's own rules decide if it needs an OK | T7 |
 | Which brain answers | Built-in lite workspace, Synapse, or your own | T2 |
 
@@ -218,7 +216,7 @@ original is archived with a link back and **Undo** for 10 seconds.
 - **Import old sessions** (T4): suggested projects as cards; accept, rename, or dismiss.
 - **Linear mirror** (T3): tasks and their states show in Linear; drafts are filed only after you approve
   each one.
-- **Pairing and trusted devices** (T6): pair a phone; Face ID or passkey again after 18 hours.
+- **Work on a computer, from the phone** (T6): its question shows on the phone, and the answer goes back to it.
 - **Linked projects** (T7): request → the linked project plans and runs it under its own rules →
   delivery card back → the waiting task goes on.
 - **Account deletion, paid plans**: n/a (single owner, self-hosted; sign-in is Cloudflare Access).
@@ -242,7 +240,7 @@ checks against it.
 | State | Mac, Windows | iPad | iPhone |
 |---|---|---|---|
 | Offline | **Offline** in the top bar | As Mac | The offline strip at the top; **Check again** buttons |
-| Offline writing | Send waits; open docs keep typing | As Mac | Read-only by decision [D10](DECISIONS.md#d10). **Gap today:** the phone also queues sends and lets an open doc be typed in (after **Edit**). Make the phone read-only offline in T6 |
+| Offline writing | Send waits; open docs keep typing | As Mac | As Mac: sends wait and go once it's back ([D10](DECISIONS.md#d10), retired 2026-11-28) |
 | Doc editing | Typing at once | Typing at once | Read first; **Edit** to type |
 | Desktop shell offline cache | n/a today; the T4 spike checks it in the Mac and Windows web views | n/a | n/a |
 
