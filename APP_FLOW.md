@@ -30,7 +30,8 @@ and the context panel take turns. A short screen (phone in landscape, folded pho
 - The bare address `/` opens **Home**: the greeting, every task by state, and the box to start a
   chat at the foot ([`home.tsx`](apps/web/src/home/home.tsx)). `/new` opens an empty chat.
 - A shared or bookmarked address reopens the exact place: `/c/<chat>`, `/c/<chat>?beside=…` (a pane
-  beside the chat), `/docs/<doc>`, `/tasks/<task>`, `/tasks/<task>/review`, `/search?q=`, `/spend`,
+  beside the chat), `/c/<project's chat>?thread=…` (a thread in the panel beside it, and with
+  `&beside=…` what it made, large over both), `/docs/<doc>`, `/tasks/<task>`, `/tasks/<task>/review`, `/search?q=`, `/spend`,
   `/settings/<section>` ([`chat/route.ts`](apps/web/src/chat/route.ts)).
 - The installed app icon on any device. It opens where you were.
 - **Quick create** and the **command menu** (Cmd or Ctrl + K) from any screen: New chat, New task,

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { CodeBlock, EmptyState, FilterChip, FilterChipGroup, FloatButton, PageHead, Skeleton } from "@unicron/ui";
+import { AdaptiveMenu, AdaptiveMenuItem, CodeBlock, EmptyState, FilterChip, FilterChipGroup, FloatButton, IconButton, PageHead, Skeleton } from "@unicron/ui";
 import { isTaskActive, type Doc, type TaskView } from "@warpcore/contracts";
 import { ArtifactFrame } from "../artifacts/artifact-frame";
 import { htmlBlocksIn } from "../artifacts/html-blocks";
@@ -7,6 +7,7 @@ import { artifactOrigin } from "../artifacts/origin";
 import { DetailChrome } from "../shell/detail-chrome";
 import { count, meta, counted } from "../shell/format";
 import { navigate, openBeside } from "../shell/navigation";
+import { saveFile } from "../shell/save-file";
 import { ORB_COPY } from "../tasks/task-status";
 import { repoPath, resolutionWords } from "../tasks/task-words";
 import { usePolling } from "../tasks/tasks-state";
@@ -23,21 +24,21 @@ const DocReader = lazy(() => import("../docs/doc-reader").then((m) => ({ default
 
 /**
  * How the pane stands: `pane` beside the conversation (expanded), `column` in the conversation's
- * place (medium width, a fold), `screen` a pushed full screen (a phone).
+ * place (medium width, a fold), `screen` a pushed full screen (a phone), `large` over the window (./file-layer.tsx).
  */
-export type BesideForm = "pane" | "column" | "screen";
+export type BesideForm = "pane" | "column" | "screen" | "large";
 
 /** What a kind puts in the pane: its head's words and actions, and its body. */
-type Shown =
+export type Shown =
   | { state: "loading"; word: string }
   | { state: "gone"; word: string }
   | { state: "failed"; word: string; again: () => void }
-  | { state: "ready"; overline: string; title: string; actions?: ReactNode; under?: ReactNode; body: ReactNode };
+  | { state: "ready"; overline: string; title: string; actions?: ReactNode; under?: ReactNode; body: ReactNode; /** What `large` says and offers in its one line. */ large?: { kind: string; at?: string; actions?: ReactNode } };
 
-const GONE = "This isn't here any more.";
+export const GONE = "This isn't here any more.";
 
 /** A block of skeleton the height of a small page: a pane's body on its way. */
-function Loading({ label }: { label: string }) {
+export function Loading({ label }: { label: string }) {
   return (
     <div role="status" aria-label={label} className="grid h-(--c-artifact-min-height) w-full">
       <Skeleton />
@@ -116,15 +117,28 @@ function usePage(sessionId: string, seq: number, n: number, form: BesideForm): S
     </div>
   ) : null;
   const shownView = pageOff || !host ? "code" : view;
+  const large = (
+    <>
+      <IconButton icon="download" label="Download" disabled={writing} onClick={() => saveFile(block.title, "html", block.source)} />
+      {host && !pageOff && (
+        <AdaptiveMenu title="Page actions" align="end" trigger={<IconButton icon="overflow-menu--horizontal" label="Page actions" />}>
+          <AdaptiveMenuItem icon={view === "page" ? "code" : "document"} onSelect={() => setView(view === "page" ? "code" : "page")}>
+            {view === "page" ? "See the code" : "See the page"}
+          </AdaptiveMenuItem>
+        </AdaptiveMenu>
+      )}
+    </>
+  );
   return {
     state: "ready",
     overline: writing ? meta("Artifact", "page", "writing") : meta("Artifact", "page", place),
     title: block.title,
     actions: form === "screen" ? undefined : paging,
-    under: chips,
+    under: form === "large" && !pageOff ? undefined : chips,
+    large: { kind: "Page", at: loaded?.createdAt, actions: large },
     body:
       shownView === "page" ? (
-        <div className="relative w-full">
+        <div className={form === "large" ? "relative h-full w-full" : "relative w-full"}>
           <ArtifactFrame key={block.source} html={block.source} title={block.title} fill onReady={() => setFrameReady(true)} />
           {!frameReady && (
             <div className="absolute inset-0">
@@ -140,7 +154,7 @@ function usePage(sessionId: string, seq: number, n: number, form: BesideForm): S
 
 // ——— Canvas or note ———
 
-function useDoc(sessionId: string, id: string): Shown {
+function useDoc(sessionId: string, id: string, form: BesideForm, actionsAt: HTMLElement | null, onGone?: () => void): Shown {
   const [read, setRead] = useState<{ docs: Doc[] | null; failed: boolean }>({ docs: null, failed: false });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -161,9 +175,16 @@ function useDoc(sessionId: string, id: string): Shown {
     state: "ready",
     overline: meta(doc.kind === "note" ? "Note" : "Canvas", `edited ${clock(doc.updatedAt)}`),
     title: doc.title,
+    large: { kind: doc.kind === "note" ? "Note" : "Canvas", at: doc.updatedAt },
     body: (
       <Suspense fallback={<Loading label="Opening" />}>
-        <DocReader docId={doc.id} layout="beside" />
+        <DocReader
+          docId={doc.id}
+          layout={form === "large" ? "large" : "beside"}
+          actionsAt={actionsAt}
+          onDoc={(next) => setRead((was) => ({ ...was, docs: was.docs?.map((d) => (d.id === next.id ? next : d)) ?? null }))}
+          onGone={onGone}
+        />
       </Suspense>
     ),
   };
@@ -200,6 +221,7 @@ function useTaskShown(id: string): Shown {
     // The detail beside a chat has no head of its own, so the pane's says where the task works too.
     overline: meta("Work", taskWord(task), resolutionWords(task), task.repo && repoPath(task.repo.remote), task.repo?.baseRef),
     title: task.title,
+    large: { kind: "Work", at: task.updatedAt, actions: <IconButton icon="launch" label="Open in Board" onClick={() => navigate(taskPath(id))} /> },
     actions: <FloatButton icon="launch" label="Open in Board" onClick={() => navigate(taskPath(id))} />,
     body: (
       <Suspense fallback={<Loading label="Opening" />}>
@@ -209,15 +231,15 @@ function useTaskShown(id: string): Shown {
   };
 }
 
-function useShown(sessionId: string, beside: Beside, form: BesideForm): Shown {
+export function useShown(sessionId: string, beside: Beside, form: BesideForm, actionsAt: HTMLElement | null = null, onGone?: () => void): Shown {
   // One hook per kind, each always called with the same kind: the pane is keyed by what it shows.
   switch (beside.kind) {
     case "page":
       return usePage(sessionId, beside.seq, beside.n, form);
     case "canvas":
     case "note":
-      return useDoc(sessionId, beside.id);
-    // Changes are the panel's: an address from before is sent there (./context-panel/workspace.tsx).
+      return useDoc(sessionId, beside.id, form, actionsAt, onGone);
+    // Changes are the panel's: an address from before is sent there (./context-panel/workspace.tsx). A thread's own are ./file-layer.tsx's.
     case "diff":
       return { state: "loading", word: "Changes" };
     case "task":

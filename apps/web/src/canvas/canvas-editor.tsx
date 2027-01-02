@@ -210,7 +210,7 @@ function Editor({
     <div data-editor-place={placed ? "reader" : "panel"} className={mount.scroll === "column" ? "py-2" : beside ? `min-h-0 min-w-0 flex-1 overflow-y-auto pt-2 pb-6 ${FADE}` : `min-h-0 flex-1 overflow-y-auto pt-2 pb-6 ${FADE}`}>
       {/* The scroller takes the column's width, so its bar stands at the edge; the text keeps to the reading width. */}
       <AppFrameInset>
-        <div className={mount.scroll === "column" ? undefined : "max-w-(--c-docs-reading) px-(--page-gutter)"}>
+        <div className={mount.scroll === "column" ? undefined : "mx-(--doc-centre) max-w-(--c-docs-reading) px-(--page-gutter)"}>
         <BlockNoteView editor={editor} editable={mount.editable ?? true} theme={dark ? "dark" : "light"} shadCNComponents={UNICRON_COMPONENTS} slashMenu={false} formattingToolbar={false} comments={false}>
           <SuggestionMenuController
             triggerCharacter="/"
@@ -313,7 +313,7 @@ export default function CanvasEditor({
       {/* Typing still works while it's away: the edits wait, and go when the connection is back. */}
       {state === "away" && (
         <AppFrameInset>
-          <p role="status" className="shrink-0 type-meta text-muted-foreground pb-2">
+          <p role="status" className={`shrink-0 type-meta text-muted-foreground pb-2 ${mount && mount.scroll !== "column" ? "mx-(--doc-centre) w-full max-w-(--c-docs-reading) px-(--page-gutter)" : ""}`}>
             Reconnecting. Edits sync when it's back.
           </p>
         </AppFrameInset>
