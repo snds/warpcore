@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { AppFrameSidebar, AppLockup, Button, HoverCardTitle, Icon, NavItem, NavSection, OverflowMenu, SidebarFoot } from "@unicron/ui";
-import type { Spend } from "@warpcore/contracts";
+import type { Spend, TaskView } from "@warpcore/contracts";
 import { api } from "../chat/api";
 import { useConversation } from "../chat/conversation-state";
 import { usd } from "../chat/provenance";
@@ -85,6 +85,8 @@ const dotsOf = (place: Place | undefined, markedUnread: boolean) => (markedUnrea
 export type ShellSidebarProps = {
   route: Route;
   section: Section | null;
+  /** The work whose changes are on screen: its project's row is lit, or its chat's. */
+  reviewed?: Pick<TaskView, "projectId" | "sessionId"> | null;
   create: CreateKind;
   viewer: string | null | undefined;
   spend: Spend | null;
@@ -106,7 +108,7 @@ export type ShellSidebarProps = {
  * foot with today's spend and Settings. On a Mac the window draws its buttons over the top row.
  * Nothing here on a phone: the frame drops the sidebar there, and the phone keeps its own chrome.
  */
-export function ShellSidebar({ route, section, create, viewer, spend, online, waiting, update, collapsed, onCollapsedChange, openSearch, openSettings }: ShellSidebarProps) {
+export function ShellSidebar({ route, section, reviewed, create, viewer, spend, online, waiting, update, collapsed, onCollapsedChange, openSearch, openSettings }: ShellSidebarProps) {
   const { sessions, refreshSessions } = useConversation();
   const openCreate = useOpenCreate();
   const projects = useProjects(sessions);
@@ -120,8 +122,12 @@ export function ShellSidebar({ route, section, create, viewer, spend, online, wa
   const [making, setMaking] = useState(false);
   const [showingInactive, setShowingInactive] = useState(false);
   const inactive = useInactiveProjects();
-  const openChat = route.kind === "session" ? route.id : null;
+  const openChat = route.kind === "session" ? route.id : (reviewed?.sessionId ?? null);
   const openProject = route.kind === "session" ? sessions.find((s) => s.id === route.id && s.kind === "project_chat")?.projectId : route.kind === "notes" ? route.project : route.kind === "project-settings" ? route.id : null;
+  // A thread lights its project too. Only the project's own chat counts as opening it, for the unread mark below.
+  const litProject = openProject ?? (route.kind === "session" ? sessions.find((s) => s.id === route.id)?.projectId : reviewed?.projectId);
+  // Home holds the board. A review is lit where its work lives instead, when that has a row here.
+  const reviewLit = Boolean(reviewed) && (projects.some((p) => p.id === litProject) || recent.some((s) => s.id === openChat));
   const actions = useProjectActions(openProject);
 
   // Opening a project reads it: a mark the person left clears. A failure only leaves the dot until next time.
@@ -188,7 +194,7 @@ export function ShellSidebar({ route, section, create, viewer, spend, online, wa
             openSearch();
           }}
         />
-        <NavItem label="Home" icon="home" href="/" current={route.kind === "home" || section === "tasks"} status={waiting ? [{ kind: "needs-you", label: waiting }] : undefined} />
+        <NavItem label="Home" icon="home" href="/" current={route.kind === "home" || (section === "tasks" && !reviewLit)} status={waiting ? [{ kind: "needs-you", label: waiting }] : undefined} />
         {/* No Chats row: Recents ends with All chats (page review decision 9). The phone keeps its Chats tab. */}
         <NavItem
           label="Automations"
@@ -218,7 +224,7 @@ export function ShellSidebar({ route, section, create, viewer, spend, online, wa
             label={p.name}
             tile={projectMark(p)}
             href={projectHref(p, sessions)}
-            current={openProject === p.id}
+            current={litProject === p.id}
             status={dotsOf(places?.projects.get(p.id), Boolean(p.unread))}
             pulls={places?.projects.get(p.id)?.pulls}
             hoverCard={card(p.name, places?.projects.get(p.id), latest.get(p.id) ?? p.updatedAt)}

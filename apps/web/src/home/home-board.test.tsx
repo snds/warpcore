@@ -147,6 +147,23 @@ describe("Home with only Done work (Sean, 2026-11-29)", () => {
   });
 });
 
+describe("Review on Home", () => {
+  const work = (over: Partial<TaskView> = {}) =>
+    ({ id: "00000000-0000-4000-8000-0000000000e1", sessionId: "00000000-0000-4000-8000-0000000000d1", title: "Add the gauge", state: "needs_you", waiting: { kind: "proposal", summary: "Done.", files: [], applyBlocked: null, applyAs: null }, updatedAt: "2026-11-27T17:00:00.000Z", ...over }) as TaskView;
+  const review = () => screen.getByRole("link", { name: "Review" });
+
+  it("opens the work's chat with its changes, and says it came from Home", () => {
+    render(<HomeBoard tasks={[work()]} projects={[project]} />);
+    expect(review()).toHaveAttribute("href", `/c/${work().sessionId}?beside=diff:${work().id}`);
+    expect(review()).toHaveAttribute("data-from", "Home");
+  });
+
+  it("keeps the review page for work whose chat was deleted", () => {
+    render(<HomeBoard tasks={[work({ sessionId: null })]} projects={[project]} />);
+    expect(review()).toHaveAttribute("href", `/tasks/${work().id}/review`);
+  });
+});
+
 describe("failed work on Home (design check decision 3)", () => {
   const failed = { ...doneTask, title: "Nightly dependency audit", state: "failed", outcome: "It reached its spend cap.", work: { state: "failed", group: "waiting_on_you", unread: false, recap: { state: "failed", headline: "Nightly dependency audit", happened: "It reached its spend cap.", needsYou: "Look at what failed" } } } as TaskView;
 

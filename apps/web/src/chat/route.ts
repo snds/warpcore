@@ -289,12 +289,18 @@ const here = () => `${window.location.pathname}${window.location.search}`;
  * Changes the address, and tells whoever reads it. Only when it would change, so opening what's
  * already open doesn't add a step to go back through.
  */
-export function goTo(path: string, how: "push" | "replace") {
+export function goTo(path: string, how: "push" | "replace", from?: string) {
   if (here() === path) return;
   // Each pushed screen counts one more, so a back button knows whether there's a screen of this app behind it.
-  if (how === "push") window.history.pushState({ pushed: pushedScreens() + 1 }, "", path);
+  if (how === "push") window.history.pushState({ pushed: pushedScreens() + 1, ...(from && { from }) }, "", path);
   else window.history.replaceState(window.history.state, "", path);
   window.dispatchEvent(new Event(CHANGE));
+}
+
+/** The place this screen was opened from, by name, when the link that opened it said so. Kept with the screen, so a reload keeps it. */
+export function cameFrom(): string | null {
+  const state: unknown = window.history.state;
+  return typeof state === "object" && state !== null && "from" in state && typeof state.from === "string" ? state.from : null;
 }
 
 /** How many of this app's screens are behind this one, for Back to pop. None after a fresh load or a pasted link. */

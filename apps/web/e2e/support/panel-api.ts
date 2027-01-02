@@ -76,7 +76,7 @@ export const proposal = (files: { path: string; change: string }[]) => ({ kind: 
 export const DOC = "44444444-4444-4444-8444-444444444444";
 export const plan = { id: DOC, sessionId: FIRST, title: "The plan", kind: "canvas", createdAt: NOW, updatedAt: NOW };
 
-type Has = { tasks?: Record<string, unknown>[]; docs?: object[]; available?: boolean; diffs?: Record<string, string>; sources?: object[]; /** The repo this chat works in, its files by path, and what one of them says. */ repo?: { remote: string; baseRef: string }; files?: Record<string, string>; latest?: string; messages?: object[]; comments?: Record<string, unknown>[]; me?: string };
+type Has = { tasks?: Record<string, unknown>[]; docs?: object[]; available?: boolean; diffs?: Record<string, string>; sources?: object[]; /** The repo this chat works in, its files by path, and what one of them says. */ repo?: { remote: string; baseRef: string }; files?: Record<string, string>; /** The project the first chat is a thread in. */ project?: { id: string; name: string }; latest?: string; messages?: object[]; comments?: Record<string, unknown>[]; me?: string };
 
 let sync: Server | null = null;
 /** Starts the test's own sync server, so a canvas really opens. Give it back with `stopSync`. */
@@ -118,7 +118,8 @@ export async function open(page: Page, { path = `/c/${FIRST}`, theme, kept, has 
   await page.route("**/api/me", (r) => r.fulfill({ json: { identity: { email: has.me ?? "viewer@example.com", sub: "u1" } } }));
   await page.route("**/api/aliases", (r) => r.fulfill({ json: { aliases: [{ alias: "coding", description: "Code", model: "ollama_chat/a", fallback: "anthropic/b" }] } }));
   await page.route("**/api/spend", (r) => r.fulfill({ json: { spend: { todayUsd: 0, capUsd: 10, warning: false } } }));
-  const sessions = SESSIONS.map((s) => (s.id === FIRST && has.repo ? { ...s, repo: has.repo } : s));
+  const sessions = SESSIONS.map((s) => (s.id === FIRST ? { ...s, ...(has.repo && { repo: has.repo }), ...(has.project && { projectId: has.project.id }) } : s));
+  if (has.project) await page.route(/\/api\/projects(\?.*)?$/, (r) => r.fulfill({ json: { projects: [{ folder: "a-project", unsorted: false, partition: "personal", createdAt: NOW, updatedAt: NOW, archived: false, icon: null, swatch: null, ...has.project }] } }));
   await page.route(/\/api\/sessions(\?.*)?$/, (r) => r.fulfill({ json: { sessions } }));
   await page.route(/\/api\/sessions\/[0-9a-f-]{36}$/, (r) => r.fulfill({ json: { session: sessions.find((s) => r.request().url().endsWith(s.id)) } }));
   await page.route(/\/api\/sessions\/[0-9a-f-]{36}\/messages/, (r) => r.fulfill({ json: { messages: (r.request().url().includes(FIRST) && has.messages) || MESSAGES[r.request().url().split("/sessions/")[1]!.slice(0, 36)] } }));

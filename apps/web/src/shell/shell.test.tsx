@@ -5,6 +5,7 @@ import { api, ApiFailure } from "../chat/api";
 import { reportDown, reportUp, resetConnection } from "../chat/connection";
 import { notesPath } from "../chat/route";
 import { navigate } from "./navigation";
+import { tasksChanged } from "../tasks/tasks-state";
 import { Shell } from "./shell";
 
 function setViewport(width: number, height: number) {
@@ -152,6 +153,18 @@ describe("the sidebar (T1.11)", () => {
     expect(await within(places()).findByRole("link", { name: "Home, 1 needs you" })).toBeInTheDocument();
   });
 
+  it("counts failed work with what needs you, as Home's Needs you group does, and drops it once it's deleted", async () => {
+    serve();
+    const work = (id: string, state: string) => ({ id, sessionId: `s-${id}`, title: id, state, updatedAt: NOW }) as TaskView;
+    let all = [work("asks", "needs_you"), work("broke", "failed"), work("finished", "done")];
+    vi.spyOn(api, "tasks").mockImplementation(async (filter) => ({ tasks: all.filter((t) => !filter?.state || t.state === filter.state), available: true }));
+    render(<Shell />);
+    expect(await within(places()).findByRole("link", { name: "Home, 2 need you" })).toBeInTheDocument();
+    all = all.filter((t) => t.id !== "broke");
+    act(() => tasksChanged("s-broke"));
+    expect(await within(places()).findByRole("link", { name: "Home, 1 needs you" })).toBeInTheDocument();
+  });
+
   // Many steps in one test: about 1.7 s locally and 5.1 s on a CI runner, so it gets 15 s, not the 5 s default.
   it("a project's row menu renames it, picks its icon and colour, and makes it inactive with Undo, and asks before deleting it (TH.3)", async () => {
     serve();
@@ -275,6 +288,36 @@ describe("the sidebar (T1.11)", () => {
     expect(row).toHaveAttribute("href", "/c/22222222-2222-4222-8222-222222222222");
     go("/c/22222222-2222-4222-8222-222222222222");
     expect(current()).toEqual(["Tile grout colors"]);
+  });
+
+  it("a thread in a project: its row is lit, the path starts with it, and Back names where the person came from", async () => {
+    const id = "22222222-2222-4222-8222-222222222222";
+    const harbour = { id: "33333333-3333-4333-8333-333333333333", name: "Harbour", folder: "harbour", unsorted: false, partition: "personal", createdAt: NOW, updatedAt: NOW, archived: false, icon: null, swatch: null };
+    serve({ sessions: [{ ...sessionOf(id, "Tile grout colors"), projectId: harbour.id } as Session] });
+    const rest = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => (String(url).startsWith("/api/projects") ? new Response(JSON.stringify({ projects: [harbour] })) : rest(url))));
+    render(<Shell />);
+    await within(places()).findByRole("link", { name: "Harbour" });
+    act(() => navigate(`/c/${id}`, { from: "Home" }));
+    await waitFor(() => expect(within(titleRow()).getByRole("link", { name: "Harbour" })).toHaveAttribute("href", `/projects/${harbour.id}`));
+    expect(current()).toEqual(["Harbour"]);
+    fireEvent.click(within(titleRow()).getByRole("button", { name: "Back to Home" }));
+    await waitFor(() => expect(current()).toEqual(["Home"]));
+    go(`/c/${id}`);
+    expect(within(titleRow()).queryByRole("button", { name: /^Back/ })).toBeNull();
+  });
+
+  it("a review of work asked for in a chat outside projects: the path says the chat, and its row is lit, not Home", async () => {
+    const chat = "22222222-2222-4222-8222-222222222222";
+    const work = "44444444-4444-4444-8444-444444444444";
+    serve({ sessions: [sessionOf(chat, "Tile grout colors")] });
+    vi.spyOn(api, "task").mockResolvedValue({ task: { id: work, sessionId: chat, projectId: "55555555-5555-4555-8555-555555555555", title: "Pick a grout", state: "done" } } as Awaited<ReturnType<typeof api.task>>);
+    render(<Shell />);
+    await within(places()).findByRole("link", { name: "Tile grout colors" });
+    go(`/tasks/${work}/review`);
+    await waitFor(() => expect(current()).toEqual(["Tile grout colors"]));
+    expect(within(titleRow()).getByText("Tile grout colors")).toHaveAttribute("aria-current", "page");
+    expect(within(titleRow()).getByRole("link", { name: "Work" })).toHaveAttribute("href", `/tasks/${work}`);
   });
 
   it("puts the title row over the place, with the place's name", async () => {

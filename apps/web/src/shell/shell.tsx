@@ -9,14 +9,14 @@ import { scopeFor } from "../search/hits";
 import { MonitorProvider } from "../monitor/monitor-state";
 import { Bell } from "../notifications/bell";
 import { NotificationsProvider } from "../notifications/tray-state";
-import { WaitingTasksProvider, useNeedsYou } from "../tasks/tasks-state";
+import { WaitingTasksProvider, useNeedsYou, useWork } from "../tasks/tasks-state";
 import { useItemPlaces } from "../settings/integrations/names";
 import { useTheme } from "../theme";
 import { CreateProvider, createKindFor } from "./create";
 import { DesktopWindowControls, windowControls } from "./desktop-window";
 import { DetailChromeHost, DetailChromeProvider } from "./detail-chrome";
 import { useShellKeys } from "./keys";
-import { navigate, settleAddress, useInAppLinks, useRoute, useSection } from "./navigation";
+import { navigate, settleAddress, useCameFrom, useInAppLinks, useRoute, useSection } from "./navigation";
 import { AppLoading, CantReach, FirstRun, SignedOut, useFirstRun } from "./focus-frame";
 import { OwnNeedsYouProvider } from "./needs-you";
 import { useNewerBuild } from "./new-version";
@@ -30,7 +30,7 @@ import { ShellSidebar, useSidebarCollapsed } from "./sidebar";
 import { OPEN_HELP } from "./help";
 import { useOfferedItem } from "../workspace/open-item";
 import { placeTitle } from "./place-title";
-import { onThisComputer, useProjectNames } from "./projects";
+import { onThisComputer, projectHref, useProjectNames } from "./projects";
 import { ToastsProvider } from "./toasts";
 
 // Chat is what the app opens on, so it loads with it. Every other place loads when it's first gone to,
@@ -191,12 +191,23 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
   const projectNames = useProjectNames();
   const searchScope = scopeFor(route, session, (id) => projectNames.get(id));
   const places = useItemPlaces();
-  const title = placeTitle(route, session, route.kind === "project" ? projectNames.get(route.id) : undefined, route.kind === "settings" && route.item ? places.get(route.item) : undefined);
+  const { sessions } = useConversation();
+  const from = useCameFrom();
+  // A thread's path starts with its project. The project's own chat is the project, so it has no parent.
+  const thread = route.kind === "session" ? sessions.find((s) => s.id === route.id && s.kind !== "project_chat") : undefined;
+  // A review is in its work's project, and goes by the chat that asked for it (never the project's own chat, which is the project).
+  const reviewed = useWork(route.kind === "task-review" ? route.id : null);
+  const asked = reviewed && sessions.find((s) => s.id === reviewed.sessionId && s.kind !== "project_chat");
+  const threadOf = thread?.projectId ?? reviewed?.projectId ?? null;
+  const threadProject = threadOf ? projectNames.get(threadOf) : undefined;
+  const title = placeTitle(route, session, route.kind === "project" ? projectNames.get(route.id) : undefined, route.kind === "settings" && route.item ? places.get(route.item) : undefined, threadOf && threadProject ? { label: threadProject, href: projectHref({ id: threadOf }, sessions) } : undefined, asked?.title ?? reviewed?.title);
   // An open chat's name is its menu (rename, pin, delete), once, in the title row (page review, 2026-11-28).
   const chatMenu = useChatTitleMenu();
   const titleMenu = route.kind === "session" && session?.id === route.id ? chatMenu : null;
   // A pushed screen (a task over its list at medium width) goes up the way it came: the parent pops it, as Back does.
-  const parent = title.parent && back ? { label: title.parent.label, onClick: back.onBack } : title.parent;
+  // A review's parent is its project, so there Back is its own arrow.
+  const reviewBack = reviewed && threadProject && back ? back.onBack : undefined;
+  const parent = title.parent && back && !reviewBack ? { label: title.parent.label, onClick: back.onBack } : title.parent;
 
   return (
     <RefreshProvider shell={refreshShell}>
@@ -205,6 +216,7 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
           <ShellSidebar
             route={route}
             section={section}
+            reviewed={reviewed}
             create={create}
             viewer={viewer}
             spend={spend}
@@ -233,6 +245,7 @@ function Frame({ viewer }: { viewer: string | null | undefined }) {
             }
             // The bell lives at the sidebar's foot. With the sidebar hidden, or down to icons, it stands at the row's start.
             sidebarActions={sidebarHidden || layout === "medium" ? <Bell side="bottom" /> : undefined}
+            back={from ? { label: `Back to ${from}`, onClick: () => window.history.back() } : reviewBack ? { label: "Back to the work", onClick: reviewBack } : undefined}
             panelToggle={
               // TH.5: no rail. The open chat's panel is shown or hidden from here (and ⌘.).
               route.kind === "session" && contextPanel.placement === "beside"

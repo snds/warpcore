@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { holdAsk } from "../chat/drafts";
-import { NEW_PATH, currentAddress, currentRoute, docPath, goTo, noteLastChat, onRouteChange, pushedScreens, redirectFor, routeFor, sectionOf, taskPath, taskReviewPath, type Beside, type Route, type Section } from "../chat/route";
+import { NEW_PATH, cameFrom, currentAddress, currentRoute, docPath, goTo, noteLastChat, onRouteChange, pushedScreens, redirectFor, routeFor, sectionOf, taskPath, taskReviewPath, type Beside, type Route, type Section } from "../chat/route";
 
 /**
  * How the app moves between its places. The address is the one source of truth: every screen reads
@@ -51,11 +51,12 @@ if (typeof window !== "undefined") {
 /**
  * Goes to an address. A pushed screen is one step for Back; `replace` is for an address that only
  * stands in for another (the bare address, an old one). Sheets, dialogs and menus never call this.
+ * `from` names the place being left, for a Back arrow on the screen that opens.
  */
-export function navigate(path: string, { replace = false }: { replace?: boolean } = {}) {
+export function navigate(path: string, { replace = false, from }: { replace?: boolean; from?: string } = {}) {
   const url = new URL(path, window.location.origin);
   const settled = redirectFor(url.pathname, url.search);
-  goTo(settled ?? `${url.pathname}${url.search}`, replace ? "replace" : "push");
+  goTo(settled ?? `${url.pathname}${url.search}`, replace ? "replace" : "push", from);
 }
 
 /**
@@ -76,6 +77,9 @@ export function useRoute(): Route {
     return routeFor(url.pathname, url.search);
   }, [address]);
 }
+
+/** The place this screen was opened from, when Back has a name to give ("Back to Home"). */
+export const useCameFrom = (): string | null => useSyncExternalStore(onRouteChange, cameFrom, () => null);
 
 /** Chat, Docs or Tasks; null on Search, Spend and Settings, where no tab is active. */
 export function useSection(): Section | null {
@@ -126,6 +130,7 @@ function inAppLink(event: MouseEvent): HTMLAnchorElement | null {
 /**
  * The tabs and the spend status are real links, so they can be opened in a new tab, copied and
  * read as places. A plain click on one moves inside the app instead of loading the page again.
+ * A link with `data-from` names the place it stands in, for the next screen's Back arrow.
  */
 export function useInAppLinks() {
   useEffect(() => {
@@ -133,7 +138,7 @@ export function useInAppLinks() {
       const link = inAppLink(event);
       if (!link) return;
       event.preventDefault();
-      navigate(`${link.pathname}${link.search}`);
+      navigate(`${link.pathname}${link.search}`, { from: link.dataset.from });
     };
     document.addEventListener("click", onClick);
     return () => document.removeEventListener("click", onClick);
