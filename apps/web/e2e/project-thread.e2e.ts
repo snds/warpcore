@@ -230,6 +230,19 @@ test.describe("on a laptop", () => {
     await expect(page).toHaveURL(new RegExp(`/c/${OWN.id}\\?thread=${LOGIN.id}$`));
   });
 
+  test("changes open over Home lead to the project with the same thread beside its chat", async ({ page }) => {
+    await serve(page);
+    await page.goto(`/?thread=${LOGIN.id}&beside=diff:${WORK.id}`);
+    const layer = page.getByRole("dialog", { name: WORK.title });
+    await layer.getByRole("link", { name: "Harbour" }).click();
+    await expect(page).toHaveURL(new RegExp(`/c/${OWN.id}\\?thread=${LOGIN.id}$`));
+    await expect(thread(page, LOGIN.title!)).toBeVisible();
+    // Opened from the project, its name isn't said again.
+    await page.goto(`/c/${OWN.id}?thread=${LOGIN.id}&beside=diff:${WORK.id}`);
+    await expect(layer).toBeVisible();
+    await expect(layer.getByRole("link", { name: "Harbour" })).toHaveCount(0);
+  });
+
   test("its threads can be searched and filtered, and Back from one keeps the search", async ({ page }, info) => {
     await serve(page, [], MADE);
     await page.goto(`/c/${OWN.id}`);

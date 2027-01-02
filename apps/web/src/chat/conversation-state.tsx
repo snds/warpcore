@@ -806,7 +806,7 @@ function useChat(shared: Shared, kept: { id: string; app: ConversationState } | 
 
       // News from elsewhere belongs to Conversations. It doesn't pull anyone out of another place, or away from a thread being read.
       const at = currentRoute();
-      if (!movedOn || !newest || !isChatRoute(at) || (at.kind === "session" && at.thread)) return false;
+      if (!movedOn || !newest || !isChatRoute(at) || (at.kind === "session" && at.thread) || (at.kind === "home" && at.review)) return false;
       // Coming back to something that moved on elsewhere: go there, unless that would interrupt
       // something. Back returns to where they were.
       if (returned && !typed.current.trim() && !unfollow.current) {
@@ -1277,6 +1277,7 @@ function useChat(shared: Shared, kept: { id: string; app: ConversationState } | 
   const leaveThread = useCallback((sessionId: string) => {
     const at = currentRoute();
     if (at.kind === "session" && at.thread === sessionId) goTo(sessionPath(at.id), "replace");
+    else if (at.kind === "home" && at.review?.thread === sessionId) goTo("/", "replace");
   }, []);
 
   const changeSession = useCallback(

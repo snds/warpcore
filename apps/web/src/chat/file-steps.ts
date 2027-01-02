@@ -1,7 +1,7 @@
 import type { MadeItem } from "@warpcore/contracts";
 import { besideOf, keyOf, useThreadMade } from "../projects/made-here";
 import { navigate, useRoute } from "../shell/navigation";
-import { sessionPath, type Beside } from "./route";
+import { largePath, type Beside } from "./route";
 
 /** Where a file comes among what its thread made, and the steps to the ones on each side. None when it's the only one. */
 export function useFileSteps(thread: string, beside: Beside): { known: MadeItem | null; count: number; place: string; before: (() => void) | null; after: (() => void) | null } {
@@ -12,8 +12,8 @@ export function useFileSteps(thread: string, beside: Beside): { known: MadeItem 
   // However many are looked at, the way back is one step.
   const to = (n: number) => {
     const file = files[n];
-    if (at < 0 || !file || route.kind !== "session") return null;
-    return () => navigate(sessionPath(route.id, besideOf(file), route.thread), { replace: true });
+    const path = at < 0 || !file ? null : largePath(route, thread, besideOf(file));
+    return path === null ? null : () => navigate(path, { replace: true });
   };
   return { known: files[at] ?? null, count: at < 0 ? 0 : files.length, place: `${at + 1} of ${files.length}`, before: to(at - 1), after: to(at + 1) };
 }

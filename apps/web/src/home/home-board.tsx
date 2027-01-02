@@ -7,7 +7,8 @@ import { isJustAnswered, isTaskEnded, type AutomationRun, type Project, type Ses
 import { momentWords } from "../automations/words";
 import { meta } from "../shell/format";
 import { api } from "../chat/api";
-import { sessionPath, settingsPath, taskPath, taskReviewPath, TASKS_PATH } from "../chat/route";
+import { useConversationPanel } from "../chat/panel-state";
+import { homeReviewPath, sessionPath, settingsPath, taskPath, taskReviewPath, TASKS_PATH } from "../chat/route";
 import { UNTITLED_CHAT } from "../chat/title";
 import { onThisComputer } from "../shell/projects";
 import { useViewer } from "../shell/status";
@@ -38,9 +39,9 @@ export function inBoardProject(project: string, task: Pick<TaskView, "projectId"
 }
 
 /** The one action a row offers, by its group: answer or reply, review, or open. */
-function actionFor(task: TaskView, group: BoardGroup): { label: string; href: string } {
-  // A review opens in its chat, with its changes: beside it, or over it on a phone. Work whose chat was deleted keeps the review page.
-  if (group === "review") return { label: "Review", href: task.sessionId ? sessionPath(task.sessionId, { kind: "diff", id: task.id }) : taskReviewPath(task.id) };
+function actionFor(task: TaskView, group: BoardGroup, large: boolean): { label: string; href: string } {
+  // A review opens large over Home, with its chat beside its changes. With no room for both, it opens in its chat. Work whose chat was deleted keeps the review page.
+  if (group === "review") return { label: "Review", href: task.sessionId ? (large ? homeReviewPath : sessionPath)(task.sessionId, { kind: "diff", id: task.id }) : taskReviewPath(task.id) };
   if (group === "needs") return { label: "Reply", href: taskPath(task.id) };
   return { label: "Open", href: taskPath(task.id) };
 }
@@ -115,6 +116,7 @@ export function HomeBoard({
   setup?: ReactNode;
 }) {
   const { phone } = useAppFrame();
+  const large = useConversationPanel().placement === "beside";
   const [doneOpen, setDoneOpen] = useState(false);
   // A task opened here (a side sheet, or the whole screen on a phone), and one asked to be deleted.
   const [peeking, setPeeking] = useState<string | null>(null);
@@ -127,7 +129,7 @@ export function HomeBoard({
   // On a phone a row opens by a tap and ends in a chevron; a desktop row keeps its one button (page review, Home).
   const rowOf = (task: TaskView, group: BoardGroup) => {
     const project = nameOf(task.projectId);
-    const go = actionFor(task, group);
+    const go = actionFor(task, group, large);
     const row = (
       <TaskRow
         key={task.id}
@@ -165,7 +167,7 @@ export function HomeBoard({
           ) : task.state === "failed" ? (
             <TryAgain task={task} />
           ) : (
-            <a href={go.href} data-from={group === "review" ? "Home" : undefined} className={buttonVariants({ variant: "secondary", size: "sm" })}>
+            <a href={go.href} data-from={group === "review" && !(large && task.sessionId) ? "Home" : undefined} className={buttonVariants({ variant: "secondary", size: "sm" })}>
               {go.label}
             </a>
           )

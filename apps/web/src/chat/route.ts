@@ -32,7 +32,8 @@ export const PROJECT_SETTINGS_LABEL: Record<ProjectSettingsSection, string> = {
 
 export type Route =
   /** The bare address: Home (TH.4), the greeting, the board of every task and the box to start a chat. */
-  | { kind: "home" }
+  /** `review`: a chat's changes, or another of its files, open large over Home with the chat beside them. */
+  | { kind: "home"; review?: { thread: string; beside: Beside } }
   | { kind: "new" }
   /** `thread`: one of a project's threads, open in the panel of the project's own chat (`/c/<project chat>?thread=<id>`). `beside` is then that thread's. */
   | { kind: "session"; id: string; beside: Beside | null; thread?: string }
@@ -146,6 +147,11 @@ export function routeFor(pathname: string, search = ""): Route {
     const section = SETTINGS_SECTIONS.find((s) => s === settings[1]) ?? null;
     return { kind: "settings", section, item: section && HAS_ITEMS.has(section) && settings[2] ? decodeURIComponent(settings[2]) : null };
   }
+  if (path === "/") {
+    const thread = query.get("thread");
+    const beside = besideFrom(query.get("beside"));
+    if (thread && AN_ID.test(thread) && beside) return { kind: "home", review: { thread: thread.toLowerCase(), beside } };
+  }
   return { kind: "home" };
 }
 
@@ -184,6 +190,13 @@ export const sessionPath = (id: string, beside?: Beside | null, thread?: string 
   const query = [thread && `thread=${thread}`, beside && `beside=${besideText(beside)}`].filter(Boolean).join("&");
   return `/c/${id}${query ? `?${query}` : ""}`;
 };
+/** A chat's changes, or another of its files, large over Home. */
+export const homeReviewPath = (thread: string, beside: Beside) => `/?thread=${thread}&beside=${besideText(beside)}`;
+/** Another of a thread's files, in the large view it's open in: over its project's chat, or over Home. Null anywhere else. */
+export function largePath(route: Route, thread: string, beside: Beside): string | null {
+  if (route.kind === "session") return sessionPath(route.id, beside, route.thread);
+  return route.kind === "home" && route.review?.thread === thread ? homeReviewPath(thread, beside) : null;
+}
 /** A doc's address. `chat` only for an address that already had one: links the app makes carry none (Warpcore 13). */
 export const docPath = (id: string, chat?: string | null) => `/docs/${id}${chat ? `?chat=${chat}` : ""}`;
 export const taskPath = (id: string) => `/tasks/${id}`;
@@ -203,7 +216,7 @@ export const HELPER_PAGE = "~helper";
 export function pathFor(route: Route): string {
   switch (route.kind) {
     case "home":
-      return "/";
+      return route.review ? homeReviewPath(route.review.thread, route.review.beside) : "/";
     case "new":
       return NEW_PATH;
     case "session":
@@ -268,8 +281,9 @@ export function sectionOf(route: Route): Section | null {
   }
 }
 
-/** The chat is on screen: the open one, or the thread open in its panel. */
-export const showsChat = (route: Route, id: string | null) => id !== null && route.kind === "session" && (route.id === id || route.thread === id);
+/** The chat is on screen: the open one, the thread open in its panel, or the one over Home with its changes. */
+export const showsChat = (route: Route, id: string | null) =>
+  id !== null && ((route.kind === "session" && (route.id === id || route.thread === id)) || (route.kind === "home" && route.review?.thread === id));
 
 /** A chat is, or is about to be, what's on screen. */
 export const isChatRoute = (route: Route) => route.kind === "home" || route.kind === "new" || route.kind === "session";
