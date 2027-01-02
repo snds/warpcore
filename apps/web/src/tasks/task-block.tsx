@@ -87,7 +87,7 @@ export function TaskNeedsYouBlock({ task, more: given }: { task: TaskView; more?
       )}
 
       {waiting.kind === "proposal" && (
-        // A card in the task's panel, not the yellow block: the page already says a review waits, and the Needs you
+        // A card in the task's panel, not the purple block: the page already says a review waits, and the Needs you
         // row is where it is loud (Warpcore page review, 2026-11-28, issue 10).
         <NeedsYou
           data-proposal

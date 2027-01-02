@@ -7,7 +7,7 @@
     <!-- Where artifacts run; the server fills it in (deploy/nginx.conf). -->
     <meta name="warpcore-artifact-origin" content="">
     <!-- First paint only: theme.ts sets these from the tokens as soon as it runs. -->
-    <meta name="theme-color" content="#f6f6f7" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#f9f9fb" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#101010" media="(prefers-color-scheme: dark)" />
     <!--
       The person's chosen ground, before anything paints: the `dark` class is graphite, no class is stone.
@@ -32,7 +32,7 @@
           }
         } catch (e) {}
         var dark = theme === "dark" || (theme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
-        var color = dark ? "#101010" : "#f6f6f7";
+        var color = dark ? "#101010" : "#f9f9fb";
         var root = document.documentElement;
         root.classList.toggle("dark", dark);
         root.style.colorScheme = dark ? "dark" : "light";

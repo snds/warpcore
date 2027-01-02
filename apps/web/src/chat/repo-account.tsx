@@ -66,7 +66,7 @@ export function AccountMark({ repo, onName }: { repo: TaskRepo; onName: (name: s
   if (!at?.by || !name) return null;
   if (!at.stuck) return <Face account={at.by} name={name} size="sm" />;
   return (
-    <span className="inline-flex shrink-0 text-needs-you-fill">
+    <span className="inline-flex shrink-0 text-needs-you-text">
       <Icon name="warning--alt" size="sm" />
     </span>
   );

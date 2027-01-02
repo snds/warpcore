@@ -74,7 +74,7 @@ const hex = (rgb: string) =>
  * bar takes the theme-color, so the two must be one colour, or a seam shows under the clock.
  */
 // On a phone there's no inset panel: the top row, the frame's edge and the status bar are all the ground.
-for (const [theme, color] of [["dark", "#171717"], ["light", "#ffffff"]] as const) {
+for (const [theme, color] of [["dark", "#191919"], ["light", "#ffffff"]] as const) {
   test.describe(`on a phone, ${theme}`, () => {
     test.use({ viewport: { width: 390, height: 844 } });
 
@@ -117,7 +117,7 @@ test.describe("before the app has loaded", () => {
     await stored(page, "light");
     await page.emulateMedia({ colorScheme: "dark" });
     await page.goto("/");
-    expect(await firstPaint(page)).toEqual({ dark: false, scheme: "light", metas: [[null, "#f6f6f7"], [null, "#f6f6f7"]] });
+    expect(await firstPaint(page)).toEqual({ dark: false, scheme: "light", metas: [[null, "#f9f9fb"], [null, "#f9f9fb"]] });
   });
 
   test("with no choice, it follows the system", async ({ page }) => {
@@ -139,7 +139,7 @@ test.describe("before the app has loaded", () => {
   });
 });
 
-for (const [theme, hex] of [["dark", "#101010"], ["light", "#f6f6f7"]] as const) {
+for (const [theme, hex] of [["dark", "#101010"], ["light", "#f9f9fb"]] as const) {
   // The script in index.html can't read a token, so it holds a copy. This catches a token changing.
   test(`the first paint's ${theme} colour is the token's, and it's plain hex for iOS`, async ({ page }) => {
     await signedIn(page);
