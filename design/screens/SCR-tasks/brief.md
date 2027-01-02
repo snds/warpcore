@@ -48,6 +48,8 @@ panels:
 decisions:
   - decision: "Home's four groups (Needs you, Working, Coming up, Done) with unread kept separate. Failed work needs you (Sean, 2027-01-01, design check decision 3)"
     cites: [ASM-0005]
+  - decision: "A desktop Board shows its groups as a list or as columns, and opens in the view last used. Under 1024 px and on a phone it keeps the list. A card opens a quick look (Sean, 2027-01-01 and 2027-01-02, navigation canvas, call 6)"
+    cites: [ASM-0005]
 ---
 
 # SCR-tasks

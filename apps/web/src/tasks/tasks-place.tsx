@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { lazy, Suspense, useState, type ReactNode } from "react";
 import {
   AppFrameInset,
   AppFramePageHead,
@@ -27,10 +27,15 @@ import { useProjects } from "../shell/projects";
 import { ALL_PROJECTS, BoardBar } from "./board-bar";
 import { wordsFor } from "./task-block";
 import { CancelTaskAsk, DeleteTaskAsk } from "./task-cancel";
+import type { BoardView } from "./board-view";
 import { BoardRow, ChatQuestionOnBoard } from "./board-row";
 import { TryAgain } from "./try-again";
 import { groupWork, WORK_GROUPS, type WorkSort } from "./work-groups";
 import { forgetTask, TASKS_CAP, useNeedsYou } from "./tasks-state";
+
+// Apart from the first screen: a list needs neither.
+const BoardColumns = lazy(() => import("./board-columns").then((m) => ({ default: m.BoardColumns })));
+const TaskPeek = lazy(() => import("./task-peek").then((m) => ({ default: m.TaskPeek })));
 
 /** Every task of every project, or one project's (the Board's filter). */
 export const inProject = (project: string, task: { projectId: string | null }) => project === ALL_PROJECTS || task.projectId === project;
@@ -59,7 +64,7 @@ export type TasksRead = { tasks: TaskView[] | null; failed: boolean; load: () =>
  * and offering the one thing to do about it. A row opens the task at its own address. Each row has its menu (Open, Open
  * chat, and Stop or Cancel work), and on a phone its swipes, which run nothing on a full swipe.
  */
-export function TasksPlace({ read, project, onProject, sort, onSort, selectedId }: { read: TasksRead; project: string; onProject: (project: string) => void; sort: WorkSort; onSort: (sort: WorkSort) => void; selectedId: string | null }) {
+export function TasksPlace({ read, project, onProject, sort, onSort, selectedId, view = "list", onView }: { read: TasksRead; project: string; onProject: (project: string) => void; sort: WorkSort; onSort: (sort: WorkSort) => void; selectedId: string | null; view?: BoardView; onView?: (view: BoardView) => void }) {
   const { sessions } = useConversation();
   const projects = useProjects(sessions);
   const nameOf = (id: string | null | undefined) => (id ? projects.find((p) => p.id === id)?.name : undefined);
@@ -70,6 +75,8 @@ export function TasksPlace({ read, project, onProject, sort, onSort, selectedId 
   const [problem, setProblem] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState<TaskView | null>(null);
   const [deleting, setDeleting] = useState<TaskView | null>(null);
+  // Opened from a column, over the Board.
+  const [peeking, setPeeking] = useState<string | null>(null);
   const [starting, setStarting] = useState<string | null>(null);
 
   const all = read.tasks;
@@ -77,7 +84,9 @@ export function TasksPlace({ read, project, onProject, sort, onSort, selectedId 
   const grouped = groupWork((all ?? []).filter((task) => inProject(project, task)), sort);
   // Questions asked in a chat, which no work holds: Home lists them under Needs you, and so does this.
   const asking = sessions.filter((chat) => chat.asking && !chat.archivedAt && inProject(project, chat));
-  const groups = WORK_GROUPS.map((it) => ({ ...it, tasks: grouped[it.group], chats: it.group === "needs" ? asking : [] })).filter((it) => it.tasks.length + it.chats.length > 0);
+  const every = WORK_GROUPS.map((it) => ({ ...it, tasks: grouped[it.group], chats: it.group === "needs" ? asking : [] }));
+  const groups = every.filter((it) => it.tasks.length + it.chats.length > 0);
+  const columns = view === "columns";
   const loading = all === null && !read.failed;
   const retry = () => void read.load();
 
@@ -135,7 +144,7 @@ export function TasksPlace({ read, project, onProject, sort, onSort, selectedId 
       </>
   );
 
-  const bar = loading ? undefined : <BoardBar projects={projects} project={project} onProject={onProject} sort={sort} onSort={onSort} />;
+  const bar = loading ? undefined : <BoardBar projects={projects} project={project} onProject={onProject} sort={sort} onSort={onSort} view={view} onView={onView} />;
 
   const menuFor = (task: TaskView, leading: string | null): ReactNode => (
     <>
@@ -173,12 +182,19 @@ export function TasksPlace({ read, project, onProject, sort, onSort, selectedId 
     </>
   );
 
-  const actionFor = (task: TaskView, lead: ReturnType<typeof leadingFor>) => {
+  /** The one thing to do about it. `onAnswer`: where a question is answered in the quick look, not on the work's own page. */
+  const actionFor = (task: TaskView, lead: ReturnType<typeof leadingFor>, onAnswer?: () => void) => {
     if (task.state === "failed") return <TryAgain task={task} />;
     if (task.state === "planned")
       return (
         <Button variant="secondary" size="sm" loading={starting === task.id} aria-label={`Start: ${task.title}`} onClick={() => start(task)}>
           Start
+        </Button>
+      );
+    if (lead && onAnswer && lead.to === taskPath(task.id))
+      return (
+        <Button variant="secondary" size="sm" aria-label={`${lead.label}: ${task.title}`} onClick={onAnswer}>
+          {lead.label}
         </Button>
       );
     return (
@@ -218,7 +234,7 @@ export function TasksPlace({ read, project, onProject, sort, onSort, selectedId 
   const empty = <EmptyState icon="task" title="Nothing here yet" />;
 
   return (
-    <section aria-label="Board" aria-busy={loading || undefined} className="flex flex-col pb-6">
+    <section aria-label="Board" aria-busy={loading || undefined} className={columns ? "flex h-full min-h-0 flex-col px-4 pt-8 pb-4" : "flex flex-col pb-6"}>
       <AppFramePageHead bar size={phone ? "md" : "lg"} title="Board" actions={actions} below={bar} />
       {(read.failed || problem) && (
         <AppFrameInset>
@@ -252,6 +268,10 @@ export function TasksPlace({ read, project, onProject, sort, onSort, selectedId 
             ))}
           </div>
         </AppFrameInset>
+      ) : columns ? (
+        <Suspense fallback={null}>
+          <BoardColumns groups={every} capped={capped} nameOf={nameOf} onOpen={(task) => setPeeking(task.id)} actionFor={(task) => (task.state === "planned" ? undefined : actionFor(task, leadingFor(task), () => setPeeking(task.id)))} />
+        </Suspense>
       ) : groups.length > 0 ? (
         <div className={phone ? "flex flex-col gap-4" : "flex flex-col gap-2"}>
           {groups.map(({ group, title, tasks, chats }) => {
@@ -287,6 +307,11 @@ export function TasksPlace({ read, project, onProject, sort, onSort, selectedId 
         <AppFrameInset>
           <p className="pt-4 type-meta text-muted-foreground">Showing the newest {TASKS_CAP}.</p>
         </AppFrameInset>
+      )}
+      {columns && (
+        <Suspense fallback={null}>
+          <TaskPeek onBoard task={all?.find((t) => t.id === peeking) ?? null} onOpenChange={(open) => !open && setPeeking(null)} />
+        </Suspense>
       )}
       <CancelTaskAsk
         task={cancelling}

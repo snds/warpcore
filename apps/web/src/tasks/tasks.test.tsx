@@ -655,6 +655,44 @@ describe("the Board (Warpcore U-15, canvas Board)", () => {
     expect(screen.getByRole("button", { name: /^Done/ })).toHaveAttribute("aria-expanded", "false");
   });
 
+  it("shows a column for each group, the empty ones too, and a card opens over them", async () => {
+    vi.spyOn(api, "task").mockResolvedValue({ task: MIX[2]!, trace: [] });
+    const read = { tasks: MIX.filter((t) => !["planned", "queued"].includes(t.state)), failed: false, load: vi.fn(() => Promise.resolve()), put: vi.fn() };
+    const onView = vi.fn();
+    render(withPanel(<TasksPlace read={read} project={ALL_PROJECTS} onProject={() => {}} sort="urgent" onSort={() => {}} selectedId={null} view="columns" onView={onView} />));
+    const column = async (name: string) => within(await screen.findByRole("list", { name })).queryAllByRole("listitem").map((r) => r.getAttribute("data-task"));
+    expect(await column("Needs you")).toEqual([n(7), n(6), n(2)]);
+    expect(await column("Coming up")).toEqual([]);
+    expect(await column("Done")).toEqual([n(1)]);
+    expect(screen.getByRole("heading", { name: "Coming up 0" })).toBeTruthy();
+    // Only what needs the person has a button.
+    expect(within(screen.getByRole("list", { name: "Working" })).queryByRole("button")).toBeNull();
+    expect(screen.getByRole("link", { name: "Review: Waited long" })).toHaveAttribute("href", `/tasks/${n(2)}/review`);
+
+    fireEvent.click(screen.getByRole("link", { name: "Running" }));
+    expect(await screen.findByRole("dialog", { name: /Running/ })).toBeTruthy();
+    expect(window.location.pathname).not.toBe(`/tasks/${n(3)}`);
+  });
+
+  it("answers a question from its column in the quick look", async () => {
+    vi.spyOn(api, "task").mockResolvedValue({ task: MIX[6]!, trace: [] });
+    const read = { tasks: MIX, failed: false, load: vi.fn(() => Promise.resolve()), put: vi.fn() };
+    render(withPanel(<TasksPlace read={read} project={ALL_PROJECTS} onProject={() => {}} sort="urgent" onSort={() => {}} selectedId={null} view="columns" onView={() => {}} />));
+    fireEvent.click(await screen.findByRole("button", { name: "Answer: Waited less" }));
+    expect(await screen.findByRole("dialog", { name: /Waited less/ })).toBeTruthy();
+  });
+
+  it("switches views from the bar, only where there's room for columns", () => {
+    const onView = vi.fn();
+    const bar = (over: object) => <BoardBar projects={PROJECTS} project={ALL_PROJECTS} onProject={() => {}} sort="urgent" onSort={() => {}} {...over} />;
+    const { rerender } = render(bar({ onView }));
+    expect(screen.getByRole("radio", { name: "List" })).toBeChecked();
+    fireEvent.click(screen.getByRole("radio", { name: "Columns" }));
+    expect(onView).toHaveBeenCalledWith("columns");
+    rerender(bar({}));
+    expect(screen.queryByRole("radio")).toBeNull();
+  });
+
   it("lists a question asked in a chat under Needs you, as Home does", () => {
     const chat = (over: object) => ({ id: SESSION, title: "Trip to Lisbon", projectId: P[1], asking: true, archivedAt: null, updatedAt: at(3), question: null, ...over }) as unknown as import("@warpcore/contracts").Session;
     chats.sessions = [chat({ question: { question: "Window or aisle?", choices: [], callId: "c1" } }), chat({ id: n(90), asking: false })];
