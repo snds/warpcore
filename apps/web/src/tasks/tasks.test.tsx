@@ -709,7 +709,7 @@ describe("the Board (Warpcore U-15, canvas Board)", () => {
   it("opens a right swipe's screen only, and only on a task that waits or is planned", () => {
     const [done, review, , , planned, , question] = MIX;
     expect(leadingFor(done!)).toBeNull();
-    // Neutral: the strip for the same task is the one yellow shape (decisions §1).
+    // Neutral: the strip for the same task is the one purple shape (decisions §1).
     expect(leadingFor(review!)).toMatchObject({ label: "Review", tone: "neutral", to: `/tasks/${n(2)}/review` });
     expect(leadingFor(question!)).toMatchObject({ label: "Answer", to: `/tasks/${n(7)}` });
     expect(leadingFor(planned!)).toMatchObject({ label: "Plan", tone: "neutral" });
@@ -879,7 +879,7 @@ describe("plan review (Warpcore U-12)", () => {
     expect(stop).not.toHaveBeenCalled();
   });
 
-  it("is TaskDetail's planned state, headed Planned with its repo and branch, and never yellow", async () => {
+  it("is TaskDetail's planned state, headed Planned with its repo and branch, and never purple", async () => {
     vi.spyOn(api, "task").mockResolvedValue({ task: task({ instructions: "Say hello\nand mean it" }), trace: [] });
     vi.spyOn(api, "tasks").mockResolvedValue({ tasks: [], available: true });
     const { container } = render(withPanel(<TaskDetail taskId={TASK} layout="page" />));

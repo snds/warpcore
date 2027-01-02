@@ -64,24 +64,22 @@
 }
 
 /*
- * A stand-in for a Unicron gap, and the one place this file re-points a role. A selected ListRow
- * sits on primary-soft and keeps the label ink for its meta line and status word. On stone that is
- * 4.1 to 1 (#67696E on #D5DDFF), under the 4.5 to 1 this app's checks hold small text to. So inside
- * a selected row the label ink is the secondary ink, on both grounds. Take this rule out when
- * ListRow darkens them itself.
+ * A stand-in for a Unicron gap, and the one place this file re-points a role. On stone, two of a ListRow's
+ * inks fall under the 4.5 to 1 this app's checks hold small text to. The live ink ("Running") is 4.47 to 1
+ * on a list's sunken ground and 3.66 on a selected row; the critical ink ("It reached its spend cap.") is
+ * 4.05 on a selected row. A quarter of the way toward the body ink both pass on both grounds and keep their
+ * hue. Take these rules out when Unicron darkens them itself. (The label ink passes since Unicron 3.0.)
  */
-[data-slot="list-row"][data-selected] {
-  --muted-foreground: var(--text-secondary);
-  /* The theme's live ink, resolved here so the status word below can start from it. */
-  --app-row-live: var(--secondary-live);
+[data-slot="list-row"] {
+  /* The theme's inks, resolved here so the row's own parts below can start from them. */
+  --app-row-live: var(--status-working);
+  --app-row-critical: var(--critical-text);
 }
-/*
- * The same gap for the live ink: "+ Running 04:12" on a selected row was 3.99 to 1 on stone (#007491
- * on #D5DDFF). A quarter of the way toward the body ink it passes on both grounds and keeps the live
- * hue; the `+` and the word still say it. Take this out with the rule above when ListRow does it.
- */
-[data-slot="list-row"][data-selected] [data-slot="list-row-status"] {
-  --secondary-live: color-mix(in oklab, var(--app-row-live) 75%, var(--text-body));
+[data-slot="list-row"] [data-slot="list-row-status"] {
+  --status-working: color-mix(in oklab, var(--app-row-live) 75%, var(--text-body));
+}
+[data-slot="list-row"][data-selected] > * {
+  --critical-text: color-mix(in oklab, var(--app-row-critical) 75%, var(--text-body));
 }
 
 /*
