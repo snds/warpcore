@@ -49,7 +49,7 @@ function DayLabel() {
 const bar = (todayUsd: number, capUsd: number) => (capUsd > 0 ? { value: Math.min(todayUsd, capUsd), max: capUsd } : { value: 1, max: 1 });
 
 function stateBadge(state: SpendState): ReactNode {
-  // One style for status: the mark and a word (page review, 2026-11-28). Amber stays for Needs you.
+  // One style for status: the mark and a word (page review, 2026-11-28). Purple stays for Needs you.
   if (state === "paused") return <StatusLabel state="paused">Paused</StatusLabel>;
   if (state === "warning") return <StatusLabel state="idle">Near cap</StatusLabel>;
   return null;
