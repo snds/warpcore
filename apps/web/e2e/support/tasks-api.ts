@@ -148,7 +148,7 @@ export const places = (page: Page) => page.getByRole("navigation", { name: "Plac
 export const sections = (page: Page) => page.getByRole("navigation", { name: "Sections" }).or(places(page));
 /** The tasks' way in, Home (which holds the board, TH.4): a link in the sidebar, a button in a phone's bottom row. */
 export const tasksNav = (page: Page) => sections(page).getByRole("link", { name: /^Home/ }).or(sections(page).getByRole("button", { name: /^Home/ }));
-/** Unicron's mark on a section that waits on the person: a square in the needs-you yellow, with the count in the name. */
+/** Unicron's mark on a section that waits on the person: a square in the needs-you purple, with the count in the name. */
 // A dot in the sidebar; the square on a phone's tab.
 export const attention = (page: Page) => tasksNav(page).locator("[data-slot=nav-mark][data-tone=needs-you]:visible, [data-slot=status-dot][data-kind=needs-you]:visible");
 /** The list of every task. */

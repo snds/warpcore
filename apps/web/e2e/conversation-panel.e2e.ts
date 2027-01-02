@@ -470,7 +470,7 @@ test.describe("on a phone", () => {
   });
 
   test("the Chat sheet reaches every tab of the panel, whatever strip shows", async ({ page }) => {
-    // A task waiting on the person: no yellow strip (page review, shared fix 10); the Home tab carries its mark.
+    // A task waiting on the person: no purple strip (page review, shared fix 10); the Home tab carries its mark.
     // A proposal, not a question: lane A's question opens its own sheet on a phone, over the panel, at a
     // time of its own, which made this test flaky (B5's hand-off).
     await open(page, { has: { tasks: [taskOf(3, { state: "needs_you", waiting: proposal([{ path: "a.ts", change: "added" }]) })] } });

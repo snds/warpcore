@@ -40,8 +40,8 @@ const stoppable = (task: TaskView) => !isTaskEnded(task.state) && task.state !==
 
 /**
  * A right swipe's one action: only on a task that waits, and it only opens the screen. Neutral, with
- * the needs-you word: the yellow strip for the same task stays on screen while a row is swiped, and
- * one thing never gets two yellow shapes (decisions §1).
+ * the needs-you word: the purple strip for the same task stays on screen while a row is swiped, and
+ * one thing never gets two purple shapes (decisions §1).
  */
 export function leadingFor(task: TaskView): { label: string; icon: "arrow--right" | "reply" | "view" | "list--checked"; tone: "needs-you" | "neutral"; to: string } | null {
   if (task.state === "planned") return { label: "Plan", icon: "list--checked", tone: "neutral", to: taskPath(task.id) };

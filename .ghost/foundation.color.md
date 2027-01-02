@@ -30,6 +30,8 @@ fills are the text color at low opacity, so they work on any layer.
   mark, your own message. Never as a selection block or a section fill.
 - Status uses the five shared states (Needs you, Working, Done, Failed, Idle).
   Each is a mark plus a word, never color alone. See `packages/contracts/src/states.ts`.
+- Needs you is purple, and only that. Yellow means a warning. In both, a message
+  is soft; a button or a count is solid.
 - Banners stay neutral with a colored mark. No filled status blocks.
 - Both grounds are declared themes. Dark is not a default to reach for; it is
   one of the two grounds the person chooses.
@@ -44,6 +46,7 @@ fills are the text color at low opacity, so they work on any layer.
 
 ## Decided
 
+- Needs you is purple, not amber (Sean, 2027-01-01, with Unicron 3.0.1).
 - The violet accent stays (Sean, 2026-12-10, PR 152). The standard default
   rejects the indigo/violet family as a model habit; here it is a declared
   choice, allowed by the generic-look check in `warpcore-theme.css` only.

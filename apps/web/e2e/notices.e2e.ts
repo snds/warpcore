@@ -4,7 +4,7 @@ import { chat, task, type Chat, type Task } from "./support/found";
 
 /**
  * The shell's notices and the states that close the whole app (Warpcore U-04, U-26; cross-app
- * decisions §1 to §4): one yellow shape per screen, the phone's one strip, one banner at a time,
+ * decisions §1 to §4): one purple shape per screen, the phone's one strip, one banner at a time,
  * toasts, the update mark, and the focus frame. Against a small stand-in for the API. Runs in CI,
  * never on Windows.
  */
@@ -124,21 +124,27 @@ async function serve(page: Page, world: World) {
   return asked;
 }
 
-/** What the person sees in the needs-you yellow, bigger than a nav item's mark: blocks, strips, an agent's prompt. */
-async function yellowShapes(page: Page): Promise<number> {
+/**
+ * What the person sees in the needs-you purple, bigger than a nav item's mark: blocks, strips, an agent's prompt. A
+ * message is soft purple and a button solid purple (Unicron 3.0), so both count, and a button inside a message is part of it.
+ */
+async function purpleShapes(page: Page): Promise<number> {
   return page.evaluate(() => {
     const probe = document.createElement("div");
-    probe.style.backgroundColor = "var(--needs-you-fill)";
     document.body.append(probe);
-    const yellow = getComputedStyle(probe).backgroundColor;
+    const purples = ["--message-needs-you", "--needs-you-fill"].map((role) => {
+      probe.style.backgroundColor = `var(${role})`;
+      return getComputedStyle(probe).backgroundColor;
+    });
     probe.remove();
+    const purple = (el: Element) => purples.includes(getComputedStyle(el).backgroundColor);
     return [...document.querySelectorAll<HTMLElement>("body *")].filter((el) => {
-      if (getComputedStyle(el).backgroundColor !== yellow || !el.checkVisibility()) return false;
+      if (!purple(el) || !el.checkVisibility()) return false;
       const box = el.getBoundingClientRect();
       if (box.width < 32 || box.height < 32) return false;
       // One shape, however many boxes it's made of.
-      const parent = el.parentElement;
-      return !parent || getComputedStyle(parent).backgroundColor !== yellow;
+      for (let up = el.parentElement; up; up = up.parentElement) if (purple(up)) return false;
+      return true;
     }).length;
   });
 }
@@ -171,7 +177,7 @@ for (const [size, width, height] of [
         await expect(page.locator('[data-slot="app-frame"]')).toBeVisible();
         // Long enough for the first look at what waits, and for a task's own page to draw its block.
         await page.waitForTimeout(800);
-        const shapes = await yellowShapes(page);
+        const shapes = await purpleShapes(page);
         expect(shapes, path).toBeLessThanOrEqual(1);
         // Away from a waiting task's own page, neither has a strip or block (TH.12; page review, shared fix 10): Home's
         // Needs you rows and the Home tab's mark say it.
@@ -300,7 +306,7 @@ test.describe("banners", () => {
     await expect(page.getByRole("button", { name: "Notifications", exact: true })).toBeVisible();
   });
 
-  test("an expired sign-in is one critical banner on every screen, and nothing yellow shows", async ({ page }) => {
+  test("an expired sign-in is one critical banner on every screen, and nothing purple shows", async ({ page }) => {
     const world = make({ attention: ATTENTION });
     await open(page, "/docs", world);
     world.signedOut = true;
@@ -313,7 +319,7 @@ test.describe("banners", () => {
     await expect(alert).toContainText("Your draft is saved.");
     await expect(alert.getByRole("button", { name: "Sign in" })).toBeVisible();
     await expect(block(page)).toHaveCount(0);
-    expect(await yellowShapes(page)).toBe(0);
+    expect(await purpleShapes(page)).toBe(0);
     await page.getByRole("link", { name: /^Library/ }).first().click();
     await expect(alert).toContainText("Your sign-in has expired.");
   });

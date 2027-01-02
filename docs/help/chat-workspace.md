@@ -30,7 +30,7 @@ read them. Rest on the row for a card with a button for each thing.
 
 | Dot | Meaning |
 |---|---|
-| Amber | Something needs you. |
+| Purple | Something needs you. |
 | Red | An automation couldn't run, or a reply didn't finish. |
 | Blue ring, part filled | Work is under way. |
 | Dashed ring | An automation runs there next, or is paused. |
