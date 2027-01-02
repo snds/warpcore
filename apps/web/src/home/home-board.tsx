@@ -43,9 +43,9 @@ export function inBoardProject(project: string, task: Pick<TaskView, "projectId"
 }
 
 /** The one action a row offers, by its group: answer or reply, review, or open. */
-function actionFor(task: TaskView, group: BoardGroup, phone: boolean): { label: string; href: string } {
-  // A review opens in its chat, with the changes beside it. A phone, and work whose chat was deleted, keep the review page.
-  if (group === "review") return { label: "Review", href: task.sessionId && !phone ? sessionPath(task.sessionId, { kind: "diff", id: task.id }) : taskReviewPath(task.id) };
+function actionFor(task: TaskView, group: BoardGroup): { label: string; href: string } {
+  // A review opens in its chat, with its changes: beside it, or over it on a phone. Work whose chat was deleted keeps the review page.
+  if (group === "review") return { label: "Review", href: task.sessionId ? sessionPath(task.sessionId, { kind: "diff", id: task.id }) : taskReviewPath(task.id) };
   if (group === "needs") return { label: "Reply", href: taskPath(task.id) };
   return { label: "Open", href: taskPath(task.id) };
 }
@@ -132,7 +132,7 @@ export function HomeBoard({
   // On a phone a row opens by a tap and ends in a chevron; a desktop row keeps its one button (page review, Home).
   const rowOf = (task: TaskView, group: BoardGroup) => {
     const project = nameOf(task.projectId);
-    const go = actionFor(task, group, phone);
+    const go = actionFor(task, group);
     const row = (
       <TaskRow
         key={task.id}
@@ -140,6 +140,7 @@ export function HomeBoard({
         task={task}
         project={project}
         href={phone ? go.href : taskPath(task.id)}
+        from={phone && group === "review" ? "Home" : undefined}
         // A row that only opens (Working, Coming up, Done, or failed) opens here, in the sheet; Reply and Review keep their screens.
         onOpen={go.label === "Open" || task.state === "failed" ? () => setPeeking(task.id) : undefined}
         // The same things the Tasks page offers on a row (Sean, 2026-11-29): open it, its chat, and Delete once it ended.
