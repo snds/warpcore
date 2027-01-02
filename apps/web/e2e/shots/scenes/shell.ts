@@ -82,7 +82,7 @@ export const scenes: Scene[] = [
     },
   },
   {
-    // U-04: what waits on the person. A desktop's one block at the top of the content; a phone's yellow strip.
+    // U-04: what waits on the person. A desktop's one block at the top of the content; a phone's purple strip.
     name: "shell-needs-you",
     area: "shell",
     screen: "needs-you",
@@ -96,7 +96,7 @@ export const scenes: Scene[] = [
     draw: async (page) => {
       await page.goto("/docs");
       await expect(page.getByText("OPAQUE login migration")).toBeVisible();
-      // A phone's yellow needs-you strip is gone (page review, shared fix 10): what waits is the Home tab's mark.
+      // A phone's purple needs-you strip is gone (page review, shared fix 10): what waits is the Home tab's mark.
       await expect(page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Home, 3 need you" })).toBeVisible();
     },
   },

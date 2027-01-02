@@ -11,7 +11,7 @@ import { TaskQuestion, timeLeftWords } from "./task-question";
 import { FoldedRun, orbLabel, SpendBar, TaskOrb } from "./task-status";
 import { activityOf, runOf, traceOf } from "./trace";
 import { CancelTaskAsk, DeleteTaskAsk } from "./task-cancel";
-import { inProject, leadingFor, orderTasks, TasksPlace } from "./tasks-place";
+import { inProject, leadingFor, TasksPlace } from "./tasks-place";
 import { ALL_PROJECTS, BoardBar } from "./board-bar";
 import { CANT_RUN, cantRun } from "./tasks-state";
 import { EVERY_STEP_EMPTY, ONE_STEP, STEPS_AT_MOST, TaskPlan } from "./task-plan";
@@ -649,10 +649,30 @@ describe("the Board (Warpcore U-15, canvas Board)", () => {
     place(MIX);
     const rows = (name: string) => within(screen.getByRole("list", { name })).getAllByRole("listitem").map((r) => r.getAttribute("data-task"));
     expect(rows("Needs you")).toEqual([n(7), n(6), n(2)]);
-    expect(rows("Working")).toEqual([n(3), n(4), n(8)]);
-    expect(rows("Coming up")).toEqual([n(5)]);
+    expect(rows("Working")).toEqual([n(3), n(4)]);
+    expect(rows("Coming up")).toEqual([n(5), n(8)]);
     expect(screen.getByRole("heading", { name: "Needs you 3" })).toBeTruthy();
     expect(screen.getByRole("button", { name: /^Done/ })).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("lists a question asked in a chat under Needs you, as Home does", () => {
+    const chat = (over: object) => ({ id: SESSION, title: "Trip to Lisbon", projectId: P[1], asking: true, archivedAt: null, updatedAt: at(3), question: null, ...over }) as unknown as import("@warpcore/contracts").Session;
+    chats.sessions = [chat({ question: { question: "Window or aisle?", choices: [], callId: "c1" } }), chat({ id: n(90), asking: false })];
+    try {
+      place(MIX);
+      expect(screen.getByRole("heading", { name: "Needs you 4" })).toBeTruthy();
+      expect(screen.getByText("Window or aisle?")).toBeTruthy();
+      expect(screen.getByRole("link", { name: "Answer: Trip to Lisbon" })).toHaveAttribute("href", `/c/${SESSION}`);
+      cleanup();
+      // With no work at all it still shows, and the filter covers it.
+      place([]);
+      expect(screen.getByRole("link", { name: "Answer: Trip to Lisbon" })).toBeTruthy();
+      cleanup();
+      place(MIX, { project: P[4] });
+      expect(screen.getByText("Nothing here yet")).toBeTruthy();
+    } finally {
+      chats.sessions = [];
+    }
   });
 
   it("offers the one thing to do on each row that waits: Try again, Answer, Review or Start", async () => {
@@ -665,10 +685,6 @@ describe("the Board (Warpcore U-15, canvas Board)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Start: Planned" }));
     await waitFor(() => expect(read.put).toHaveBeenCalled());
     expect(start).toHaveBeenCalledWith(n(5), "start");
-  });
-
-  it("puts what needs you first, the longest waiting at the top, then the newest change", () => {
-    expect(orderTasks(MIX).map((t) => t.title)).toEqual(["Waited long", "Waited less", "Done one", "Running", "Paused", "Planned", "Failed", "Queued"]);
   });
 
   it("at the server's cap, the title carries no count and the list ends with the newest 200", { timeout: 30_000 }, () => {
@@ -709,7 +725,7 @@ describe("the Board (Warpcore U-15, canvas Board)", () => {
   it("opens a right swipe's screen only, and only on a task that waits or is planned", () => {
     const [done, review, , , planned, , question] = MIX;
     expect(leadingFor(done!)).toBeNull();
-    // Neutral: the strip for the same task is the one yellow shape (decisions §1).
+    // Neutral: the strip for the same task is the one purple shape (decisions §1).
     expect(leadingFor(review!)).toMatchObject({ label: "Review", tone: "neutral", to: `/tasks/${n(2)}/review` });
     expect(leadingFor(question!)).toMatchObject({ label: "Answer", to: `/tasks/${n(7)}` });
     expect(leadingFor(planned!)).toMatchObject({ label: "Plan", tone: "neutral" });
@@ -879,7 +895,7 @@ describe("plan review (Warpcore U-12)", () => {
     expect(stop).not.toHaveBeenCalled();
   });
 
-  it("is TaskDetail's planned state, headed Planned with its repo and branch, and never yellow", async () => {
+  it("is TaskDetail's planned state, headed Planned with its repo and branch, and never purple", async () => {
     vi.spyOn(api, "task").mockResolvedValue({ task: task({ instructions: "Say hello\nand mean it" }), trace: [] });
     vi.spyOn(api, "tasks").mockResolvedValue({ tasks: [], available: true });
     const { container } = render(withPanel(<TaskDetail taskId={TASK} layout="page" />));

@@ -1,7 +1,7 @@
 import { isTaskEnded, type TaskView } from "@warpcore/contracts";
 
 /**
- * The groups work falls in, the same on Home and the Board. Kept in one place so the two can't disagree
+ * The groups work falls in, the same on Home, the Board, and in a project. Kept in one place so the two can't disagree
  * (design check decision 3, Sean, 2027-01-01).
  */
 export type WorkGroup = "needs" | "working" | "coming" | "done";
@@ -16,11 +16,12 @@ export const WORK_GROUPS: readonly { group: WorkGroup; title: string }[] = [
 
 /**
  * Where a piece of work sits. Anything waiting on the person needs them, and so does work that failed: nothing
- * more happens to it until they look. Stopped work is done, since the person stopped it.
+ * more happens to it until they look. Queued work is coming up with what's planned: nobody is on it yet. Stopped work
+ * is done, since the person stopped it.
  */
 export function workGroupOf(task: Pick<TaskView, "state">): WorkGroup {
   if (task.state === "needs_you" || task.state === "failed") return "needs";
-  if (task.state === "planned") return "coming";
+  if (task.state === "planned" || task.state === "queued") return "coming";
   if (isTaskEnded(task.state)) return "done";
   return "working";
 }

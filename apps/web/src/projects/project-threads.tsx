@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { BranchMark, EmptyState, Icon, ListRow, SectionHeader, TaskRow, type StatusOrbState } from "@unicron/ui";
-import { isTaskEnded, type MadeItem, type Session, type TaskView } from "@warpcore/contracts";
+import { type MadeItem, type Session, type TaskView } from "@warpcore/contracts";
 import type { WorkPull } from "@warpcore/contracts/pulls";
 import { useConversation } from "../chat/conversation-state";
 import { sessionPath, taskPath, type Route } from "../chat/route";
@@ -14,25 +14,29 @@ import { When } from "../shell/when";
 import { GamingMark } from "../tasks/gaming-mark";
 import { recapLine, taskStatusWord } from "../tasks/task-row";
 import { orbStateOf } from "../tasks/task-status";
-import { orderTasks } from "../tasks/tasks-place";
+import { groupWork } from "../tasks/work-groups";
 import { TASKS_CHANGED, useAllTasks, usePolling } from "../tasks/tasks-state";
 
-type Group = { key: "needs-you" | "working" | "talk" | "done"; title: string; tasks?: TaskView[]; chats?: Session[] };
+type Group = { key: "needs-you" | "working" | "coming" | "talk" | "done"; title: string; tasks?: TaskView[]; chats?: Session[] };
+
+const chatNeedsYou = (chat: Session) => Boolean(chat.needsYou || chat.asking || chat.question);
 
 /**
- * A project's threads, by attention (Warpcore canvas, Project and Threads A): Needs you, Working,
- * Talk only (its conversations with no task), then Done. Empty groups are left out. The project's own
+ * A project's threads, in the groups Home and the Board use (Warpcore navigation canvas, call 5), with
+ * Talk only (its conversations with no task, unless one needs the person) before Done. Empty groups are left out. The project's own
  * chat is never a thread: it stands above them all.
  */
 export function threadGroups(tasks: readonly TaskView[], chats: readonly Session[]): Group[] {
-  const ordered = orderTasks([...tasks]);
+  const grouped = groupWork(tasks);
   // A conversation with a task in it is that task's thread; the rest are talk.
   const withTasks = new Set(tasks.map((t) => t.sessionId));
+  const talk = chats.filter((c) => !withTasks.has(c.id));
   const groups: Group[] = [
-    { key: "needs-you", title: "Needs you", tasks: ordered.filter((t) => t.state === "needs_you") },
-    { key: "working", title: "Working", tasks: ordered.filter((t) => t.state !== "needs_you" && !isTaskEnded(t.state)) },
-    { key: "talk", title: "Talk only", chats: chats.filter((c) => !withTasks.has(c.id)) },
-    { key: "done", title: "Done", tasks: ordered.filter((t) => isTaskEnded(t.state)) },
+    { key: "needs-you", title: "Needs you", tasks: grouped.needs, chats: talk.filter(chatNeedsYou) },
+    { key: "working", title: "Working", tasks: grouped.working },
+    { key: "coming", title: "Coming up", tasks: grouped.coming },
+    { key: "talk", title: "Talk only", chats: talk.filter((c) => !chatNeedsYou(c)) },
+    { key: "done", title: "Done", tasks: grouped.done },
   ];
   return groups.filter((g) => (g.tasks?.length ?? 0) + (g.chats?.length ?? 0) > 0);
 }
@@ -85,7 +89,7 @@ function usePulls(): ReadonlyMap<string, WorkPull[]> {
 }
 
 const chatOrb = (chat: Session): StatusOrbState =>
-  chat.needsYou || chat.asking || chat.question ? "needs-you" : chat.replyState === "running" ? "working" : chat.replyState === "failed" ? "failed" : "idle";
+  chatNeedsYou(chat) ? "needs-you" : chat.replyState === "running" ? "working" : chat.replyState === "failed" ? "failed" : "idle";
 
 /**
  * A stand-in for a Unicron gap: TaskRow names itself by its mark and title alone, while it also shows its
@@ -176,7 +180,7 @@ export function ProjectThreads({ projectId, route, headless = false, inPanel = f
         {groups.length === 0 && <EmptyState size="sm" icon="chat" title="Nothing open" />}
         {groups.map((group) => (
           <div key={group.key} data-thread-group={group.key}>
-            <SectionHeader title={group.title} count={(group.tasks ?? group.chats ?? []).length} level={3} collapsible open={!folded.has(group.key)} onOpenChange={(open) => fold(group.key, open)}>
+            <SectionHeader title={group.title} count={(group.tasks?.length ?? 0) + (group.chats?.length ?? 0)} level={3} collapsible open={!folded.has(group.key)} onOpenChange={(open) => fold(group.key, open)}>
               <div role="list" aria-label={group.title} className="-mx-3">
                 {group.tasks?.map((task) => {
                   const done = group.key === "done";

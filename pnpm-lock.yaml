@@ -5,7 +5,7 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  '@unicron/tokens': file:./vendor/unicron/unicron-tokens-2.7.1.tgz
+  '@unicron/tokens': file:./vendor/unicron/unicron-tokens-3.0.1.tgz
   '@ts-morph/common@0.29': 0.29.1
   '@esbuild-kit/core-utils>esbuild': ^0.25.12
   '@snds/dsa>semver': 7.8.6
@@ -168,11 +168,11 @@ importers:
         specifier: 4.7.1
         version: 4.7.1(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33)
       '@unicron/tokens':
-        specifier: file:../../vendor/unicron/unicron-tokens-2.7.1.tgz
-        version: file:vendor/unicron/unicron-tokens-2.7.1.tgz
+        specifier: file:../../vendor/unicron/unicron-tokens-3.0.1.tgz
+        version: file:vendor/unicron/unicron-tokens-3.0.1.tgz
       '@unicron/ui':
-        specifier: file:../../vendor/unicron/unicron-ui-2.37.1.tgz
-        version: file:vendor/unicron/unicron-ui-2.37.1.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: file:../../vendor/unicron/unicron-ui-3.0.1.tgz
+        version: file:vendor/unicron/unicron-ui-3.0.1.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@warpcore/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -1726,14 +1726,14 @@ packages:
   '@ungap/structured-clone@1.4.0':
     resolution: {integrity: sha512-1mEZtMKPM09vDmQt5y7YvmN2+DFTP7Tg0EWXdic8/C6VRnpb33e4ghisCIE3WZjsE2N8mf+QV1Zqh7ZFYLWInQ==}
 
-  '@unicron/tokens@file:vendor/unicron/unicron-tokens-2.7.1.tgz':
-    resolution: {integrity: sha512-6dElNzvt1WrxtUbkMr22epIRQzbUost491e6XB0gvRNz3TuDqLyyVNctyLSgeeuEdwvaPSADkn8XyGiN3ILZLA==, tarball: file:vendor/unicron/unicron-tokens-2.7.1.tgz}
-    version: 2.7.1
+  '@unicron/tokens@file:vendor/unicron/unicron-tokens-3.0.1.tgz':
+    resolution: {integrity: sha512-wkyIH4lAQr18KsDYrNi65cNPUlSTqlZrpIIl6hqKj6NCPtFBUiPMrUBtyI6Lc4g4YkW5G1hVgQExtwL1y6y0+g==, tarball: file:vendor/unicron/unicron-tokens-3.0.1.tgz}
+    version: 3.0.1
     hasBin: true
 
-  '@unicron/ui@file:vendor/unicron/unicron-ui-2.37.1.tgz':
-    resolution: {integrity: sha512-/g1SCQ0hETSb6BAvy2da2VuN8Zq4ZTMvLNZoHALHaJJP6bUW9oGW1htYrcTpLGYltrm5XOSta0vzxlzVu4/cJg==, tarball: file:vendor/unicron/unicron-ui-2.37.1.tgz}
-    version: 2.37.1
+  '@unicron/ui@file:vendor/unicron/unicron-ui-3.0.1.tgz':
+    resolution: {integrity: sha512-dfTdxnyLjdjoP3rVWv7dKVB+O2D28SuwmJ7118ztZlyXzwo4C1h9GWKU5VXnDXIUqbg9XutRdFkNNMM81ocQbg==, tarball: file:vendor/unicron/unicron-ui-3.0.1.tgz}
+    version: 3.0.1
     hasBin: true
     peerDependencies:
       react: ^19.0.0
@@ -1802,9 +1802,6 @@ packages:
 
   any-promise@1.3.0:
     resolution: {integrity: sha512-7UvmKalWRt1wgjL1RrGxoSJW/0QZFIegpeGvZG9kjp8vrRu55XTHbwnqq2GpXm9uLbcuhxm3IqX9OB4MZR1b2A==}
-
-  apca-w3@0.1.9:
-    resolution: {integrity: sha512-Zrf6AeBeQjNe/fxK7U1jCo5zfdjDl6T4/kdw5Xlky3G7u+EJTZkyItjMYQGtwf9pkftsINxcYyOpuLkzKf1ITQ==}
 
   aria-hidden@1.2.6:
     resolution: {integrity: sha512-ik3ZgC9dY/lYVVM++OISsaYDeg1tb0VtP5uL3ouh1koGOaUMDPpbFIei4JkFimWUFPn90sbMNMXQAIVOlnYKJA==}
@@ -1906,8 +1903,8 @@ packages:
   code-block-writer@13.0.3:
     resolution: {integrity: sha512-Oofo0pq3IKnsFtuHqSF7TqBfr71aeyZDVJ0HpmqB7FBM2qEigL0iPONSCZSO9pE9dZTAxANe5XHG9Uy0YMv8cg==}
 
-  colorparsley@0.1.8:
-    resolution: {integrity: sha512-rObESTTTE6G5qO5WFwFxWPggpw4KfpxnLC6Ssl8bITBnNVRhDsyCeTRAUxWQNVTx2pRknKlO2nddYTxjkdNFaw==}
+  colorjs.io@0.7.1:
+    resolution: {integrity: sha512-LY7OHnJZxHwT5UlzNa9bbhHHDbzB6yE5+3MIPwJEQKRvSCt/T4G7epsj+9j2BExUIIfXFIJGsIXUKdfrK9Q5tA==}
 
   comma-separated-tokens@2.0.3:
     resolution: {integrity: sha512-Fu4hJdvzeylCfQPp9SGWidpzrMs7tTrlu6Vb8XGaRGck8QSNZJJp538Wrb60Lax4fPwR64ViY468OIUTbRlGZg==}
@@ -4811,16 +4808,16 @@ snapshots:
 
   '@ungap/structured-clone@1.4.0': {}
 
-  '@unicron/tokens@file:vendor/unicron/unicron-tokens-2.7.1.tgz':
+  '@unicron/tokens@file:vendor/unicron/unicron-tokens-3.0.1.tgz':
     dependencies:
-      apca-w3: 0.1.9
+      colorjs.io: 0.7.1
 
-  '@unicron/ui@file:vendor/unicron/unicron-ui-2.37.1.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@unicron/ui@file:vendor/unicron/unicron-ui-3.0.1.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@base-ui/react': 1.9.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@fontsource-variable/geist': 5.3.0
       '@fontsource-variable/geist-mono': 5.3.0
-      '@unicron/tokens': file:vendor/unicron/unicron-tokens-2.7.1.tgz
+      '@unicron/tokens': file:vendor/unicron/unicron-tokens-3.0.1.tgz
       class-variance-authority: 0.7.1
       clsx: 2.1.1
       cmdk: 1.1.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -4899,10 +4896,6 @@ snapshots:
   ansi-styles@5.2.0: {}
 
   any-promise@1.3.0: {}
-
-  apca-w3@0.1.9:
-    dependencies:
-      colorparsley: 0.1.8
 
   aria-hidden@1.2.6:
     dependencies:
@@ -4993,7 +4986,7 @@ snapshots:
 
   code-block-writer@13.0.3: {}
 
-  colorparsley@0.1.8: {}
+  colorjs.io@0.7.1: {}
 
   comma-separated-tokens@2.0.3: {}
 

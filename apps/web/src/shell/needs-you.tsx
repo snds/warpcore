@@ -12,12 +12,12 @@ import { useToast } from "./toasts";
 /**
  * Channel 3 of the five (cross-app decisions §1, Warpcore U-04): something waits on the person. On a
  * desktop and at medium width it is one `NeedsYou` block at the top of the content column, on every
- * screen; on a phone, the yellow status strip. Both show the task that has waited longest.
+ * screen; on a phone, the purple status strip. Both show the task that has waited longest.
  *
- * One yellow shape at a time (rules 2.5 rule 7). A task's own block (its detail, the beside pane,
+ * One purple shape at a time (rules 2.5 rule 7). A task's own block (its detail, the beside pane,
  * the context panel's Tasks tab) is the screen's one needs-you: while one is on screen it says so
  * with `useOwnNeedsYou(taskId)`, the top block and the strip show nothing, and the own block takes
- * the `· +1`. While the sign-in banner shows, nothing yellow shows: nothing can be answered then.
+ * the `· +1`. While the sign-in banner shows, nothing purple shows: nothing can be answered then.
  */
 
 type Own = { key: number; taskId: string };
@@ -256,7 +256,7 @@ function stripMeta(task: TaskView, kind: WaitingKind, more: number): string {
 /** Warpcore's warnings before a question runs out: five minutes, then one (Unicron 33). */
 export const ANNOUNCE_AT = [300, 60] as const;
 
-/** A phone's needs-you strip: yellow, never swiped or put away, its text area and its action both open the task. */
+/** A phone's needs-you strip: purple, never swiped or put away, its text area and its action both open the task. */
 export function useNeedsYouStrip(): AccessoryProps | null {
   const top = useTopNeedsYou();
   if (!top) return null;

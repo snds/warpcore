@@ -99,7 +99,8 @@ describe("saving a change through the workspace's own job", () => {
     stop?.();
     errors.mockRestore();
     await new Promise((done) => setTimeout(done, 20));
-    rmSync(root, { recursive: true, force: true });
+    // A git run the test started can still be writing in there, and a folder that fills as it's emptied can't be removed.
+    rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   });
 
   it("keeps changes here until there's a token, then sends them, and never shows or stores the token in the open", async () => {
@@ -242,6 +243,7 @@ describe("saving a change through the workspace's own job", () => {
     await it.sync();
     await vi.waitFor(() => expect(it.view().saves).toMatchObject({ busy: false, trouble: null }), { timeout: 10_000 });
     expect(idsIn(gitHubs())[0]!.on).toBe(false);
+    await settled(it);
   });
 
   it("says when GitHub stops taking the token, goes on with a new one, and turns down one that never worked", async () => {

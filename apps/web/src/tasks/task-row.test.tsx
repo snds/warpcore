@@ -139,7 +139,7 @@ describe("a row on the Board (T1.5)", () => {
 
   it("says what happened when it needs nothing, and shows unread apart from the state", () => {
     render(<TaskRow task={withWork({ state: "done", outcome: "Pushed to main." }, true)} href="/tasks/x" />);
-    expect(row().querySelector('[data-slot="list-row-leading"] [aria-label="Quiet"]')).not.toBeNull();
+    expect(row().querySelector('[data-slot="list-row-leading"] [aria-label="Done"]')).not.toBeNull();
     expect(row().querySelector('[data-slot="list-row-detail"]')?.textContent).toBe("Pushed to main.");
     expect(row().querySelector('[data-slot="list-row-badge"]')?.textContent).toBe("New");
   });

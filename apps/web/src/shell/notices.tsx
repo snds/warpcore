@@ -37,7 +37,7 @@ import { useToastsPending } from "./toasts";
 export type StripKind = "needs-you" | "offline" | "spend-near-cap" | "new-activity" | "finished" | "running" | "chat-context";
 
 /** One strip shows on a phone, the first of these that applies (U-04, "Strip priority on a phone"). */
-// No "needs-you": what waits is a row in Home's Needs you, with the mark on the Home tab, not an amber strip on every
+// No "needs-you": what waits is a row in Home's Needs you, with the mark on the Home tab, not a purple strip on every
 // screen (page review, shared fix 10).
 export const STRIP_ORDER: readonly StripKind[] = ["offline", "spend-near-cap", "new-activity", "finished", "running", "chat-context"];
 

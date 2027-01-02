@@ -11,10 +11,20 @@ describe("a project's threads (Warpcore canvas, Project)", () => {
 
   it("groups by attention, Done last; a chat with a task in it is that task's thread", () => {
     const groups = threadGroups(tasks, chats);
-    expect(groups.map((g) => g.key)).toEqual(["needs-you", "working", "talk", "done"]);
-    expect(groups[1]!.tasks!.map((x) => x.id).sort()).toEqual(["b", "c"]);
-    expect(groups[2]!.chats!.map((x) => x.id)).toEqual(["s2"]);
-    expect(groups[3]!.tasks!.map((x) => x.id).sort()).toEqual(["d", "e"]);
+    expect(groups.map((g) => g.key)).toEqual(["needs-you", "working", "coming", "talk", "done"]);
+    expect(groups[0]!.tasks!.map((x) => x.id).sort()).toEqual(["a", "e"]);
+    expect(groups[1]!.tasks!.map((x) => x.id)).toEqual(["b"]);
+    expect(groups[2]!.tasks!.map((x) => x.id)).toEqual(["c"]);
+    expect(groups[3]!.chats!.map((x) => x.id)).toEqual(["s2"]);
+    expect(groups[4]!.tasks!.map((x) => x.id)).toEqual(["d"]);
+  });
+
+  it("puts a chat with a question under Needs you, not Talk only", () => {
+    const groups = threadGroups([], [{ ...s("s2"), asking: true } as Session, s("s3")]);
+    expect(groups.map((g) => [g.key, g.chats!.map((c) => c.id)])).toEqual([
+      ["needs-you", ["s2"]],
+      ["talk", ["s3"]],
+    ]);
   });
 
   it("leaves out an empty group", () => {

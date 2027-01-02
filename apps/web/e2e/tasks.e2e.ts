@@ -297,7 +297,7 @@ const DETAIL_STATES: [string, Record<string, unknown>, (page: Page) => Promise<v
     { state: "needs_you", spentUsd: 1.9, waiting: { kind: "proposal", summary: "Added hello.txt.", files: [{ path: "hello.txt", change: "added" }], applyBlocked: null, applyAs: "push" } },
     async (page) => {
       if ((page.viewportSize()?.width ?? 0) < 600) {
-        // A phone (Mobile 7, decisions §1.3): no yellow block; the bottom row's one primary opens the review, and one Stop.
+        // A phone (Mobile 7, decisions §1.3): no purple block; the bottom row's one primary opens the review, and one Stop.
         await expect(page.getByRole("button", { name: "Review changes" })).toHaveCount(1);
         await expect(page.getByRole("button", { name: "Review changes" })).toHaveAttribute("data-kind", "primary");
         await expect(page.getByRole("button", { name: "Stop work" })).toHaveCount(0);
