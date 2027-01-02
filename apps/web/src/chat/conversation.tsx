@@ -58,7 +58,7 @@ import { count, meta, counted } from "../shell/format";
 import { MEASURE } from "../layout/measure";
 import { useShellNotices } from "../shell/notices";
 import { usePinScrolledFrame } from "../shell/primary";
-import { goBack, openBeside, useRoute } from "../shell/navigation";
+import { goBack, openBeside, useCameFrom, useRoute } from "../shell/navigation";
 import { messageBox } from "./message-box";
 import { UNTITLED_CHAT } from "./title";
 import { useChatTasks } from "./context-panel/data";
@@ -168,6 +168,8 @@ function PhoneThreadChrome({ fresh }: { fresh: boolean }) {
   const waiting = useNeedsYou().sessions;
   const waitingHere = session !== null && (waiting ? waiting.has(session.id) : session.needsYou);
   const inProject = Boolean(session?.projectId);
+  // Opened from a place that gave its name (Review on Home), Back goes there.
+  const from = useCameFrom();
   const [details, setDetails] = useState(false);
   const [detailsUsed, setDetailsUsed] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -182,7 +184,7 @@ function PhoneThreadChrome({ fresh }: { fresh: boolean }) {
     <>
       <DetailChrome
         keepTabs
-        back={{ onBack: () => goBack(session?.projectId ? projectPath(session.projectId) : CHATS_PATH), label: inProject ? "Back to the project" : "Back to Chats" }}
+        back={{ onBack: () => goBack(session?.projectId ? projectPath(session.projectId) : CHATS_PATH), label: from ? `Back to ${from}` : inProject ? "Back to the project" : "Back to Chats" }}
         titleAs="h1"
         title={
           // At the start, just after the back chevron, with the project's tag (page review, a chat on a phone).

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { IconButton, Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle, Tabs, TabsList, TabsTrigger, type ContextPanelTab } from "@unicron/ui";
+import { goBack } from "../shell/navigation";
 import { PANEL_LABEL, useContextControls } from "./panel-state";
 import type { PanelHead } from "./context-panel/slots";
 import type { ContextTab } from "./context-panel/state";
@@ -52,19 +53,24 @@ const Back = ({ head }: { head: PanelHead }) => (
   </div>
 );
 
-/** The panel where there's no room for it beside the chat: the whole screen on a phone and a short screen, a sheet from the side at medium width. */
-export function ContextSheet({ open, onOpenChange, covers, tabs, value, body, detail, head, toolbar, foot }: { open: boolean; onOpenChange: (open: boolean) => void; covers: boolean } & PanelContent) {
-  const under = head ? head.detail : detail;
+/**
+ * The panel where there's no room for it beside the chat: the whole screen on a phone and a short screen, a sheet from
+ * the side at medium width. Opened straight from another place (`from`: Review on Home), it names its chat, its arrow
+ * goes back there, and a button opens the chat under it (navigation canvas, The phone).
+ */
+export function ContextSheet({ open, onOpenChange, onClosed, covers, from, chat, tabs, value, body, detail, head, toolbar, foot }: { open: boolean; onOpenChange: (open: boolean) => void; /** It has gone, its motion too. */ onClosed: () => void; covers: boolean; from: string | null; chat: string } & PanelContent) {
+  const under = head ? head.detail : from ? chat : detail;
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side={covers ? "bottom" : "right"} size="md" height={covers ? "full" : undefined} data-context-sheet="">
+    <Sheet open={open} onOpenChange={onOpenChange} onOpenChangeComplete={(now) => !now && onClosed()}>
+      <SheetContent side={covers ? "bottom" : "right"} size="md" height={covers ? "full" : undefined} showCloseButton={!from} data-context-sheet="">
         <SheetHeader>
           <div className="flex min-w-0 items-center gap-2">
-            {head && <IconButton icon="arrow--left" label="Back" onClick={head.onBack} />}
-            <div className="min-w-0">
+            {head ? <IconButton icon="arrow--left" label="Back" onClick={head.onBack} /> : from && <IconButton icon="arrow--left" label={`Back to ${from}`} onClick={() => goBack("/")} />}
+            <div className="min-w-0 flex-1">
               <SheetTitle>{head ? head.title : tabs.find((it) => it.value === value)?.label}</SheetTitle>
-              {under && <SheetDescription>{under}</SheetDescription>}
+              {under && <SheetDescription><span className="block truncate">{under}</span></SheetDescription>}
             </div>
+            {from && <IconButton icon="chat" label="Open chat" onClick={() => onOpenChange(false)} />}
           </div>
         </SheetHeader>
         {!head && (

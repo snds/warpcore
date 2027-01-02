@@ -558,7 +558,7 @@ function PhoneChanges({ task, combined, files, all, showLatest, hasLatest, lates
     <div ref={root} data-tab="changes" className="flex flex-col gap-3">
       {combined && <ReadToggle reading={false} keep={keep} />}
       {hasLatest && <SinceToggle keep={keep} showLatest={showLatest} />}
-      <div role="list" aria-label="Changed files" className="-mx-4 flex flex-col">
+      <div role="list" aria-label="Changed files" className="flex flex-col">
         {!!comments.all?.length && <ListRow role="listitem" size="compact" leading={<Icon name="chat" size="sm" />} title="Comments" onClick={() => keep({ listing: true })} action={<span className="pointer-events-none flex items-center gap-2 type-meta tabular-nums"><span aria-label={`${openCount(comments)} open`}>{openCount(comments)}</span><RowChevron /></span>} />}
         {files.map((it) => (
           <FileLine key={it.path} file={it} name={shortName(it.path, files)} onClick={() => setPath(it.path)} after={<RowChevron />} />
