@@ -135,7 +135,8 @@ async function open(page: Page, theme: "light" | "dark" = "light"): Promise<Leak
 /** The reply's page is a card (U-10); opening it runs the page beside the chat, or as a screen on a phone. */
 async function showPage(page: Page): Promise<FrameLocator> {
   await page.locator('[data-opens="page:2.1"]').getByRole("link").click();
-  await expect(page.getByRole("radio", { name: "Page", exact: true })).toBeChecked();
+  // On a phone its code is in the menu instead.
+  if (page.viewportSize()!.width >= 600) await expect(page.getByRole("radio", { name: "Page", exact: true })).toBeChecked();
   const frame = page.frameLocator('[data-testid="artifact-frame"]');
   await expect(frame.locator("#result")).not.toHaveText("running", { timeout: 15_000 });
   return frame;
@@ -425,12 +426,18 @@ test.describe("a page from a reply", () => {
 test.describe("a page from a reply on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-  test("is a pushed full screen: close at the top, the title, the chips, no bottom row", async ({ page }) => {
+  test("is a pushed full screen: close at the top, the title, its code in the menu, no bottom row", async ({ page }) => {
     await open(page);
     await page.locator('[data-opens="page:2.1"]').getByRole("link").click();
     const screen = page.getByRole("complementary", { name: "Page" });
-    await expect(screen.getByRole("radio", { name: "Page" })).toBeChecked();
-    await expect(screen).toContainText("Artifact · page");
+    await expect(screen.getByTestId("artifact-frame")).toBeVisible();
+    // Nothing to step through in a chat that isn't a project's.
+    await expect(page.getByRole("group", { name: "Files" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Page actions" }).click();
+    await page.getByRole("dialog", { name: "Page actions" }).getByRole("button", { name: "See the code" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(screen.locator("pre").first()).toBeVisible();
+    await expect(screen.getByTestId("artifact-frame")).toHaveCount(0);
     // The chat and its composer are away; the shell's tab bar steps aside.
     await expect(page.getByRole("textbox", { name: "Message" })).toHaveCount(0);
     await expect(page.getByRole("navigation", { name: /Sections|Main/ })).toHaveCount(0);

@@ -277,4 +277,35 @@ test.describe("on a phone", () => {
     await page.getByRole("button", { name: "Back to the project" }).click();
     await expect(listed(page, /Move the login/)).toBeVisible();
   });
+
+  test("its file covers it, with arrows to the others; X is the thread, Back the project", async ({ page }) => {
+    await serve(page, [], MADE);
+    await page.goto(`/projects/${PROJECT_ID}`);
+    await listed(page, /Move the login/).first().click();
+    await page.getByRole("link", { name: "Open Rollback steps" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Rollback steps${LOGIN.title}`);
+    const files = page.getByRole("group", { name: "Files" });
+    await expect(files).toContainText("1 of 2");
+    await expect(page.getByRole("button", { name: "Download" })).toBeVisible();
+    await files.getByRole("button", { name: "Next file" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Sign-in flow${LOGIN.title}`);
+    await expect(files).toContainText("2 of 2");
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/c/${LOGIN.id}$`));
+    await expect(page.getByText("The old login stays on until each account has moved.")).toBeVisible();
+    await page.getByRole("button", { name: "Back to the project" }).click();
+    await expect(listed(page, /Move the login/).first()).toBeVisible();
+  });
+
+  for (const theme of ["light", "dark"] as const)
+    for (const file of [`note:${NOTE_ID}`, "page:2.1"])
+      test(`a file has no blocking violations, ${theme}, ${file.split(":")[0]}`, async ({ page }, info) => {
+        await page.addInitScript((t) => localStorage.setItem("warpcore.theme", t), theme);
+        await serve(page, [], MADE);
+        await page.goto(`/c/${LOGIN.id}?beside=${file}`);
+        await expect(page.getByRole("group", { name: "Files" })).toBeVisible();
+        await expect(page.getByRole("button", { name: "Download" })).toBeVisible();
+        await expectNoBlockingViolations(page);
+        await page.screenshot({ path: info.outputPath("phone.png") });
+      });
 });

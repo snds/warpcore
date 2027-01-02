@@ -45,6 +45,7 @@ const ContextBody = lazy(() => import("../context-sheet").then((m) => ({ default
 // The pane beside the chat loads when something first opens in it (U-10).
 // One of the project's threads, in the panel. It loads with the first one opened.
 const ThreadPane = lazy(() => import("./thread-pane").then((m) => ({ default: m.ThreadPane })));
+const PhoneFile = lazy(() => import("../phone-file").then((m) => ({ default: m.PhoneFile })));
 const BesidePane = lazy(() => import("../beside-pane").then((m) => ({ default: m.BesidePane })));
 
 /**
@@ -405,15 +406,19 @@ export function ChatWorkspace({ children }: { children: ReactNode }) {
     const form = phone ? "screen" : panel.placement === "beside" ? "pane" : "column";
     const pane = (
       <Suspense fallback={null}>
-        <BesidePane
-          key={shownKey}
-          sessionId={sessionId}
-          beside={shownBeside}
-          form={form}
-          maximized={maximized}
-          onMaximize={(on) => setMaximizedFor(on ? shownKey : null)}
-          onClose={() => closeBeside(sessionId, shownBeside)}
-        />
+        {phone && shownBeside.kind !== "task" ? (
+          <PhoneFile sessionId={sessionId} beside={shownBeside} onClose={() => closeBeside(sessionId, shownBeside)} />
+        ) : (
+          <BesidePane
+            key={shownKey}
+            sessionId={sessionId}
+            beside={shownBeside}
+            form={form}
+            maximized={maximized}
+            onMaximize={(on) => setMaximizedFor(on ? shownKey : null)}
+            onClose={() => closeBeside(sessionId, shownBeside)}
+          />
+        )}
       </Suspense>
     );
     // A phone's pushed screen, or the whole column at medium width: the pane in the conversation's place.
