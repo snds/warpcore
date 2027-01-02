@@ -121,6 +121,31 @@ for (const viewport of VIEWPORTS) {
         await expect(page.locator(`[data-task="${id(1)}"] [data-slot="list-row-badge"]`)).toHaveText("New");
         await expectNoBlockingViolations(page);
       });
+
+      test("shows columns where there is room, and keeps the view", async ({ page }) => {
+        await open(page, theme);
+        const view = page.getByRole("radiogroup", { name: "View" });
+        if (viewport.width < 1024) return expect(view).toHaveCount(0);
+        await view.getByRole("radio", { name: "Columns" }).click();
+        const done = page.locator('[data-board-group="done"]');
+        await expect(done.locator("[data-task]")).toHaveCount(2);
+        // The keyboard stays on the switch.
+        await expect(view.getByRole("radio", { name: "Columns" })).toBeFocused();
+        // Four across, none cut off.
+        const boxes = await page.locator("[data-board-group]").evaluateAll((els) => els.map((el) => el.getBoundingClientRect()).map((b) => ({ top: b.top, right: b.right })));
+        expect(new Set(boxes.map((b) => b.top)).size).toBe(1);
+        expect(Math.max(...boxes.map((b) => b.right))).toBeLessThanOrEqual(viewport.width);
+        await expectNoBlockingViolations(page);
+
+        await page.getByRole("link", { name: "Build the board" }).click();
+        await expect(page.getByRole("dialog", { name: /Build the board/ })).toBeVisible();
+        await expect(page).toHaveURL(/\/tasks$/);
+        await page.keyboard.press("Escape");
+        await expect(page.getByRole("dialog")).toHaveCount(0);
+
+        await page.reload();
+        await expect(done.locator("[data-task]")).toHaveCount(2);
+      });
     });
   }
 }

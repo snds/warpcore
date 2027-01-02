@@ -5,6 +5,7 @@ import { goBack } from "../shell/navigation";
 import { PAGE_TOP } from "../layout/measure";
 import { ShellNotices } from "../shell/notices";
 import { scrollContentToTop, useReselect, useSectionRefresh } from "../shell/refresh";
+import { useBoardView } from "./board-view";
 import { TaskDetail } from "./task-detail";
 import { TaskReview } from "./task-review";
 import { ALL_PROJECTS } from "./board-bar";
@@ -35,11 +36,14 @@ export function TasksSection({ route }: { route: Route }) {
   // A second press on the Tasks tab: the list, its top, and every read again (the shell's defaults).
   useReselect("tasks", () => scrollContentToTop());
   const [sort, setSort] = useState<WorkSort>("urgent");
+  // Columns need a desktop's room, and take all of it: nothing stands beside them.
+  const [view, setView] = useBoardView();
+  const columns = view === "columns" && split && id === null;
   const top = useMemo(() => {
     const grouped = groupWork((read.tasks ?? []).filter((task) => inProject(project, task)), sort);
     return WORK_GROUPS.flatMap(({ group }) => grouped[group])[0]?.id ?? null;
   }, [read.tasks, project, sort]);
-  const first = split && id === null ? top : null;
+  const first = split && id === null && !columns ? top : null;
   const selectedId = id ?? first;
   // The notices sit in whichever column is on screen: the list, or a task pushed over it.
   const pushed = id !== null && !split;
@@ -59,11 +63,11 @@ export function TasksSection({ route }: { route: Route }) {
   }
   return (
     <>
-      <AppFrameList size="fill" onRefresh={refresh.onRefresh}>
+      <AppFrameList size="fill" bleed={columns} onRefresh={refresh.onRefresh}>
         {!pushed && <ShellNotices />}
-        <TasksPlace read={read} project={project} onProject={setProject} sort={sort} onSort={setSort} selectedId={selectedId} />
+        <TasksPlace read={read} project={project} onProject={setProject} sort={sort} onSort={setSort} selectedId={selectedId} view={columns ? "columns" : "list"} onView={split && id === null ? setView : undefined} />
       </AppFrameList>
-      {!id && split && (read.tasks?.length ?? 0) > 0 && (
+      {!id && split && !columns && (read.tasks?.length ?? 0) > 0 && (
         <AppFrameDetail bleed={first !== null} open={first !== null} size="narrow" aria-label="Work">
           {first ? (
             <div className={`flex h-full min-h-0 min-w-0 flex-col ${PAGE_TOP}`}>

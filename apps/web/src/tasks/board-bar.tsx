@@ -1,5 +1,6 @@
-import { AdaptiveMenu, AdaptiveMenuRadioGroup, AdaptiveMenuRadioItem, Button, FilterBar, FilterButton, FilterToken, Icon } from "@unicron/ui";
+import { AdaptiveMenu, AdaptiveMenuRadioGroup, AdaptiveMenuRadioItem, Button, FilterBar, FilterButton, FilterToken, Icon, SegmentedToggle, SegmentedToggleItem } from "@unicron/ui";
 import type { Project } from "@warpcore/contracts";
+import type { BoardView } from "./board-view";
 import type { WorkSort } from "./work-groups";
 
 /** "All projects", or one project's id. */
@@ -7,8 +8,8 @@ export const ALL_PROJECTS = "all";
 
 const SORTS: Record<WorkSort, string> = { urgent: "Most urgent", recent: "Recent", name: "Name" };
 
-/** The row over the Board: which project's work it shows, and how each group is sorted. Menus on a desktop, sheets on a phone. */
-export function BoardBar({ projects, project, onProject, sort, onSort }: { projects: readonly Project[]; project: string; onProject: (project: string) => void; sort: WorkSort; onSort: (sort: WorkSort) => void }) {
+/** The row over the Board: which project's work it shows, how each group is sorted, and, where there is room for columns, which view. Menus on a desktop, sheets on a phone. */
+export function BoardBar({ projects, project, onProject, sort, onSort, view = "list", onView }: { projects: readonly Project[]; project: string; onProject: (project: string) => void; sort: WorkSort; onSort: (sort: WorkSort) => void; view?: BoardView; onView?: (view: BoardView) => void }) {
   const filtered = project !== ALL_PROJECTS;
   return (
     // Out by the ghost buttons' own padding, so their words line up with the groups under them.
@@ -27,10 +28,10 @@ export function BoardBar({ projects, project, onProject, sort, onSort }: { proje
           </AdaptiveMenu>
         )}
         {filtered && <FilterToken onRemove={() => onProject(ALL_PROJECTS)}>{projects.find((p) => p.id === project)?.name ?? "Project"}</FilterToken>}
-        <div className="ms-auto">
+        <div className={onView ? undefined : "ms-auto"}>
           <AdaptiveMenu
             title="Sort by"
-            align="end"
+            align={onView ? "start" : "end"}
             trigger={
               <Button variant="ghost" size="sm" aria-label={`Sort by: ${SORTS[sort]}`}>
                 {SORTS[sort]}
@@ -47,6 +48,14 @@ export function BoardBar({ projects, project, onProject, sort, onSort }: { proje
             </AdaptiveMenuRadioGroup>
           </AdaptiveMenu>
         </div>
+        {onView && (
+          <div className="ms-auto me-3">
+            <SegmentedToggle aria-label="View" size="sm" value={view} onValueChange={(next) => onView(next as BoardView)}>
+              <SegmentedToggleItem value="list">List</SegmentedToggleItem>
+              <SegmentedToggleItem value="columns">Columns</SegmentedToggleItem>
+            </SegmentedToggle>
+          </div>
+        )}
       </FilterBar>
     </div>
   );
