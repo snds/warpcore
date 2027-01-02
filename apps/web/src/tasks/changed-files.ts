@@ -1,5 +1,6 @@
 import { parseUnifiedDiff, type DiffFile, type DiffFileState } from "@unicron/ui";
 import type { FileChange } from "@warpcore/contracts";
+import { saveFile } from "../shell/save-file";
 
 /** A file's state, in the words of decisions §11. */
 export const CHANGE_WORD: Record<DiffFileState, string> = { added: "Added", modified: "Modified", deleted: "Deleted", renamed: "Renamed" };
@@ -42,12 +43,7 @@ export function approveWord(applyAs: "push" | "pull_request" | null, baseRef: st
 }
 
 export function savePatch(diff: string, name: string) {
-  const url = URL.createObjectURL(new Blob([diff], { type: "text/x-diff" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `${name.replace(/[^\w.-]+/g, "-").slice(0, 60) || "task"}.patch`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  saveFile(name || "task", "patch", diff);
 }
 
 export const STATE_LETTER = { added: ["N", "New"], modified: ["E", "Edited"], deleted: ["D", "Deleted"], renamed: ["R", "Renamed"] } as const;

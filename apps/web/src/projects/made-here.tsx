@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Badge, Icon, IconButton, SectionHeader, type IconName } from "@unicron/ui";
 import { isTaskEnded, type MadeItem, type Session, type TaskView } from "@warpcore/contracts";
 import { ArtifactFrame } from "../artifacts/artifact-frame";
 import { htmlBlocksIn } from "../artifacts/html-blocks";
 import { api } from "../chat/api";
-import { docPath, sessionPath } from "../chat/route";
+import { docPath, sessionPath, type Beside } from "../chat/route";
+import { useThreadHref } from "../chat/thread-href";
+import { useRoute } from "../shell/navigation";
 import { When } from "../shell/when";
 import { usePolling } from "../tasks/tasks-state";
 import "./made-here.css";
@@ -13,12 +15,23 @@ import "./made-here.css";
 const PER_THREAD = 8;
 
 const ICONS: Record<MadeItem["kind"], IconName> = { canvas: "document", note: "notebook", page: "code" };
-const keyOf = (item: MadeItem) => (item.kind === "page" ? `${item.sessionId}:${item.seq}.${item.n}` : item.id);
+export const keyOf = (item: MadeItem) => (item.kind === "page" ? `${item.sessionId}:${item.seq}.${item.n}` : item.id);
 
-/** Where it opens: beside the chat that made it, or at its own address when that chat is gone. */
-export function madeHref(item: MadeItem): string {
-  if (item.kind === "page") return sessionPath(item.sessionId, { kind: "page", seq: item.seq, n: item.n });
-  return item.sessionId ? sessionPath(item.sessionId, { kind: item.kind, id: item.id }) : docPath(item.id);
+/** It, as what an address opens next to its chat. */
+export const besideOf = (item: MadeItem): Beside => (item.kind === "page" ? { kind: "page", seq: item.seq, n: item.n } : { kind: item.kind, id: item.id });
+
+/** Where it opens: with the chat that made it (`chatHref` says where that is), or at its own address when that chat is gone. */
+export function madeHref(item: MadeItem, chatHref: (id: string, beside: Beside) => string = sessionPath): string {
+  if (item.kind !== "page" && !item.sessionId) return docPath(item.id);
+  return chatHref(item.sessionId!, besideOf(item));
+}
+
+/** The same, as a link's parts. With a file already large over the thread, the next one takes its place. */
+function useMadeLink(): (item: MadeItem) => { href: string; "data-instead"?: string } {
+  const chatHref = useThreadHref();
+  const route = useRoute();
+  const instead = route.kind === "session" && route.thread !== undefined && route.beside !== null;
+  return (item) => ({ href: madeHref(item, chatHref), ...(instead && { "data-instead": "" }) });
 }
 
 /**
@@ -165,8 +178,9 @@ const EDGE = <span aria-hidden="true" className="pointer-events-none absolute in
 
 /** A picture that opens what it shows, with its name and when it was made inside the card. */
 function MadeCard({ item, fresh }: { item: MadeItem; fresh: boolean }) {
+  const link = useMadeLink();
   return (
-    <a href={madeHref(item)} data-made={keyOf(item)} className={`made-card ${CARD}`}>
+    <a {...link(item)} data-made={keyOf(item)} className={`made-card ${CARD}`}>
       <span className="made-stage bg-surface-sunken">
         <MadePicture item={item} size="card" />
       </span>
@@ -233,11 +247,12 @@ function Strip({ label, children }: { label: string; children: ReactNode }) {
 
 /** What one thread made, under it: the pictures alone, since the thread says what they're for. */
 export function MadeInThread({ items, thread }: { items: readonly MadeItem[]; thread: string }) {
+  const link = useMadeLink();
   return (
     <Strip label={`Made in ${thread}`}>
       {items.map((item) => (
         <div key={keyOf(item)} role="listitem" className="shrink-0">
-          <a href={madeHref(item)} data-made={keyOf(item)} className={CARD}>
+          <a {...link(item)} data-made={keyOf(item)} className={CARD}>
             <span className="sr-only">Open {item.title}</span>
             <MadePicture item={item} size="thread" />
             {EDGE}
@@ -246,6 +261,33 @@ export function MadeInThread({ items, thread }: { items: readonly MadeItem[]; th
       ))}
     </Strip>
   );
+}
+
+/** What one thread made, newest first, read once for everything that shows it. */
+const ThreadMadeContext = createContext<MadeItem[] | null>(null);
+export const useThreadMade = (): MadeItem[] => useContext(ThreadMadeContext) ?? NONE;
+
+export function ThreadMadeProvider({ thread, children }: { thread: Pick<Session, "id" | "projectId" | "updatedAt">; children: ReactNode }) {
+  const chats = useMemo(() => [thread as Session], [thread]);
+  const made = useMade(thread.projectId ?? "", chats);
+  const items = useMemo(() => made.filter((item) => item.sessionId === thread.id), [made, thread.id]);
+  return <ThreadMadeContext.Provider value={items}>{children}</ThreadMadeContext.Provider>;
+}
+
+/** At the end of a thread's own messages: the files it made. */
+export function MadeAtEnd({ thread, title }: { thread: Pick<Session, "id" | "projectId" | "updatedAt">; title: string }) {
+  // Beside its project's chat they're read already, for the arrows between them too.
+  return useContext(ThreadMadeContext) ? (
+    <MadeStrip title={title} />
+  ) : (
+    <ThreadMadeProvider thread={thread}>
+      <MadeStrip title={title} />
+    </ThreadMadeProvider>
+  );
+}
+function MadeStrip({ title }: { title: string }) {
+  const items = useThreadMade();
+  return items.length > 0 ? <MadeInThread items={items} thread={title} /> : null;
 }
 
 const SEEN_KEY = "warpcore.madeSeen";

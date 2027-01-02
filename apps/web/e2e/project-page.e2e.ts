@@ -151,7 +151,7 @@ test.describe("on a laptop", () => {
     await here.getByRole("button", { name: "Made here" }).click();
     await expect(here.getByRole("link", { name: /Berth plan/ })).toHaveAttribute("href", `/docs/${CANVAS}`);
     await group(page, "Talk only").getByRole("link", { name: "Open Notes per device" }).click();
-    await expect(page).toHaveURL(new RegExp(`/c/${NOTES.id}\\?beside=note:${NOTE}`));
+    await expect(page).toHaveURL(new RegExp(`/c/${OWN.id}\\?thread=${NOTES.id}&beside=note:${NOTE}`));
   });
 
   test("what was made since the last look is marked New", async ({ page }) => {

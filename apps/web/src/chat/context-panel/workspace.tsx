@@ -16,7 +16,7 @@ import { isTaskActive, type Doc, type TaskView } from "@warpcore/contracts";
 import { refocusSoon, refocusWhenBack } from "../../shell/focus";
 import { counted } from "../../shell/format";
 import { besideKey, closeBeside, useShownBeside } from "../beside";
-import { sessionPath } from "../route";
+import { sessionPath, type Beside } from "../route";
 import { useConversation } from "../conversation-state";
 import { UNTITLED_CHAT } from "../title";
 import { chatPlace, PANEL_LABEL, useContextControls, useConversationPanel } from "../panel-state";
@@ -178,7 +178,7 @@ function useContextContent(sessionId: string | null, showing: boolean, besideSho
  * The project's thread open in the panel, if one is (`?thread=`). Only beside the project's own chat, and only where the
  * panel stands beside it: anywhere else the thread has the whole screen, at its own address.
  */
-function useThreadShown(): { id: string | null; back: () => void } {
+function useThreadShown(): { id: string | null; beside: Beside | null; back: () => void } {
   const route = useRoute();
   const { session } = useConversation();
   const { placement } = useConversationPanel();
@@ -186,7 +186,7 @@ function useThreadShown(): { id: string | null; back: () => void } {
   const at = route.kind === "session" ? route : null;
   const asked = at?.thread ?? null;
   const known = session !== null && session.id === at?.id;
-  const fits = placement === "beside" && known && session.kind === "project_chat" && !at?.beside;
+  const fits = placement === "beside" && known && session.kind === "project_chat";
   const alone = asked !== null && !fits && (placement !== "beside" || known) ? sessionPath(asked, at?.beside) : null;
   useEffect(() => {
     if (alone) navigate(alone, { replace: true });
@@ -211,7 +211,7 @@ function useThreadShown(): { id: string | null; back: () => void } {
     was.current = id;
     if (left && !id) refocusWhenBack(() => document.querySelector<HTMLElement>(`[data-slot="project-threads"] a[href$="thread=${left}"]`));
   }, [id]);
-  return { id, back };
+  return { id, beside: id ? (at?.beside ?? null) : null, back };
 }
 
 /**
@@ -379,7 +379,7 @@ export function ChatWorkspace({ children }: { children: ReactNode }) {
             </div>
             {thread.id && sessionId && (
               <Suspense fallback={null}>
-                <ThreadPane id={thread.id} project={sessionId} onBack={thread.back} />
+                <ThreadPane id={thread.id} project={sessionId} beside={thread.beside} onBack={thread.back} />
               </Suspense>
             )}
           </div>
