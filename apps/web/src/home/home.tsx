@@ -9,6 +9,7 @@ import { onThisComputer, useProjects } from "../shell/projects";
 import { greetingName, useProfile } from "../shell/profile";
 import { useViewer } from "../shell/status";
 import { useAllTasks } from "../tasks/tasks-state";
+import { useAsksLoaded } from "./asks";
 import { HomeBoard } from "./home-board";
 import { useReminders } from "./reminders";
 import { PhoneBell } from "../notifications/bell";
@@ -71,6 +72,8 @@ export function Home({ composer }: { composer: ReactNode }) {
 
   const { phone } = useAppFrame();
   const here = onThisComputer(viewer);
+  // The board waits for the rows that ask, so their buttons never push what is under them.
+  const drawable = useAsksLoaded(all, asking);
   const title = phone ? phoneGreeting() : name === undefined ? greeting() : `${greeting()}, ${name}`;
 
   return (
@@ -123,7 +126,7 @@ export function Home({ composer }: { composer: ReactNode }) {
               onAction={() => void load()}
             />
           )}
-          {all && (
+          {all && drawable && (
             <HomeBoard
               tasks={all}
               projects={projects}
@@ -138,7 +141,7 @@ export function Home({ composer }: { composer: ReactNode }) {
               }
             />
           )}
-          {(all || failed) && (
+          {((all && drawable) || failed) && (
             <Suspense fallback={null}>
               <RecentOnHome />
             </Suspense>

@@ -11,22 +11,17 @@ import { sessionPath, settingsPath, taskPath, taskReviewPath } from "../chat/rou
 import { UNTITLED_CHAT } from "../chat/title";
 import { onThisComputer } from "../shell/projects";
 import { useViewer } from "../shell/status";
+import { ChatFactoryAsk, ChatGoalAsk, ChatPermit, ChatQuestion, TaskAsk } from "./asks";
 import { setupAnswered } from "./setup-answered";
 import { TaskRow } from "../tasks/task-row";
 import { TryAgain } from "../tasks/try-again";
 import { groupWork, isReview, type WorkGroup } from "../tasks/work-groups";
 import { RowChevron, RowGroup } from "../shell/row-group";
 
-/** The Ask Row loads apart from the first screen, so a question costs nothing until one waits. */
 // The sheet and the Delete ask load when first wanted, so Home's first screen stays light.
 const TaskPeek = lazy(() => import("../tasks/task-peek").then((m) => ({ default: m.TaskPeek })));
 const DeleteTaskAsk = lazy(() => import("../tasks/task-cancel").then((m) => ({ default: m.DeleteTaskAsk })));
-const ChatPermit = lazy(() => import("./chat-permit").then((m) => ({ default: m.ChatPermit })));
-const ChatGoalAsk = lazy(() => import("./shared-goals").then((m) => ({ default: m.ChatGoalAsk })));
-const ChatFactoryAsk = lazy(() => import("./factory-ask").then((m) => ({ default: m.ChatFactoryAsk })));
 const SharedGoals = lazy(() => import("./shared-goals").then((m) => ({ default: m.SharedGoals })));
-const ChatQuestion = lazy(() => import("./chat-question").then((m) => ({ default: m.ChatQuestion })));
-const TaskAsk = lazy(() => import("../tasks/task-ask").then((m) => ({ default: m.TaskAsk })));
 
 /** No project: tasks in none of the person's listed projects (Unsorted, or none at all). */
 export const NO_PROJECT = "none";
@@ -132,8 +127,10 @@ export function HomeBoard({
   // On a phone a row opens by a tap and ends in a chevron; a desktop row keeps its one button (page review, Home).
   const rowOf = (task: TaskView, group: BoardGroup) => {
     const project = nameOf(task.projectId);
+    // A question is answered right on the board, in one click (Ask Row).
+    if (task.waiting?.kind === "question") return <TaskAsk key={task.id} task={task} project={project} />;
     const go = actionFor(task, group);
-    const row = (
+    return (
       <TaskRow
         key={task.id}
         quiet
@@ -176,14 +173,6 @@ export function HomeBoard({
           )
         }
       />
-    );
-    // A question is answered right on the board, in one click (Ask Row).
-    return task.waiting?.kind === "question" ? (
-      <Suspense key={task.id} fallback={row}>
-        <TaskAsk task={task} project={project} />
-      </Suspense>
-    ) : (
-      row
     );
   };
 
@@ -246,24 +235,16 @@ export function HomeBoard({
             <ReminderRow key={run.id} run={run} onDone={onReminderDone} />
           ))}
           {asking.filter((it) => it.question).map((chat) => (
-            <Suspense key={`${chat.id}${chat.question!.callId}`} fallback={null}>
-              <ChatQuestion chat={chat} project={nameOf(chat.projectId)} />
-            </Suspense>
+            <ChatQuestion key={`${chat.id}${chat.question!.callId}`} chat={chat} project={nameOf(chat.projectId)} />
           ))}
           {asking.filter((it) => it.permit).map((chat) => (
-            <Suspense key={chat.permit!.askId} fallback={null}>
-              <ChatPermit chat={chat} project={nameOf(chat.projectId)} />
-            </Suspense>
+            <ChatPermit key={chat.permit!.askId} chat={chat} project={nameOf(chat.projectId)} />
           ))}
           {asking.filter((it) => it.goalAsk).map((chat) => (
-            <Suspense key={`${chat.goalAsk!.goalId}${chat.goalAsk!.part?.id}`} fallback={null}>
-              <ChatGoalAsk chat={chat} project={nameOf(chat.projectId)} />
-            </Suspense>
+            <ChatGoalAsk key={`${chat.goalAsk!.goalId}${chat.goalAsk!.part?.id}`} chat={chat} project={nameOf(chat.projectId)} />
           ))}
           {asking.filter((it) => it.factoryAsk).map((chat) => (
-            <Suspense key={`${chat.factoryAsk!.id}${chat.factoryAsk!.run?.step}`} fallback={null}>
-              <ChatFactoryAsk chat={chat} project={nameOf(chat.projectId)} />
-            </Suspense>
+            <ChatFactoryAsk key={`${chat.factoryAsk!.id}${chat.factoryAsk!.run?.step}`} chat={chat} project={nameOf(chat.projectId)} />
           ))}
           {asking.filter((it) => !it.question && !it.permit && !it.goalAsk && !it.factoryAsk).map((chat) => (
             <ListRow
