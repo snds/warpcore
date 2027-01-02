@@ -334,6 +334,20 @@ for (const theme of ["light", "dark"] as const) {
       await expect(review).toBeVisible();
     });
 
+    test("Home and a chat keep the phone's 16 px margin, and what scrolls fades at its edges", async ({ page }) => {
+      await open(page, { theme, path: "/", has: withWork });
+      const left = (text: string) => page.getByText(text, { exact: true }).evaluate((el) => Math.round(el.getBoundingClientRect().left));
+      await expect(page.getByText("Needs you", { exact: true })).toBeVisible();
+      expect(await left("Needs you")).toBe(16);
+      await page.locator('[data-slot="home"]').getByRole("link", { name: "Make settings labels readable in dark theme", exact: true }).click();
+      await sheet(page).getByRole("button", { name: "Open chat" }).click();
+      await expect(sheet(page)).toHaveCount(0);
+      expect(await left("Done. The labels now use the lighter gray from the rest of the app.")).toBe(16);
+      const messages = page.getByRole("group", { name: "Messages" });
+      await messages.evaluate((el) => el.scrollTo({ top: (el.scrollHeight - el.clientHeight) / 2, behavior: "instant" }));
+      for (const edge of ["--fade-top", "--fade-bottom"]) await expect.poll(() => messages.evaluate((el, name) => getComputedStyle(el).getPropertyValue(name), edge)).toBe("36px");
+    });
+
     test("the comments sit on top of the files; one leads to its line, and Back to the files", async ({ page }) => {
       await open(page, { theme, has: { ...withWork, comments: NOTES } });
       await page.getByRole("button", { name: "See the changes" }).click();

@@ -124,7 +124,7 @@ export function ChatSection() {
           message list: the clip keeps anything that hangs past the screen from giving the column a scroll, so
           dragging on the composer never moves the conversation.
         */}
-        <div ref={sectionRef} className={`flex h-full min-h-0 min-w-0 flex-col ${mode === "pushed" && !bleed ? ALONE : ""} ${bleed ? PAGE_TOP : ""} ${phone ? "overflow-clip [--app-frame-below:var(--app-frame-bottom-clear)]" : "[--app-frame-below:--spacing(6)]"}`}>
+        <div ref={sectionRef} className={`flex h-full min-h-0 min-w-0 flex-col ${mode === "pushed" && !bleed ? ALONE : ""} ${bleed ? PAGE_TOP : ""} ${phone ? "overflow-clip [--page-gutter:--spacing(1)] [--app-frame-below:var(--app-frame-bottom-clear)]" : "[--app-frame-below:--spacing(6)]"}`}>
           <ShellNotices />
           <div className="flex min-h-0 min-w-0 flex-1">
             <ConversationArea />

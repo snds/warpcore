@@ -111,7 +111,7 @@ export function ProjectMarkDialog({ project, onClose }: { project: Project; onCl
             Icon
           </p>
           {found.length ? (
-            <div role="radiogroup" aria-labelledby={iconsLabel} className="flex max-h-64 flex-wrap gap-1 overflow-y-auto pointer-fine:fade-y">
+            <div role="radiogroup" aria-labelledby={iconsLabel} className="flex max-h-64 flex-wrap gap-1 overflow-y-auto fade-y">
               {found.map((name) => (
                 <Choice key={name} checked={icon === name} label={iconWords(name)} onPick={() => setIcon(name)}>
                   <Icon name={name} />

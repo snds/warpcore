@@ -436,7 +436,7 @@ export function ConversationList({ placement, onChosen, onCollapse }: { placemen
           {notices}
         </div>
       )}
-      <div className={`min-h-0 flex-1 overflow-y-auto pointer-fine:fade-y ${placement === "column" ? "pe-3 pb-6" : ""}`}>{list}</div>
+      <div className={`min-h-0 flex-1 overflow-y-auto fade-y ${placement === "column" ? "pe-3 pb-6" : ""}`}>{list}</div>
       {layers}
     </div>
   );

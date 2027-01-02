@@ -562,7 +562,7 @@ export function TaskDetail({ taskId, layout, auto = false }: { taskId: string; l
         content
       ) : (
         <>
-          <div data-detail-scroller className={`min-h-0 flex-1 overflow-y-auto pointer-fine:fade-y ${page ? "pt-(--page-top) pe-4" : "px-3"} pb-6`}>
+          <div data-detail-scroller className={`min-h-0 flex-1 overflow-y-auto fade-y ${page ? "pt-(--page-top) pe-4" : "px-3"} pb-6`}>
             {content}
           </div>
           {!blockInline && block && (

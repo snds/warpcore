@@ -173,7 +173,7 @@ export function ProjectThreads({ projectId, route, headless = false, inPanel = f
           </div>
         )}
       </div>
-      <div className={`flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pb-6 pointer-fine:fade-y px-3 ${headless || inPanel ? "-mx-3" : ""}`}>
+      <div className={`flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pb-6 fade-y px-3 ${headless || inPanel ? "-mx-3" : ""}`}>
         <MadeHere key={projectId} projectId={projectId} items={made} open={!folded.has("made")} onOpenChange={(open) => fold("made", open)} />
         {groups.length === 0 && <EmptyState size="sm" icon="chat" title="Nothing open" />}
         {groups.map((group) => (

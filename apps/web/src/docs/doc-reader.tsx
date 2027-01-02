@@ -366,7 +366,7 @@ export function DocReader({ docId, layout }: { docId: string; layout: "page" | "
           </Suspense>
         </div>
         {view === "changes" && (
-          <div data-part="changes-panel" className={phonePage ? "" : "min-h-0 flex-1 overflow-y-auto pb-6 pointer-fine:fade-y"}>
+          <div data-part="changes-panel" className={phonePage ? "" : "min-h-0 flex-1 overflow-y-auto pb-6 fade-y"}>
             <div className={READING}>
               <Suspense fallback={null}>
                 <DocChanges docId={doc.id} />
