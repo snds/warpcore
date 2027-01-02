@@ -66,6 +66,38 @@ test("a question on Home is answered in one click, with time to undo", async ({ 
   await expect(ask.getByRole("button", { name: "Undo" })).toHaveCount(0);
 });
 
+for (const [size, viewport] of [["a laptop", { width: 1280, height: 800 }], ["a phone", { width: 390, height: 844 }]] as const) {
+  test(`a question's buttons come with the board, so nothing under them moves, on ${size}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await serve(page);
+    // The row's code comes late, as on a slow connection.
+    let asked = false;
+    await page.route(/\/assets\/task-ask-[^/]*\.js$/, async (r) => {
+      asked = true;
+      await new Promise((done) => setTimeout(done, 800));
+      await r.continue();
+    });
+    // Where Working stands, in every frame it's drawn.
+    await page.addInitScript(() => {
+      const seen = ((window as unknown as { seen: number[] }).seen = []) as number[];
+      const look = () => {
+        const list = document.querySelector('[role="list"][aria-label="Working"]');
+        if (list) {
+          const top = Math.round(list.getBoundingClientRect().top);
+          if (seen.at(-1) !== top) seen.push(top);
+        }
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+    await page.goto("/");
+    await expect(page.getByRole("group", { name: "Can I add @axe-core/playwright?" }).getByRole("button", { name: "Allow once" })).toBeVisible();
+    await page.waitForTimeout(500);
+    expect(asked).toBe(true);
+    expect(await page.evaluate(() => (window as unknown as { seen: number[] }).seen)).toHaveLength(1);
+  });
+}
+
 test("a project's settings are a page with its own sections (decision 5)", async ({ page }) => {
   await serve(page);
   await page.goto("/");
