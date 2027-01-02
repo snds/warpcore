@@ -31,6 +31,7 @@ export function TaskRow({
   project,
   selected = false,
   href,
+  from,
   menu,
   action,
   onOpen,
@@ -40,6 +41,8 @@ export function TaskRow({
   project?: string;
   selected?: boolean;
   href: string;
+  /** The place this row stands in, for the Back arrow of the screen it opens. */
+  from?: string;
   menu?: ReactNode;
   action?: ReactNode;
   /** A plain click opens it here (Home's sheet) instead of at `href`; a new tab or window still goes to `href`. */
@@ -72,6 +75,7 @@ export function TaskRow({
         data-state={task.state}
         metaStyle="plain"
         href={href}
+        mainRender={from ? <a data-from={from} /> : undefined}
         onClick={onClick}
         title={task.title}
         // What happened, or what it needs, when the server says it; else the state in a few words.
