@@ -19,9 +19,10 @@ const FileLayer = lazy(() => import("./file-layer").then((m) => ({ default: m.Fi
  * made or changed, open large over both.
  */
 export function ThreadPane({ id, project, beside, onBack }: { id: string; /** The project's own chat. */ project: string; beside: Beside | null; onBack: () => void }) {
+  const at = useCallback((file: Beside) => sessionPath(project, file, id), [id, project]);
   return (
     <ThreadProvider key={id} id={id}>
-      <OwnWork id={id} project={project} over={beside !== null}>
+      <OwnWork id={id} at={at} over={beside !== null}>
         <Thread id={id} project={project} beside={beside} onBack={onBack} />
       </OwnWork>
     </ThreadProvider>
@@ -29,16 +30,16 @@ export function ThreadPane({ id, project, beside, onBack }: { id: string; /** Th
 }
 
 /** The thread's own work, and its own way to its changes: the panel around it is the project chat's. */
-function OwnWork({ id, project, over, children }: { id: string; project: string; /** Something is open large already. */ over: boolean; children: ReactNode }) {
+export function OwnWork({ id, at, over, children }: { id: string; /** Where a file of its own opens large. */ at: (file: Beside) => string; /** Something is open large already. */ over: boolean; children: ReactNode }) {
   const { session, sessions } = useConversation();
   const controls = useContextControls();
   const [changes, setChanges] = useState<ChangesAsked>({ taskId: null, path: null, n: 0 });
   const showChanges = useCallback(
     (task: string, path?: string) => {
       setChanges((was) => ({ taskId: task, path: path ?? null, n: was.n + 1 }));
-      navigate(sessionPath(project, { kind: "diff", id: task }, id), { replace: over });
+      navigate(at({ kind: "diff", id: task }), { replace: over });
     },
-    [id, over, project],
+    [at, over],
   );
   const own = useMemo(() => ({ ...controls, tab: "threads" as const, changes, showChanges }), [changes, controls, showChanges]);
   const thread = session ?? sessions.find((it) => it.id === id) ?? { id, projectId: null, updatedAt: "" };
@@ -51,28 +52,36 @@ function OwnWork({ id, project, over, children }: { id: string; project: string;
   );
 }
 
-function Thread({ id, project, beside, onBack }: { id: string; project: string; beside: Beside | null; onBack: () => void }) {
+/** A thread's name and its More menu, for the head over it. */
+export function useThreadHead(id: string): { title: string; more: ReactNode; layers: ReactNode } {
   const { session, sessions } = useConversation();
   const menu = useChatTitleMenu();
+  return {
+    title: (sessions.find((it) => it.id === id) ?? session)?.title?.trim() || UNTITLED_CHAT,
+    more: menu && (
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<IconButton icon="overflow-menu--horizontal" label="More" />} />
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onClick={() => navigate(sessionPath(id))}>
+            <Icon name="maximize" />
+            Open full page
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          {menu.items}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    ),
+    layers: menu?.layers,
+  };
+}
+
+function Thread({ id, project, beside, onBack }: { id: string; project: string; beside: Beside | null; onBack: () => void }) {
   const heading = useRef<HTMLHeadingElement>(null);
-  const title = (sessions.find((it) => it.id === id) ?? session)?.title?.trim() || UNTITLED_CHAT;
+  const { title, more, layers } = useThreadHead(id);
   // Opened from its row, which is gone from view: focus goes on from its name.
   useEffect(() => {
     if (openedFrom(sessionPath(project))) heading.current?.focus({ preventScroll: true });
   }, [project]);
-  const more = menu && (
-    <DropdownMenu>
-      <DropdownMenuTrigger render={<IconButton icon="overflow-menu--horizontal" label="More" />} />
-      <DropdownMenuContent align="end">
-        <DropdownMenuItem onClick={() => navigate(sessionPath(id))}>
-          <Icon name="maximize" />
-          Open full page
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        {menu.items}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
   return (
     <section
       aria-label={title}
@@ -85,7 +94,7 @@ function Thread({ id, project, beside, onBack }: { id: string; project: string; 
           {title}
         </h2>
         {more}
-        {menu?.layers}
+        {layers}
       </div>
       <div className="flex min-h-0 flex-1 flex-col pb-6">
         <Conversation />

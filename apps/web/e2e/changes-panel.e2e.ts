@@ -56,27 +56,79 @@ test.describe("on a laptop", () => {
     await expect(page.getByRole("button", { name: `Go to a file. Now at ${CSS}` })).toBeVisible();
   });
 
-  test("Review on Home opens the chat with its changes, in its project, and Back returns to Home", async ({ page }) => {
-    await open(page, { path: "/", has: { ...withWork, project: { id: "33333333-3333-4333-8333-333333333333", name: "Design audit" } } });
-    const row = page.getByRole("navigation", { name: "Places" }).getByRole("link", { name: /^Design audit/ });
-    const path = page.getByRole("navigation", { name: "Breadcrumb" });
-    await expect(row).not.toHaveAttribute("aria-current", "page");
-    await page.getByRole("link", { name: "Review", exact: true }).click();
-    await expect(page.getByRole("tab", { name: "Changes 6" })).toHaveAttribute("aria-selected", "true");
-    await expect(path).toContainText("Design audit");
-    await expect(path).toContainText("On the desktop");
-    await expect(row).toHaveAttribute("aria-current", "page");
+  const IN_PROJECT = { ...withWork, project: { id: "33333333-3333-4333-8333-333333333333", name: "Design audit" } };
+  const review = (page: Page) => page.getByRole("link", { name: "Review", exact: true });
+
+  test("Review on Home opens large over it with the chat beside; X, Escape and Back return to Home as it was", async ({ page }) => {
+    await open(page, { path: "/", has: IN_PROJECT });
+    const layer = page.getByRole("dialog");
+    const draft = page.getByRole("textbox", { name: "Message" }).first();
+    await draft.fill("Half a thought");
+    const at = new RegExp(`/\\?thread=${FIRST}&beside=diff:${TASK}$`);
+    for (const leave of ["X", "Escape", "Back"]) {
+      await review(page).click();
+      await expect(page).toHaveURL(at);
+      await expect(file(page, CSS)).toBeVisible();
+      await expect(layer.getByRole("heading", { name: "On the desktop" })).toBeVisible();
+      if (leave === "X") await layer.getByRole("button", { name: "Close" }).click();
+      else if (leave === "Escape") await page.keyboard.press("Escape");
+      else await page.goBack();
+      await expect(layer).toHaveCount(0);
+      await expect(page).toHaveURL(/\/$/);
+      await expect(review(page)).toBeFocused();
+      await expect(draft).toHaveText("Half a thought");
+    }
+    // Its address opens the same, and a reload keeps it.
+    await review(page).click();
+    await expect(file(page, CSS)).toBeVisible();
+    await page.reload();
+    await expect(file(page, CSS)).toBeVisible();
+    await layer.getByRole("button", { name: "Close" }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(review(page)).toBeVisible();
+  });
+
+  test("over Home, the heading leads to the project, and More to the chat's own page", async ({ page }) => {
+    await open(page, { path: "/", has: IN_PROJECT });
+    await review(page).click();
+    const layer = page.getByRole("dialog");
+    await layer.getByRole("button", { name: "More" }).click();
+    await page.getByRole("menuitem", { name: "Open full page" }).click();
+    await expect(page).toHaveURL(new RegExp(`/c/${FIRST}$`));
+    await page.goBack();
+    await layer.getByRole("link", { name: "Design audit" }).click();
+    await expect(page).toHaveURL(/\/projects\/33333333-3333-4333-8333-333333333333$/);
+    await expect(layer).toHaveCount(0);
+  });
+
+  for (const theme of ["light", "dark"] as const) {
+    test(`a review over Home has no blocking violations, ${theme}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: theme });
+      await open(page, { path: "/", has: IN_PROJECT });
+      await review(page).click();
+      await expect(file(page, CSS)).toBeVisible();
+      await expect(page.getByRole("dialog").getByRole("link", { name: "Design audit" })).toBeVisible();
+      await clean(page);
+    });
+  }
+
+  test("with no room for both, Review on Home opens the chat with its changes, and Back returns to Home", async ({ page }) => {
+    await page.setViewportSize({ width: 900, height: 900 });
+    await open(page, { path: "/", has: IN_PROJECT });
+    await review(page).click();
+    await expect(page).toHaveURL(new RegExp(`/c/${FIRST}`));
+    await expect(page.getByRole("dialog", { name: "Changes" }).getByText("6 files")).toBeVisible();
     await clean(page);
     // A reload keeps the way back.
     await page.reload();
-    await page.getByRole("button", { name: "Back to Home" }).click();
+    await page.getByRole("button", { name: "Back to Home" }).first().click();
     await expect(page).toHaveURL(/\/$/);
-    await expect(page.getByRole("link", { name: "Review", exact: true })).toBeVisible();
+    await expect(review(page)).toBeVisible();
     await expect(page.getByRole("button", { name: "Back to Home" })).toHaveCount(0);
-    // The sidebar starts fresh.
-    await page.goto(`/c/${FIRST}`);
-    await expect(path).toContainText("Design audit");
-    await expect(page.getByRole("button", { name: "Back to Home" })).toHaveCount(0);
+    // The large address, here, is the chat's own.
+    await page.goto(`/?thread=${FIRST}&beside=diff:${TASK}`);
+    await expect(page).toHaveURL(new RegExp(`/c/${FIRST}`));
+    await expect(page.getByRole("dialog", { name: "Changes" }).getByText("6 files")).toBeVisible();
   });
 
   test("the review page, opened by a link, says its project and chat and lights the project, not Home", async ({ page }) => {

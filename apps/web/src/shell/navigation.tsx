@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { holdAsk } from "../chat/drafts";
-import { NEW_PATH, besideFor, cameFrom, currentAddress, currentRoute, docPath, goTo, noteLastChat, onRouteChange, pushedScreens, redirectFor, routeFor, screenBehind, sessionPath, sectionOf, taskPath, taskReviewPath, type Beside, type Route, type Section } from "../chat/route";
+import { NEW_PATH, besideFor, cameFrom, currentAddress, currentRoute, docPath, goTo, largePath, noteLastChat, onRouteChange, pushedScreens, redirectFor, routeFor, screenBehind, sessionPath, sectionOf, taskPath, taskReviewPath, type Beside, type Route, type Section } from "../chat/route";
 
 /**
  * How the app moves between its places. The address is the one source of truth: every screen reads
@@ -137,6 +137,11 @@ export function openBeside(kind: BesideKind, id: string, thread: string | null =
   // From a thread beside its project's chat: large, over both. Another one while it's open takes its place.
   const beside = thread ? besideFor(kind, id) : null;
   if (thread && beside) {
+    const over = route.kind === "home" ? largePath(route, thread, beside) : null;
+    if (over) {
+      navigate(over, { replace: true });
+      return true;
+    }
     navigate(chat ? sessionPath(chat, beside, thread) : sessionPath(thread, beside), { replace: route.kind === "session" && route.thread === thread && route.beside !== null });
     return true;
   }

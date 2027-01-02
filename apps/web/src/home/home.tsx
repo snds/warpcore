@@ -1,10 +1,11 @@
-import { lazy, Suspense, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, type ReactNode } from "react";
 import { AppFramePageHead, EmptyState, useAppFrame } from "@unicron/ui";
-import { NEW_PATH } from "../chat/route";
+import { NEW_PATH, sessionPath } from "../chat/route";
 import { MEASURE } from "../layout/measure";
-import { navigate } from "../shell/navigation";
+import { navigate, useRoute } from "../shell/navigation";
 import { PageAction } from "../shell/page-action";
 import { useConversation } from "../chat/conversation-state";
+import { useConversationPanel } from "../chat/panel-state";
 import { onThisComputer, useProjects } from "../shell/projects";
 import { greetingName, useProfile } from "../shell/profile";
 import { useViewer } from "../shell/status";
@@ -18,6 +19,8 @@ import { phoneAnswered, setupAnswered } from "./setup-answered";
 
 /** Below the board, and read after it, so Home's first paint doesn't wait for notes. */
 const RecentOnHome = lazy(() => import("./recent").then((m) => ({ default: m.RecentOnHome })));
+/** Over Home, with the first review opened. */
+const HomeReview = lazy(() => import("./home-review").then((m) => ({ default: m.HomeReview })));
 /** Only for the first days, so it loads apart: Home stays light for everyone after that. */
 const FirstDays = lazy(() => import("./first-days").then((m) => ({ default: m.FirstDays })));
 
@@ -59,6 +62,13 @@ export function HomeLoading() {
 }
 
 export function Home({ composer }: { composer: ReactNode }) {
+  const route = useRoute();
+  const review = route.kind === "home" ? route.review : undefined;
+  const large = useConversationPanel().placement === "beside";
+  // With no room for both, its address is the chat's own, as Review is there.
+  useEffect(() => {
+    if (review && !large) navigate(sessionPath(review.thread, review.beside), { replace: true });
+  }, [large, review]);
   const { sessions } = useConversation();
   const viewer = useViewer();
   const { tasks: all, failed, load } = useAllTasks();
@@ -158,6 +168,11 @@ export function Home({ composer }: { composer: ReactNode }) {
         {composer}
       </div>
       </div>
+      {review && large && (
+        <Suspense fallback={null}>
+          <HomeReview thread={review.thread} beside={review.beside} />
+        </Suspense>
+      )}
     </div>
   );
 }

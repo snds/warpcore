@@ -1,5 +1,5 @@
 import { lazy, Suspense, useId, useRef, useState, type ReactNode } from "react";
-import { Badge, Dialog, DialogContent, EmptyState, IconButton } from "@unicron/ui";
+import { Badge, Dialog, DialogContent, EmptyState, Icon, IconButton } from "@unicron/ui";
 import { When } from "../../shell/when";
 import { savePatch } from "../../tasks/changed-files";
 import { besideKey } from "../beside";
@@ -34,7 +34,7 @@ function cardOf(id: string, beside: Beside) {
  * A stand-in for a Unicron gap: its dialog has no edge-to-edge form for two panes with heads of their own, so the
  * padding is taken off `full` with its own knobs (./file-layer.css).
  */
-export function FileLayer({ id, beside, title, menu, onClose }: { id: string; beside: Beside; /** The thread's name, and its menu. */ title: string; menu: ReactNode; onClose: () => void }) {
+export function FileLayer({ id, beside, title, project, menu, onClose }: { id: string; beside: Beside; /** The thread's name, and its menu. */ title: string; /** Its project, where nothing behind this says so. */ project?: { name: string; href: string }; menu: ReactNode; onClose: () => void }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const name = useId();
   const [alone, setAlone] = useState(false);
@@ -69,6 +69,17 @@ export function FileLayer({ id, beside, title, menu, onClose }: { id: string; be
           {!alone && (
             <section aria-label={title} data-thread-chat={id} className="flex w-105 shrink-0 flex-col rule-l [--page-gutter:--spacing(2)] [--page-measure:var(--c-app-frame-reading)] [--page-top:--spacing(3)]">
               <div className="flex h-12 shrink-0 items-center gap-1 ps-4 pe-2 rule-b">
+                {project && (
+                  <>
+                    {/* A Unicron gap: its path comes only inside its title row. */}
+                    <a href={project.href} className="hit-area max-w-1/3 shrink-0 truncate rounded-sm type-ui text-text-secondary hover:text-text-body">
+                      {project.name}
+                    </a>
+                    <span className="flex shrink-0 text-text-label">
+                      <Icon name="chevron--right" size="sm" />
+                    </span>
+                  </>
+                )}
                 <h2 className="min-w-0 flex-1 truncate type-ui-emphasis text-text-body">{title}</h2>
                 {menu}
                 {close}
