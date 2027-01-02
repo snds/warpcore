@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { Session, TaskView } from "@warpcore/contracts";
+import type { MadeItem, Session, TaskView } from "@warpcore/contracts";
+import { findThreads } from "./find-threads";
 import { threadGroups, threadHref } from "./project-threads";
 
 const t = (id: string, state: TaskView["state"], sessionId: string | null = "s1") => ({ id, state, sessionId, updatedAt: "2026-11-24T00:00:00.000Z", waiting: null }) as unknown as TaskView;
@@ -36,5 +37,16 @@ describe("a project's threads (Warpcore canvas, Project)", () => {
     expect(threadHref({ id: "a", sessionId: "s1" })).toBe("/c/s1");
     expect(threadHref({ id: "a", sessionId: "s1" }, (id) => `/c/p?thread=${id}`)).toBe("/c/p?thread=s1");
     expect(threadHref({ id: "a", sessionId: null })).toBe("/tasks/a");
+  });
+
+  it("finds a thread by every word, in its title or in what it made, and keeps to the group picked", () => {
+    const named = [{ ...t("a", "needs_you"), title: "Move the login" }, { ...t("b", "working"), title: "Shorter menus" }, { ...t("d", "done"), title: "Login copy" }] as TaskView[];
+    const made = { byTask: new Map([["b", [{ title: "Menu map" } as MadeItem]]]), byChat: new Map() };
+    const found = (words: string, show: "all" | "done" = "all") => findThreads(threadGroups(named, []), { words, show }, made).flatMap((g) => g.tasks!.map((x) => x.id));
+    expect(found("login")).toEqual(["a", "d"]);
+    expect(found("LOGIN move")).toEqual(["a"]);
+    expect(found("map")).toEqual(["b"]);
+    expect(found("login", "done")).toEqual(["d"]);
+    expect(found("harbour")).toEqual([]);
   });
 });
