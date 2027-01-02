@@ -76,7 +76,7 @@ function File({ sessionId, beside, chat, onClose, known, arrows }: FileProps & {
           </>
         }
       />
-      <div className={`flex min-h-0 flex-1 flex-col overflow-y-auto pt-2 [--c-artifact-min-height:100%] ${arrows ? "pb-24" : "pb-6"}`}>
+      <div className={`flex min-h-0 flex-1 flex-col overflow-y-auto fade-y pt-2 [--c-artifact-min-height:100%] ${arrows ? "pb-24" : "pb-6"}`}>
         {ready ? (
           <>
             {ready.under && <div className="px-4 pb-4">{ready.under}</div>}

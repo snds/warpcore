@@ -236,6 +236,26 @@ test.describe("on a phone", () => {
     await expectNoBlockingViolations(page);
   });
 
+  test("a project's notes are three taps away, and Back returns to the project (SEA-261)", async ({ page }) => {
+    const note = { itemId: "note-1", projectId: HARBOUR, kind: "note", path: "deploy.md", text: "Deploys run from main.", version: 2, hash: "h1", changedAt: new Date().toISOString() };
+    await serve(page);
+    await page.route(/\/api\/brain\/notes(\?.*)?$/, (r) => r.fulfill({ json: { notes: [note], proposals: [], asOf: note.changedAt } }));
+    await page.goto("/");
+    await page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Projects" }).tap();
+    await page.getByRole("list", { name: "Projects" }).getByRole("link", { name: /^Harbour/ }).tap();
+    const views = page.getByRole("tablist", { name: "Project" });
+    // All four fit, down to the smallest phone.
+    await page.setViewportSize({ width: 320, height: 640 });
+    for (const name of [/^Chat/, /^Threads/, /^Notes/, /^About/]) await expect(views.getByRole("tab", { name })).toBeInViewport({ ratio: 1 });
+    await views.getByRole("tab", { name: "Notes" }).tap();
+    await expect(page).toHaveURL(`/notes?project=${HARBOUR}`);
+    await expect(page.getByRole("list", { name: "Notes" })).toContainText("deploy.md");
+    await expectNoBlockingViolations(page);
+    await page.getByRole("button", { name: "Back" }).first().tap();
+    await expect(page).toHaveURL(`/projects/${HARBOUR}`);
+    await expect(views.getByRole("tab", { name: /^Threads/ })).toHaveAttribute("aria-selected", "true");
+  });
+
   test("a project with no chat yet starts one from Chat", async ({ page }) => {
     await serve(page);
     await page.goto(`/projects/${HARBOUR}`);

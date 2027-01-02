@@ -14,6 +14,7 @@ import {
 } from "@unicron/ui";
 import { useConversation } from "../chat/conversation-state";
 import {
+  notesPath,
   projectPath,
   projectSettingsPath,
   sessionPath,
@@ -33,8 +34,10 @@ const AboutProject = lazy(() =>
 
 /**
  * One project on a phone (coverage canvas, Project on a phone; decision 2): its name, what waits and
- * runs in it, then one segmented control, Chat · Threads · About. Chat opens the project's own chat;
- * Threads is its threads by attention; About is what it knows and holds. The app's tabs stay below.
+ * runs in it, then one segmented control, Chat · Threads · Notes · About. Chat opens the project's own
+ * chat; Threads is its threads by attention; Notes opens its notes, three taps from anywhere (navigation
+ * canvas, A project's notes on the phone; Sean, 2027-01-02); About is what it knows and holds. The app's
+ * tabs stay below.
  * Wider, a project with a chat opens on that chat with the panel beside it; one without stays here.
  * Chat is always there: a project with no chat yet gets one when it is picked.
  */
@@ -79,6 +82,8 @@ export function ProjectPage({
         },
         () => toast("The project's chat couldn't open. Try again."),
       );
+    // Its notes are a page of their own, and Back is here.
+    else if (next === "notes") navigate(notesPath(id));
     // Switching views replaces the address: Back still leaves the project, not the last view.
     else if (next === "threads" || next === "context")
       navigate(projectPath(id, next), { replace: true });
@@ -119,6 +124,7 @@ export function ProjectPage({
                 <TabsTrigger value="threads" mark={threads ?? undefined}>
                   Threads
                 </TabsTrigger>
+                {phone && <TabsTrigger value="notes">Notes</TabsTrigger>}
                 <TabsTrigger value="context">About</TabsTrigger>
               </TabsList>
             </Tabs>

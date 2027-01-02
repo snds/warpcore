@@ -230,6 +230,32 @@ test.describe("on a laptop", () => {
     await expect(page).toHaveURL(new RegExp(`/c/${OWN.id}\\?thread=${LOGIN.id}$`));
   });
 
+  test("its threads can be searched and filtered, and Back from one keeps the search", async ({ page }, info) => {
+    await serve(page, [], MADE);
+    await page.goto(`/c/${OWN.id}`);
+    const list = page.locator('[data-slot="project-threads"]');
+    await expect(listed(page, /Move the login/).first()).toBeVisible();
+    await expectNoBlockingViolations(page);
+    await page.screenshot({ path: info.outputPath("list.png") });
+    const search = list.getByRole("searchbox", { name: "Search threads" });
+    await search.fill("login");
+    await expect(list.locator("[data-thread-group]")).toHaveCount(1);
+    await expect(list.getByRole("region", { name: "Made here" })).toHaveCount(0);
+    await listed(page, /Move the login/).first().click();
+    await thread(page, LOGIN.title!).getByRole("button", { name: "Back to threads" }).click();
+    await expect(search).toHaveValue("login");
+    await search.fill("nothing like it");
+    await list.getByRole("button", { name: "Clear search" }).click();
+    await expect(search).toHaveValue("");
+    await list.getByRole("button", { name: "Filter threads" }).click();
+    await expectNoBlockingViolations(page);
+    await page.getByRole("menuitemradio", { name: "Talk only" }).click();
+    await expect(list.locator("[data-thread-group]")).toHaveCount(1);
+    await expect(listed(page, /Move the login/)).toHaveCount(0);
+    await expect(list.getByRole("button", { name: "Filter threads, filtered" })).toBeVisible();
+    await page.screenshot({ path: info.outputPath("filtered.png") });
+  });
+
   test("with the window too narrow for both, the thread has it", async ({ page }) => {
     await serve(page);
     await page.goto(`/c/${OWN.id}?thread=${LOGIN.id}`);
@@ -276,6 +302,21 @@ test.describe("on a phone", () => {
     await expect(page.getByText("The old login stays on until each account has moved.")).toBeVisible();
     await page.getByRole("button", { name: "Back to the project" }).click();
     await expect(listed(page, /Move the login/)).toBeVisible();
+  });
+
+  test("Back is where the list was left", async ({ page }) => {
+    await serve(page);
+    const many = Array.from({ length: 30 }, (_, i) => chat(40 + i, `Talk ${i + 1}`, "", { projectId: PROJECT_ID, kind: "conversation", lastSeq: 2 }));
+    await page.route("**/api/sessions", (r) => r.fulfill({ json: { sessions: [OWN, LOGIN, ...many, { ...MENUS, updatedAt: "2026-01-01T00:00:00.000Z" }] } }));
+    await page.goto(`/projects/${PROJECT_ID}`);
+    const last = listed(page, /Shorter settings menus/);
+    await last.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    const was = (await last.boundingBox())!.y;
+    expect((await listed(page, /Move the login/).boundingBox())!.y).toBeLessThan(0);
+    await last.click();
+    await expect(page).toHaveURL(/\/c\//);
+    await page.getByRole("button", { name: "Back to the project" }).click();
+    await expect.poll(async () => Math.abs(((await last.boundingBox())?.y ?? 9999) - was)).toBeLessThan(40);
   });
 
   test("its file covers it, with arrows to the others; X is the thread, Back the project", async ({ page }) => {
