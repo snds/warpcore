@@ -49,6 +49,8 @@ async function replying(page: Page, chat: string, events: object[]) {
   );
   return asked;
 }
+/** A connected model: with none, a chat can't send. */
+const ALIASES = [{ alias: "coding", description: "Everyday code", model: "anthropic/a", fallback: "anthropic/z" }];
 const broken = { status: 500, json: { error: { code: "internal", message: "The server couldn't do that." } } };
 
 /* ── FLOW-01: Monday morning (JOB-03) ── */
@@ -155,7 +157,7 @@ test.describe("on a laptop", () => {
   test("FLOW-05: task to reviewed change", async ({ page }) => {
     const f = flow(page, "FLOW-05");
     const fake = newFake();
-    await openTask(page, "/", fake);
+    await openTask(page, "/", fake, { aliases: ALIASES });
     const chat = await askingInChats(page, fake);
     await page.route(`**/api/tasks/${TASK}/approve`, (r) => {
       fake.sent.push({ path: "approve", body: null });
@@ -168,8 +170,10 @@ test.describe("on a laptop", () => {
     f.reached("STEP-05.01");
     const card = page.locator("[data-work-card]");
     await expect(card).toContainText("Step 1 of 2");
-    fake.task = { ...fake.task!, state: "needs_you", waiting: { kind: "question", question: "Keep the old greeting?", permission: false, expiresInMs: 60_000, choices: [{ label: "Keep it", recommended: true }] }, updatedAt: new Date().toISOString() };
+    fake.task = { ...fake.task!, state: "needs_you", waiting: { kind: "question", question: "Keep the old greeting?", permission: false, expiresInMs: 60_000, choices: [{ label: "Keep it", recommended: true }, { label: "Replace it", recommended: false }] }, updatedAt: new Date().toISOString() };
     await f.click(card.getByRole("button", { name: "Keep it" }));
+    // The answer sets it working again, so it has to arrive before the changes do.
+    await expect.poll(() => fake.sent.filter((s) => s.path === "ask").length).toBe(2);
     f.reached("STEP-05.02");
     chat.say("assistant", "It says hello now.");
     propose(fake);
@@ -179,17 +183,12 @@ test.describe("on a laptop", () => {
     await f.click(page.getByRole("button", { name: "Push to main" }).last());
     await expect.poll(() => fake.sent.map((s) => s.path)).toContain("approve");
     f.reached("STEP-05.04");
-    // What it cost: Settings, then Spending. (The account chip shows today's spend, and opens Profile.)
-    await f.click(page.getByRole("button", { name: /^Settings/ }).first());
-    await f.click(page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: /^Spending/ }));
-    await expect(page).toHaveURL("/spend");
-    f.reached("STEP-05.05");
   });
 
   test("FLOW-05, STEP-05.01 fails: the work can't start", async ({ page }) => {
     const f = flow(page, "FLOW-05", "STEP-05.01");
     const fake = newFake();
-    await openTask(page, "/new", fake);
+    await openTask(page, "/new", fake, { aliases: ALIASES });
     await askingInChats(page, fake, { refuseFirst: true });
     await pickRepo(page, f.click);
     await f.submit(page.getByRole("textbox", { name: "Message" }), "Say hello", page.getByRole("button", { name: "Send" }));

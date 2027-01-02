@@ -21,6 +21,7 @@
     "perf:bundle": "node apps/web/scripts/perf-budget.mjs bundle",
     "canary:bundle": "node scripts/canary-bundle.mjs --self-test && node scripts/canary-bundle.mjs",
     "a11y": "pnpm --filter @warpcore/web a11y",
+    "a11y:scan": "pnpm --filter @warpcore/web a11y:scan",
     "walk": "pnpm --filter @warpcore/web walk",
     "walk:home": "pnpm --filter @warpcore/web walk -g TASK-SCR-home",
     "walk:tasks": "pnpm --filter @warpcore/web walk -g TASK-SCR-task",
