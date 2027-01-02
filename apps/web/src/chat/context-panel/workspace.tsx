@@ -17,12 +17,13 @@ import { refocusSoon } from "../../shell/focus";
 import { counted } from "../../shell/format";
 import { besideKey, closeBeside, useShownBeside } from "../beside";
 import { useConversation } from "../conversation-state";
+import { UNTITLED_CHAT } from "../title";
 import { chatPlace, PANEL_LABEL, useContextControls, useConversationPanel } from "../panel-state";
 import { useChanges, useChatDocs, useChatTasks } from "./data";
 import { PanelSlotsProvider, usePanelParts, type PanelSlots } from "./slots";
 import { changesOf, filesInDiff, shownTabFor, tabsFor, type ContextTab } from "./state";
 import type { CodeAt } from "../../code/code-button";
-import { useRoute } from "../../shell/navigation";
+import { useCameFrom, useRoute } from "../../shell/navigation";
 import { onThisComputer, useProjects } from "../../shell/projects";
 import { useViewer } from "../../shell/status";
 import { repoPath } from "../../tasks/task-words";
@@ -192,9 +193,14 @@ export function ChatWorkspace({ children }: { children: ReactNode }) {
   // Changes stood in the pane once: an address from then opens them in the panel.
   const oldChanges = besideRoute?.kind === "diff" ? besideRoute.id : null;
   const { showChanges } = panel;
+  // Until they're closed, the way back from changes opened from another place (Review on Home) is to that place.
+  const from = useCameFrom();
+  const [arrived, setArrived] = useState<string | null>(null);
   useEffect(() => {
-    if (oldChanges) showChanges(oldChanges);
-  }, [oldChanges, showChanges]);
+    if (!oldChanges) return;
+    showChanges(oldChanges);
+    setArrived(sessionId);
+  }, [oldChanges, sessionId, showChanges]);
   const shownBeside = oldChanges ? null : besideRoute;
   const shownKey = shownBeside ? besideKey(shownBeside) : null;
   const { tabs, value, body, detail, artifacts, code, gone } = useContextContent(sessionId, showing, shownKey);
@@ -395,7 +401,7 @@ export function ChatWorkspace({ children }: { children: ReactNode }) {
         <div className={`flex h-full min-h-0 min-w-0 flex-1 flex-col ${full ? `[--page-measure:var(--c-app-frame-reading)] ${foot}` : ""}`}>{children}</div>
         <PanelSlotsProvider value={slots}>
           <Suspense fallback={null}>
-            <ContextSheet open={panel.open && sessionId !== null} onOpenChange={panel.setOpen} covers={covers} {...elsewhere} />
+            <ContextSheet open={panel.open && sessionId !== null} onOpenChange={panel.setOpen} covers={covers} from={covers && arrived === sessionId ? from : null} onClosed={() => setArrived(null)} chat={session?.title ?? UNTITLED_CHAT} {...elsewhere} />
           </Suspense>
         </PanelSlotsProvider>
       </>,
