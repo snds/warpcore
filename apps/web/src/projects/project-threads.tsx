@@ -4,6 +4,7 @@ import { isTaskEnded, type MadeItem, type Session, type TaskView } from "@warpco
 import type { WorkPull } from "@warpcore/contracts/pulls";
 import { useConversation } from "../chat/conversation-state";
 import { sessionPath, taskPath, type Route } from "../chat/route";
+import { useThreadHref } from "../chat/thread-href";
 import { UNTITLED_CHAT } from "../chat/title";
 import { readPulls } from "../chat/pulls-api";
 import { useMade, MadeHere, MadeInThread, madeByThread } from "./made-here";
@@ -36,8 +37,8 @@ export function threadGroups(tasks: readonly TaskView[], chats: readonly Session
   return groups.filter((g) => (g.tasks?.length ?? 0) + (g.chats?.length ?? 0) > 0);
 }
 
-/** Where a task's thread opens: its conversation, with the task beside it, or the task alone when it has none. */
-export const threadHref = (task: Pick<TaskView, "id" | "sessionId">) => (task.sessionId ? sessionPath(task.sessionId, { kind: "task", id: task.id }) : taskPath(task.id));
+/** Where a task's thread opens: its conversation, beside the project's chat where there's room (`useThreadHref`), or the task alone when it has none. */
+export const threadHref = (task: Pick<TaskView, "id" | "sessionId">, chatHref: (id: string) => string = sessionPath) => (task.sessionId ? chatHref(task.sessionId) : taskPath(task.id));
 
 const FOLDED_KEY = "warpcore.threadsFolded";
 type Part = Group["key"] | "made";
@@ -135,6 +136,7 @@ export function ProjectThreads({ projectId, route, headless = false, inPanel = f
   const { sessions, unread } = useConversation();
   const { tasks } = useAllTasks();
   const projects = useProjects(sessions);
+  const chatHref = useThreadHref();
   const [folded, fold] = useFolded();
   const pulls = usePulls();
 
@@ -147,7 +149,7 @@ export function ProjectThreads({ projectId, route, headless = false, inPanel = f
   const { byTask, byChat } = useMemo(() => madeByThread(made, projectTasks), [made, projectTasks]);
   const groups = threadGroups(projectTasks, chats);
 
-  const openId = route.kind === "session" ? route.id : null;
+  const openId = route.kind === "session" ? (route.thread ?? route.id) : null;
   const besideTask = route.kind === "session" && route.beside?.kind === "task" ? route.beside.id : null;
 
   return (
@@ -190,7 +192,7 @@ export function ProjectThreads({ projectId, route, headless = false, inPanel = f
                       row={
                         <TaskRow
                           {...NAMED_BY_ALL}
-                          href={threadHref(task)}
+                          href={threadHref(task, chatHref)}
                           state={orbStateOf(task.state, task.stopping)}
                           title={done ? <span className="text-text-secondary">{task.title}</span> : task.title}
                           time={<When at={task.updatedAt} />}
@@ -210,7 +212,7 @@ export function ProjectThreads({ projectId, route, headless = false, inPanel = f
                       key={chat.id}
                       title={title}
                       made={byChat.get(chat.id)}
-                      row={<TaskRow {...NAMED_BY_ALL} href={sessionPath(chat.id)} state={chatOrb(chat)} title={title} time={<When at={chat.updatedAt} />} unread={unread.has(chat.id)} selected={openId === chat.id && !besideTask} />}
+                      row={<TaskRow {...NAMED_BY_ALL} href={chatHref(chat.id)} state={chatOrb(chat)} title={title} time={<When at={chat.updatedAt} />} unread={unread.has(chat.id)} selected={openId === chat.id && !besideTask} />}
                     />
                   );
                 })}

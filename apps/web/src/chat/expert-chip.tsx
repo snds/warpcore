@@ -3,6 +3,7 @@ import type { Session } from "@warpcore/contracts";
 import { useToast } from "../shell/toasts";
 import { wordsFor } from "./api";
 import { useConversation } from "./conversation-state";
+import { messageBox } from "./message-box";
 import { useExpert, useExperts } from "./expert-icons";
 
 /** How long the menu takes to close. */
@@ -10,7 +11,7 @@ const FOCUS_MS = 200;
 
 /** Who's in charge of this thread, beside its name (agent roles canvas, "Picking one yourself"). Another takes over from the next message. */
 export function ExpertChip({ session }: { session: Session }) {
-  const { changeSession, draft, setDraft } = useConversation();
+  const { changeSession, draft, setDraft, keptId } = useConversation();
   const toast = useToast();
   const now = useExpert(session.expert);
   const all = useExperts();
@@ -25,7 +26,7 @@ export function ExpertChip({ session }: { session: Session }) {
     setDraft([draft.trim(), "Bring in someone for "].filter(Boolean).join("\n\n"));
     // After the menu has given the focus back.
     setTimeout(() => {
-      const box = document.querySelector<HTMLTextAreaElement>('[data-slot="composer-field"]');
+      const box = messageBox(keptId);
       box?.focus();
       box?.setSelectionRange?.(box.value.length, box.value.length);
     }, FOCUS_MS);

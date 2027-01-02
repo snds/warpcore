@@ -169,11 +169,11 @@ test.describe("on a laptop", () => {
     await expect(threads(page).getByRole("region", { name: "Made here" })).toHaveCount(0);
   });
 
-  test("a task's thread opens its chat with the task beside it, marked current", async ({ page }) => {
+  test("a task's thread opens beside the project's chat", async ({ page }) => {
     await serve(page);
     await page.goto(`/c/${OWN.id}`);
     await group(page, "Working").getByRole("link", { name: /Chart the harbour/ }).click();
-    await expect(page).toHaveURL(new RegExp(`/c/${PLANS.id}\\?beside=task:${RUNNING.id}`));
+    await expect(page).toHaveURL(new RegExp(`/c/${OWN.id}\\?thread=${PLANS.id}$`));
   });
 
   test("a chat in no project keeps the conversation list", async ({ page }) => {

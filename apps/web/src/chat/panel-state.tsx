@@ -2,9 +2,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { useViewport } from "@unicron/ui";
 import { listFitsBesidePanel, listModeFor } from "../layout/layout";
 import { goBack, navigate, registerBesidePane, useRoute } from "../shell/navigation";
-import { besideFor, openBesideAt } from "./beside";
+import { openBesideAt } from "./beside";
 import { useConversation } from "./conversation-state";
-import { CHATS_PATH, routeFor, sessionPath, taskPath } from "./route";
+import { besideFor, CHATS_PATH, routeFor, sessionPath, taskPath } from "./route";
 import {
   CONTEXT_KEY,
   CONTEXT_TAB_KEY,

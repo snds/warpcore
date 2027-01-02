@@ -12,16 +12,8 @@ import { pushedScreens, routeFor, sessionPath, type Beside } from "./route";
 /** What stands beside this chat, if anything. */
 export function useShownBeside(sessionId: string | null): Beside | null {
   const route = useRoute();
-  return route.kind === "session" && route.id === sessionId ? route.beside : null;
-}
-
-/** `openBeside`'s id for a kind, as an address part. A page's is `<seq>.<n>`. */
-export function besideFor(kind: Beside["kind"], id: string): Beside | null {
-  if (kind === "page") {
-    const at = /^(\d+)\.(\d+)$/.exec(id);
-    return at && Number(at[2]) > 0 ? { kind, seq: Number(at[1]), n: Number(at[2]) } : null;
-  }
-  return { kind, id };
+  // With a thread in its panel, it's the thread's.
+  return route.kind === "session" && route.id === sessionId && !route.thread ? route.beside : null;
 }
 
 export const besideKey = (beside: Beside) => (beside.kind === "page" ? `page:${beside.seq}.${beside.n}` : `${beside.kind}:${beside.id}`);

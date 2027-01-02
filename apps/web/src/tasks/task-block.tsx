@@ -1,3 +1,4 @@
+import { useKeptChat } from "../chat/conversation-state";
 import { createContext, useContext, useState } from "react";
 import { Button, NeedsYou } from "@unicron/ui";
 import type { TaskView } from "@warpcore/contracts";
@@ -44,6 +45,7 @@ export function TaskNeedsYouBlock({ task, more: given }: { task: TaskView; more?
   const more = given ?? own.more;
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const thread = useKeptChat();
   const waiting = task.waiting;
   if (!waiting) return null;
 
@@ -96,7 +98,7 @@ export function TaskNeedsYouBlock({ task, more: given }: { task: TaskView; more?
           more={more || undefined}
           body={reviewLine(waiting.files.length, waiting.summary)}
           // It opens the review. It approves nothing.
-          action={<Button onClick={() => openBeside("diff", task.id)}>Review changes</Button>}
+          action={<Button onClick={() => openBeside("diff", task.id, thread)}>Review changes</Button>}
           // Stop in place of the drawn "Pause task": the server has no pause (Warpcore U-15).
           secondaryAction={
             <Button variant="secondary" loading={busy === "stop" || task.stopping} onClick={() => !task.stopping && act("stop", () => api.taskAction(task.id, "stop"))}>

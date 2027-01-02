@@ -35,7 +35,7 @@ function useGoal(sessionId: string, id: string | undefined, moved: unknown) {
 
 /** A goal several projects share, from the list to press Start on to its checklist (agent roles canvas, "A goal that spans projects"). */
 export function SharedGoal({ call, sessionId }: { call: ToolCall; sessionId: string }) {
-  const { sessions, refreshSessions, draft, setDraft } = useConversation();
+  const { sessions, refreshSessions, draft, setDraft, keptId } = useConversation();
   const planned = keptIn(call, "goal", "title");
   const [goal, setGoal] = useGoal(sessionId, planned?.goal, sessions.find((it) => it.id === sessionId)?.updatedAt);
   const [busy, setBusy] = useState(false);
@@ -57,7 +57,7 @@ export function SharedGoal({ call, sessionId }: { call: ToolCall; sessionId: str
   };
   const change = () => {
     setDraft([draft.trim(), "Change the plan: "].filter(Boolean).join("\n\n"));
-    toBox();
+    toBox(keptId);
   };
   return (
     <div data-shared-goal="" role="group" aria-labelledby={titleId} className="rule-box mt-2 flex min-w-0 flex-col rounded-lg">
@@ -110,7 +110,7 @@ export function SharedGoal({ call, sessionId }: { call: ToolCall; sessionId: str
 
 /** One more part for a goal under way, which only the person lets in. */
 export function AddToGoal({ call, sessionId }: { call: ToolCall; sessionId: string }) {
-  const { sessions, refreshSessions } = useConversation();
+  const { sessions, refreshSessions, keptId } = useConversation();
   const offered = keptIn(call, "goal", "part", "project");
   const [goal, setGoal] = useGoal(sessionId, offered?.goal, sessions.find((it) => it.id === sessionId)?.updatedAt);
   const [problem, setProblem] = useState<string | null>(null);
@@ -136,7 +136,7 @@ export function AddToGoal({ call, sessionId }: { call: ToolCall; sessionId: stri
     );
   return (
     <div data-add-to-goal="" className="rule-box mt-2 flex min-w-0 flex-col rounded-lg">
-      <QuestionCard question={{ question: `Add ${offered.project} to this goal?`, choices: [{ label: add, what: "" }, { label: LEAVE_OUT, what: "" }], recommended: add }} source={part.title} onChoose={press} onElse={toBox} />
+      <QuestionCard question={{ question: `Add ${offered.project} to this goal?`, choices: [{ label: add, what: "" }, { label: LEAVE_OUT, what: "" }], recommended: add }} source={part.title} onChoose={press} onElse={() => toBox(keptId)} />
       {problem && (
         <p role="alert" className="px-3 pb-3 type-caption text-critical-text">
           {problem}

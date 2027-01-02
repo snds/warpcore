@@ -45,7 +45,7 @@ import { ComposerTools } from "./composer-tools";
 import { ChecklistDock, ContextMeter, NextSteps } from "./chat-docks";
 import { readSendKey } from "./send-key";
 import { SkillChips } from "./skill-chips";
-import { useAppStatus, useConversation, type LiveReply, type ReplyWait } from "./conversation-state";
+import { useAppStatus, useConversation, useKeptChat, type LiveReply, type ReplyWait } from "./conversation-state";
 import { LiveChatMessage, MessageBubble, clock } from "./message-bubble";
 import { MessageMenu } from "./message-menu";
 import { useToast } from "../shell/toasts";
@@ -59,6 +59,7 @@ import { MEASURE } from "../layout/measure";
 import { useShellNotices } from "../shell/notices";
 import { usePinScrolledFrame } from "../shell/primary";
 import { goBack, openBeside, useRoute } from "../shell/navigation";
+import { messageBox } from "./message-box";
 import { UNTITLED_CHAT } from "./title";
 import { useChatTasks } from "./context-panel/data";
 import { ChatHead } from "./context-panel/head";
@@ -75,6 +76,8 @@ import { useNeedsYou } from "../tasks/tasks-state";
 
 function ConversationHeader({ fresh, thread }: { fresh: boolean; thread: boolean }) {
   const list = useListPanel();
+  // In the panel, the thread's name is the panel's own head (./context-panel/thread-pane.tsx).
+  if (useKeptChat()) return null;
   // A phone thread's title is in its one top row (PhoneThreadChrome).
   if (thread) return null;
   if (!list.phoneHead) {
@@ -281,7 +284,7 @@ function ContextStrip() {
  * // $0.61` and its title. Gone once opened or put away, and when another chat opens.
  */
 function useFinishedHere(): AccessoryProps | null {
-  const { session } = useConversation();
+  const { session, keptId } = useConversation();
   const { tasks } = useChatTasks();
   const seen = useRef<{ chat: string | undefined; states: Map<string, TaskView["state"]> }>({ chat: undefined, states: new Map() });
   const [ended, setEnded] = useState<TaskView | null>(null);
@@ -299,7 +302,7 @@ function useFinishedHere(): AccessoryProps | null {
   const word = ended.state === "done" ? "Ended" : ended.state === "failed" ? "Failed" : "Stopped";
   const open = () => {
     setEnded(null);
-    openBeside("task", ended.id);
+    openBeside("task", ended.id, keptId);
   };
   return {
     tone: "live",
@@ -510,12 +513,6 @@ function OpeningMessages() {
   );
 }
 
-/**
- * Where the reader was. Rotating or unfolding can rebuild the slots around the list, which shouldn't
- * throw them back to the newest message.
- */
-const reading = { session: undefined as string | undefined, top: 0, pinned: true };
-
 /** How near the top reading back starts loading what's before, so it's there before it's needed. */
 const EARLIER_PX = 600;
 /** Close enough to the end to count as being there. */
@@ -547,7 +544,7 @@ function usePaused(unanswered: string | null): BudgetPaused | null {
 }
 
 function MessageList({ stopping }: { stopping: boolean }) {
-  const { messages, live, notice: said, signInNeeded, canRetry, canContinue, retry, session, repo, handedOver, refreshMessages, editLast, earlier, loadEarlier, setReplyTo, newAfter, answer, alias, aliases, sessions } = useConversation();
+  const { messages, live, notice: said, signInNeeded, canRetry, canContinue, retry, session, repo, handedOver, refreshMessages, editLast, keptId, reading, earlier, loadEarlier, setReplyTo, newAfter, answer, alias, aliases, sessions } = useConversation();
   // The minimap is a desktop aid: a phone has the whole width for the words and a thumb for scrolling.
   const phoneFrame = useAppFrame().phone;
   // An expired sign-in is the shell's banner, on every screen (Warpcore U-04): it isn't said twice here.
@@ -628,9 +625,9 @@ function MessageList({ stopping }: { stopping: boolean }) {
   const reply = useCallback(
     (message: Message, selected?: string) => {
       setReplyTo({ id: message.id, who: message.role === "user" ? "You" : message.alias ? aliasLabel(message.alias) : "Reply", text: selected ?? message.content });
-      requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-slot="composer-field"]')?.focus());
+      requestAnimationFrame(() => messageBox(keptId)?.focus());
     },
-    [setReplyTo],
+    [keptId, setReplyTo],
   );
   // Decision 3: a long press with a finger opens a message's menu as a sheet.
   const [pressed, setPressed] = useState<Message | null>(null);
@@ -640,6 +637,7 @@ function MessageList({ stopping }: { stopping: boolean }) {
   const list = useRef<HTMLDivElement>(null);
   const shownSession = useRef(session?.id);
   // Follows the newest text unless the reader has scrolled up to something else.
+  // Rotating or unfolding can rebuild the room around the list, which shouldn't throw the reader back to the newest message.
   const pinned = useRef(reading.session === session?.id ? reading.pinned : true);
   // On screen as the arrow. `pinned` says what the reader wants; this says what they can see.
   const [atEnd, setAtEnd] = useState(true);
@@ -655,12 +653,12 @@ function MessageList({ stopping }: { stopping: boolean }) {
       api.createDoc(message.sessionId, title ?? DOC_WORDS.canvas.title, "canvas").then(
         (doc) => {
           markFresh(doc.id, text);
-          openBeside("canvas", doc.id);
+          openBeside("canvas", doc.id, keptId);
         },
         (err: unknown) => toast("Couldn't make a doc", { description: wordsFor(err) }),
       );
     },
-    [toast],
+    [keptId, toast],
   );
 
   const stopSkipping = () => {
@@ -891,7 +889,7 @@ function WaitingLine({ id }: { id: string }) {
  * repository chips in a chat on desktop and medium. One line on a short screen.
  */
 function MessageBox({ stopping, onStop, strip, facts, chips }: { stopping: boolean; onStop: () => void; strip: AccessoryProps | null; facts: boolean; chips?: ReactNode }) {
-  const { alias, draft, setDraft, send, live, waitingToSend, cancelWaiting, putBack, modelCount, findingModels, replyTo, setReplyTo, session, queue, queueDraft, checklist, answering, setAnswering, repo, partition } = useConversation();
+  const { alias, draft, setDraft, send, live, waitingToSend, cancelWaiting, keptId, putBack, modelCount, findingModels, replyTo, setReplyTo, session, queue, queueDraft, checklist, answering, setAnswering, repo, partition } = useConversation();
   const box = useRef<HTMLTextAreaElement>(null);
   const { short } = useViewport();
   // A message put back to edit: the box takes it, with the caret at the end, ready to change.
@@ -966,7 +964,7 @@ function MessageBox({ stopping, onStop, strip, facts, chips }: { stopping: boole
       // With its words gone, the skills under them go too.
       onValueChange={(next) => setDraft(combine && next.trim() ? combineRequest(next, combine.skills) : next)}
       onSend={() => void send()}
-      placeholder={session ? "Reply" : "Ask, or say what you want done"}
+      placeholder={keptId ? "Reply in thread" : session ? "Reply" : "Ask, or say what you want done"}
       streaming={Boolean(live)}
       onStop={onStop}
       stopping={stopping}
@@ -1057,7 +1055,7 @@ function NewChat({ canConnect }: { canConnect: boolean | null; headed?: boolean 
 }
 
 export function Conversation() {
-  const { status, live, session, messages, notice, missing, takingBack, stop, startNew, modelCount, findingModels } = useConversation();
+  const { status, live, session, messages, notice, missing, takingBack, stop, startNew, modelCount, findingModels, keptId } = useConversation();
   const route = useRoute();
   const strip = useChatStrip();
   const { online } = useAppStatus();
@@ -1086,9 +1084,11 @@ export function Conversation() {
   // message goes.
   const { phone, layout } = useAppFrame();
   const list = useListPanel();
-  const fresh = !session && messages.length === 0 && !live && !notice;
+  /** The chat to show: a thread in the panel stays on its own, and the rest go by the address. */
+  const wanted = keptId ?? (route.kind === "session" ? route.id : null);
+  const fresh = !keptId && !session && messages.length === 0 && !live && !notice;
   // A phone's chat, open or new, is a pushed screen with one top row (coverage canvas, ChatThread).
-  const thread = layout === "phone" && ((Boolean(session) && route.kind === "session") || (fresh && route.kind === "new"));
+  const thread = layout === "phone" && !keptId && ((Boolean(session) && route.kind === "session") || (fresh && route.kind === "new"));
   const canConnect = useCanConnect(status === "ready" && modelCount === 0 && !findingModels);
 
   // Loading is the page head and skeleton rows (States 04). Signed out and nothing loaded close the whole app:
@@ -1098,7 +1098,7 @@ export function Conversation() {
   if (status !== "ready") return null;
 
   // The address names a chat the server doesn't have (U-07).
-  if (missing && route.kind === "session" && route.id === missing) {
+  if (missing && wanted === missing) {
     return (
       <div className={`flex min-h-0 flex-1 flex-col pt-(--page-top) ${MEASURE}`}>
         <EmptyState
@@ -1115,7 +1115,7 @@ export function Conversation() {
   }
   // On its way: the address names a chat that hasn't arrived yet.
   // Offline with nothing kept for it, there's nothing on its way: what's showing stays.
-  const opening = online && route.kind === "session" && route.id !== session?.id && route.id !== missing;
+  const opening = online && wanted !== null && wanted !== session?.id && wanted !== missing;
 
   // Home (Warpcore canvas 5) is a new chat too: the same box, under the greeting, with what waits and what's recent.
   // With no model, the box's place says to connect one; the greeting, the board and reminders stay (QA).

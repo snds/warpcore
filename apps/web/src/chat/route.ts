@@ -3,7 +3,7 @@
  * place. This file only reads and writes addresses; `shell/navigation.tsx` is what the app calls.
  */
 
-/** What stands beside a chat: `/c/<id>?beside=page:<seq>.<n>|canvas:<id>|note:<id>|diff:<task>|task:<task>`. */
+/** What stands beside a chat, or beside the thread open in its panel: `/c/<id>?beside=page:<seq>.<n>|canvas:<id>|note:<id>|diff:<task>|task:<task>`. */
 export type Beside =
   | { kind: "page"; seq: number; n: number }
   | { kind: "canvas" | "note"; id: string }
@@ -34,7 +34,8 @@ export type Route =
   /** The bare address: Home (TH.4), the greeting, the board of every task and the box to start a chat. */
   | { kind: "home" }
   | { kind: "new" }
-  | { kind: "session"; id: string; beside: Beside | null }
+  /** `thread`: one of a project's threads, open in the panel of the project's own chat (`/c/<project chat>?thread=<id>`). `beside` is then that thread's. */
+  | { kind: "session"; id: string; beside: Beside | null; thread?: string }
   /** The chat list as a screen of its own, where it has no column. */
   | { kind: "chats" }
   /** Every project, as a screen of its own: the phone's Projects tab. */
@@ -85,6 +86,15 @@ function besideFrom(value: string | null): Beside | null {
   return null;
 }
 
+/** `openBeside`'s id for a kind, as an address part. A page's is `<seq>.<n>`. */
+export function besideFor(kind: Beside["kind"], id: string): Beside | null {
+  if (kind === "page") {
+    const at = /^(\d+)\.(\d+)$/.exec(id);
+    return at && Number(at[2]) > 0 ? { kind, seq: Number(at[1]), n: Number(at[2]) } : null;
+  }
+  return { kind, id };
+}
+
 const besideText = (beside: Beside) => (beside.kind === "page" ? `page:${beside.seq}.${beside.n}` : `${beside.kind}:${beside.id}`);
 
 /** The place an address names. One it doesn't know is the bare address, as it always was. */
@@ -92,7 +102,10 @@ export function routeFor(pathname: string, search = ""): Route {
   const path = pathname.length > 1 ? pathname.replace(/\/$/, "") : pathname;
   const query = new URLSearchParams(search);
   const session = SESSION_PATH.exec(path);
-  if (session) return { kind: "session", id: session[1]!.toLowerCase(), beside: besideFrom(query.get("beside")) };
+  if (session) {
+    const thread = query.get("thread");
+    return { kind: "session", id: session[1]!.toLowerCase(), beside: besideFrom(query.get("beside")), ...(thread && AN_ID.test(thread) && { thread: thread.toLowerCase() }) };
+  }
   if (path === "/new") return { kind: "new" };
   if (path === "/chats") return { kind: "chats" };
   if (path === PROJECTS_PATH) return { kind: "projects" };
@@ -167,7 +180,10 @@ export function notesPath(project: string, at?: { item: string; lines?: { from: 
   return `${NOTES_PATH}${text ? `?${text}` : ""}`;
 }
 export const SETTINGS_PATH_ROOT = "/settings";
-export const sessionPath = (id: string, beside?: Beside | null) => `/c/${id}${beside ? `?beside=${besideText(beside)}` : ""}`;
+export const sessionPath = (id: string, beside?: Beside | null, thread?: string | null) => {
+  const query = [thread && `thread=${thread}`, beside && `beside=${besideText(beside)}`].filter(Boolean).join("&");
+  return `/c/${id}${query ? `?${query}` : ""}`;
+};
 /** A doc's address. `chat` only for an address that already had one: links the app makes carry none (Warpcore 13). */
 export const docPath = (id: string, chat?: string | null) => `/docs/${id}${chat ? `?chat=${chat}` : ""}`;
 export const taskPath = (id: string) => `/tasks/${id}`;
@@ -191,7 +207,7 @@ export function pathFor(route: Route): string {
     case "new":
       return NEW_PATH;
     case "session":
-      return sessionPath(route.id, route.beside);
+      return sessionPath(route.id, route.beside, route.thread);
     case "chats":
       return CHATS_PATH;
     case "projects":
@@ -252,6 +268,9 @@ export function sectionOf(route: Route): Section | null {
   }
 }
 
+/** The chat is on screen: the open one, or the thread open in its panel. */
+export const showsChat = (route: Route, id: string | null) => id !== null && route.kind === "session" && (route.id === id || route.thread === id);
+
 /** A chat is, or is about to be, what's on screen. */
 export const isChatRoute = (route: Route) => route.kind === "home" || route.kind === "new" || route.kind === "session";
 
@@ -292,7 +311,7 @@ const here = () => `${window.location.pathname}${window.location.search}`;
 export function goTo(path: string, how: "push" | "replace", from?: string) {
   if (here() === path) return;
   // Each pushed screen counts one more, so a back button knows whether there's a screen of this app behind it.
-  if (how === "push") window.history.pushState({ pushed: pushedScreens() + 1, ...(from && { from }) }, "", path);
+  if (how === "push") window.history.pushState({ pushed: pushedScreens() + 1, prev: here(), ...(from && { from }) }, "", path);
   else window.history.replaceState(window.history.state, "", path);
   window.dispatchEvent(new Event(CHANGE));
 }
@@ -301,6 +320,12 @@ export function goTo(path: string, how: "push" | "replace", from?: string) {
 export function cameFrom(): string | null {
   const state: unknown = window.history.state;
   return typeof state === "object" && state !== null && "from" in state && typeof state.from === "string" ? state.from : null;
+}
+
+/** The address of the screen right behind this one, when this app went from it to here. */
+export function screenBehind(): string | null {
+  const state: unknown = window.history.state;
+  return typeof state === "object" && state !== null && "prev" in state && typeof state.prev === "string" ? state.prev : null;
 }
 
 /** How many of this app's screens are behind this one, for Back to pop. None after a fresh load or a pasted link. */

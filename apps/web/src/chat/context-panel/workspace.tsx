@@ -13,16 +13,17 @@ import {
   type ContextPanelTab,
 } from "@unicron/ui";
 import { isTaskActive, type Doc, type TaskView } from "@warpcore/contracts";
-import { refocusSoon } from "../../shell/focus";
+import { refocusSoon, refocusWhenBack } from "../../shell/focus";
 import { counted } from "../../shell/format";
 import { besideKey, closeBeside, useShownBeside } from "../beside";
+import { sessionPath } from "../route";
 import { useConversation } from "../conversation-state";
 import { chatPlace, PANEL_LABEL, useContextControls, useConversationPanel } from "../panel-state";
 import { useChanges, useChatDocs, useChatTasks } from "./data";
 import { PanelSlotsProvider, usePanelParts, type PanelSlots } from "./slots";
 import { changesOf, filesInDiff, shownTabFor, tabsFor, type ContextTab } from "./state";
 import type { CodeAt } from "../../code/code-button";
-import { useRoute } from "../../shell/navigation";
+import { navigate, onSamePlace, stepOut, useRoute } from "../../shell/navigation";
 import { onThisComputer, useProjects } from "../../shell/projects";
 import { useViewer } from "../../shell/status";
 import { repoPath } from "../../tasks/task-words";
@@ -41,6 +42,8 @@ const CodeButton = lazy(() => import("../../code/code-button").then((m) => ({ de
 const ContextSheet = lazy(() => import("../context-sheet").then((m) => ({ default: m.ContextSheet })));
 const ContextBody = lazy(() => import("../context-sheet").then((m) => ({ default: m.ContextBody })));
 // The pane beside the chat loads when something first opens in it (U-10).
+// One of the project's threads, in the panel. It loads with the first one opened.
+const ThreadPane = lazy(() => import("./thread-pane").then((m) => ({ default: m.ThreadPane })));
 const BesidePane = lazy(() => import("../beside-pane").then((m) => ({ default: m.BesidePane })));
 
 /**
@@ -87,6 +90,8 @@ export function knob(name: string, fallbackRem: number): number {
 
 /** The conversation's least width beside the panel (Warpcore U-03: never under 480). */
 const CHAT_MIN_REM = 30;
+/** The panel's width while a thread is open in it: room for its messages, not a list's. */
+const THREAD_REM = 37.5;
 
 /** The panel's widths: 360 by default (the 2.0 Right Panel), 320 to 560 (the knobs); the chat keeps 480 and its 24 before it. */
 function paneSizes() {
@@ -96,6 +101,7 @@ function paneSizes() {
     min: knob("--c-app-frame-context-panel-min", 20),
     max: knob("--c-app-frame-context-panel-max", 35),
     chat: CHAT_MIN_REM * knob("--warpcore-no-such-knob", 1) + 6 * step,
+    thread: THREAD_REM * knob("--warpcore-no-such-knob", 1),
   };
 }
 
@@ -168,6 +174,46 @@ function useContextContent(sessionId: string | null, showing: boolean, besideSho
 }
 
 /**
+ * The project's thread open in the panel, if one is (`?thread=`). Only beside the project's own chat, and only where the
+ * panel stands beside it: anywhere else the thread has the whole screen, at its own address.
+ */
+function useThreadShown(): { id: string | null; back: () => void } {
+  const route = useRoute();
+  const { session } = useConversation();
+  const { placement } = useConversationPanel();
+  const { ask, setTab } = useContextControls();
+  const at = route.kind === "session" ? route : null;
+  const asked = at?.thread ?? null;
+  const known = session !== null && session.id === at?.id;
+  const fits = placement === "beside" && known && session.kind === "project_chat" && !at?.beside;
+  const alone = asked !== null && !fits && (placement !== "beside" || known) ? sessionPath(asked, at?.beside) : null;
+  useEffect(() => {
+    if (alone) navigate(alone, { replace: true });
+  }, [alone]);
+  const id = asked !== null && fits ? asked : null;
+  useEffect(() => {
+    if (!id) return;
+    const show = () => {
+      setTab("threads");
+      ask("show");
+    };
+    show();
+    // Its link pressed again, with the panel hidden or on another tab.
+    return onSamePlace(show);
+  }, [ask, id, setTab]);
+  const project = at?.id ?? null;
+  const back = useCallback(() => project && stepOut(sessionPath(project)), [project]);
+  // Back by any way: the list is as it was left, with focus on the thread's row.
+  const was = useRef(id);
+  useEffect(() => {
+    const left = was.current;
+    was.current = id;
+    if (left && !id) refocusWhenBack(() => document.querySelector<HTMLElement>(`[data-slot="project-threads"] a[href$="thread=${left}"]`));
+  }, [id]);
+  return { id, back };
+}
+
+/**
  * The chat workspace around a conversation (Warpcore U-09, chat workspace 01, 04 and 05): the
  * conversation, then its context panel.
  *
@@ -188,6 +234,7 @@ export function ChatWorkspace({ children }: { children: ReactNode }) {
   const beside = panel.placement === "beside";
   const state: ContextPanelState = sessionId === null ? "hidden" : beside ? panel.state : "hidden";
   const showing = sessionId !== null && (beside ? state === "open" : panel.open);
+  const thread = useThreadShown();
   const besideRoute = useShownBeside(sessionId);
   // Changes stood in the pane once: an address from then opens them in the panel.
   const oldChanges = besideRoute?.kind === "diff" ? besideRoute.id : null;
@@ -239,20 +286,22 @@ export function ChatWorkspace({ children }: { children: ReactNode }) {
 
   // Code needs more room than a list, so each keeps its own width.
   const wide = value === "changes";
-  const layout = useResizablePanesLayout({ id: wide ? "warpcore.changes" : "warpcore.context", panelIds: open ? ["chat", "context"] : ["chat"] });
+  const inThread = thread.id !== null && value === "threads";
+  const room = inThread ? "thread" : wide ? "changes" : "context";
+  const layout = useResizablePanesLayout({ id: `warpcore.${room}`, panelIds: open ? ["chat", "context"] : ["chat"] });
   const pane = useResizablePaneRef();
   const kept = layout.defaultLayout?.context;
-  const width = kept !== undefined ? `${kept}%` : wide ? "50%" : `${sizes.panel}px`;
-  const drawnFor = useRef(wide);
+  const width = kept !== undefined ? `${kept}%` : inThread ? `${sizes.thread}px` : wide ? "50%" : `${sizes.panel}px`;
+  const drawnFor = useRef(room);
   useEffect(() => {
-    if (drawnFor.current === wide) return;
-    drawnFor.current = wide;
+    if (drawnFor.current === room) return;
+    drawnFor.current = room;
     // A frame on: the pane still has the last tab's limits until then, and would stop at them.
     const next = requestAnimationFrame(() => pane.current?.resize(width));
     return () => cancelAnimationFrame(next);
     // Only the switch: a width saved meanwhile must not call it off.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pane, wide]);
+  }, [pane, room]);
 
   // Phone and short screen: the panel is the whole screen. Medium: a sheet from the side. A fold: its far half.
   const covers = widthClass === "compact" || short;
@@ -312,9 +361,23 @@ export function ChatWorkspace({ children }: { children: ReactNode }) {
         }
         toolbar={toolbar}
         foot={panelFoot}
-        flush={wide}
+        flush={wide || inThread}
       >
-        {body}
+        {value !== "threads" ? (
+          body
+        ) : (
+          <div className="relative h-full min-h-0">
+            {/* Under an open thread its list stays as it was left, for Back. */}
+            <div inert={inThread} className={inThread ? "invisible absolute inset-0 px-4 pt-2" : "h-full min-h-0"}>
+              {body}
+            </div>
+            {thread.id && sessionId && (
+              <Suspense fallback={null}>
+                <ThreadPane id={thread.id} project={sessionId} onBack={thread.back} />
+              </Suspense>
+            )}
+          </div>
+        )}
       </ContextPanel>
     </PanelSlotsProvider>
   );
@@ -417,7 +480,7 @@ export function ChatWorkspace({ children }: { children: ReactNode }) {
           {open && <ResizableHandle label="Resize the panel" withGrip />}
           {open && (
             // The conversation's 480 wins where both don't fit.
-            <ResizablePane id="context" panelRef={pane} defaultSize={width} minSize={`${sizes.min}px`} maxSize={wide ? undefined : `${sizes.max}px`}>
+            <ResizablePane id="context" panelRef={pane} defaultSize={width} minSize={`${sizes.min}px`} maxSize={room !== "context" ? undefined : `${sizes.max}px`}>
               {/* Edge to edge, as the drawings have it: its tabs right under the title row, its code up to the rule. */}
               <div className="h-full min-h-0 pt-1 [--c-app-frame-context-panel:100%]">{contextPanel}</div>
             </ResizablePane>

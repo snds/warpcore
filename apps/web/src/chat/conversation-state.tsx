@@ -66,6 +66,10 @@ export type ReplyAsk = { toolCallId: string; app: string; action: string; sends:
 export type ReplyWait = Extract<ReplyEvent, { type: "phase" }>["phase"];
 
 export type ConversationState = {
+  /** The chat this one stays on, whatever the address names: a thread beside its project's chat. Null: the address decides. */
+  keptId: string | null;
+  /** Where the reader was, kept while the room around the messages is drawn again. */
+  reading: { session: string | undefined; top: number; pinned: boolean };
   status: "loading" | "ready" | "signed-out" | "failed";
   sessions: Session[];
   session: Session | null;
@@ -215,6 +219,9 @@ export function useConversation() {
   return state;
 }
 
+/** The thread this is drawn in, when it is one beside its project's chat (`keptId`). */
+export const useKeptChat = () => useContext(ConversationContext)?.keptId ?? null;
+
 const wordsFor = (err: unknown) => (err instanceof ApiFailure ? err.message : err instanceof Offline ? "You're offline. Try again when you're back." : "That didn't go through. Check your connection and try again.");
 
 /**
@@ -247,14 +254,101 @@ async function readConversation(sessionId: string): Promise<[Session, Message[]]
   return [session, (list.at(-1)?.seq ?? 0) < session.lastSeq ? await api.messages(session) : list];
 }
 
-export function ConversationProvider({ children }: { children: ReactNode }) {
+/** What every chat on screen shares: the list of them, who can answer, what has been read, and today's cost. */
+function useShared() {
   const [status, setStatus] = useState<ConversationState["status"]>("loading");
   const [sessions, setSessions] = useState<Session[]>([]);
-  const [session, setSession] = useState<Session | null>(null);
-  const [messages, setMessages] = useState<Message[]>([]);
   const [aliases, setAliases] = useState<AliasInfo[]>([]);
   /** The server is still finding out who can answer. */
   const [looking, setLooking] = useState(false);
+  const [positions, setPositions] = useState<ReadPositions | null>(readPositions);
+  const [aliasChoice, setAliasChoice] = useState<string>(() => readAlias() ?? AUTO);
+  const [spend, setSpend] = useState<Spend | null>(null);
+  const [given, setGiven] = useState<ConversationState["given"]>({});
+  const [expired, setExpired] = useState(false);
+  const [unreadable, setUnreadable] = useState(false);
+  /** The list of chats has arrived. Until then there's nothing to open, and the start shows the address itself. */
+  const loaded = useRef(false);
+  /** The newest conversation as last seen, by the server's own clock, so a phone's clock can't confuse this. */
+  const seenNewest = useRef<{ id: string; updatedAt: string } | null>(null);
+
+  // Any request answered 401 once the app is open: the sign-in ran out (U-04). Before that, the start
+  // itself says so, as the signed-out screen. A reply this copy can't read is said as it happens.
+  useEffect(
+    () =>
+      onApiTrouble((trouble) => {
+        if (trouble === "unreadable") setUnreadable(true);
+        else if (loaded.current) setExpired(true);
+      }),
+    [],
+  );
+
+  const remember = useCallback((list: Session[], fromServer = true) => {
+    if (fromServer) {
+      void offline.keepSessions(list);
+      chatsArrived(list);
+    }
+    setSessions(list);
+    setPositions((current) => seen(list, current));
+    seenNewest.current = list[0] ? { id: list[0].id, updatedAt: list[0].updatedAt } : null;
+  }, []);
+
+  useEffect(() => {
+    if (positions) savePositions(positions);
+  }, [positions]);
+
+  const refreshSpend = useCallback(() => {
+    // Quiet when it fails: offline is normal, and the last figure stands until the next look.
+    void api.spend().then(setSpend, () => {});
+  }, []);
+
+  const refreshAliases = useCallback(async () => {
+    const now = await api.aliases().catch(() => null);
+    if (!now) return;
+    setAliases(now.aliases);
+    setLooking(now.looking ?? false);
+    if (!now.looking) void offline.keepAliases(now.aliases);
+  }, []);
+  // Asked again until it has finished looking: the app often opens before each agent has said it's signed in.
+  useEffect(() => {
+    if (!looking) return;
+    const timer = setInterval(() => void refreshAliases(), LOOKING_MS);
+    return () => clearInterval(timer);
+  }, [looking, refreshAliases]);
+
+  return { status, setStatus, sessions, setSessions, aliases, setAliases, looking, setLooking, positions, setPositions, aliasChoice, setAliasChoice, spend, setSpend, given, setGiven, expired, unreadable, loaded, seenNewest, remember, refreshSpend, refreshAliases };
+}
+type Shared = ReturnType<typeof useShared>;
+const SharedContext = createContext<Shared | null>(null);
+
+export function ConversationProvider({ children }: { children: ReactNode }) {
+  const shared = useShared();
+  const value = useChat(shared, null);
+  return (
+    <SharedContext.Provider value={shared}>
+      <ConversationContext.Provider value={value}>{children}</ConversationContext.Provider>
+    </SharedContext.Provider>
+  );
+}
+
+/**
+ * A second chat on screen: one of a project's threads, beside the project's own chat. What it shares with the app
+ * comes from the provider above. It never follows the address; `id` is the chat it keeps, so give it that as its key.
+ */
+export function ThreadProvider({ id, children }: { id: string; children: ReactNode }) {
+  const shared = useContext(SharedContext);
+  const app = useConversation();
+  if (!shared) throw new Error("ThreadProvider needs a ConversationProvider");
+  const value = useChat(shared, { id, app });
+  return <ConversationContext.Provider value={value}>{children}</ConversationContext.Provider>;
+}
+
+/** One chat. `kept`: the one it stays on, and the app's own around it. Without it, the chat the address names. */
+function useChat(shared: Shared, kept: { id: string; app: ConversationState } | null): ConversationState {
+  const { status, setStatus, sessions, setSessions, aliases, setAliases, looking, setLooking, positions, setPositions, aliasChoice, setAliasChoice, spend, setSpend, given, setGiven, expired, unreadable, loaded, seenNewest, remember, refreshSpend, refreshAliases } = shared;
+  const keptId = kept?.id ?? null;
+  const [session, setSession] = useState<Session | null>(null);
+  const [messages, setMessages] = useState<Message[]>([]);
   const [newPartition, setNewPartition] = useState<Partition>("personal");
   // The project a new chat is filed in once its first message creates it.
   const [newProjectId, setNewProjectId] = useState<string | null>(null);
@@ -265,21 +359,19 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const [newAdded, setNewAdded] = useState<readonly AddedTool[]>([]);
   const [offeredRepo, setOfferedRepo] = useState<TaskRepo | null>(null);
   const [handedTo, setHandedTo] = useState<string | null>(null);
-  const [positions, setPositions] = useState<ReadPositions | null>(readPositions);
   const [newMark, setNewMark] = useState<{ id: string; seq: number } | null>(null);
   const positionsNow = useRef(positions);
   positionsNow.current = positions;
   const newMarkedFor = useRef<string | null>(null);
-  const [aliasChoice, setAliasChoice] = useState<string>(() => readAlias() ?? AUTO);
-  const [spend, setSpend] = useState<Spend | null>(null);
   const [live, setLive] = useState<LiveReply | null>(null);
   const [draft, setDraftState] = useState(() => {
+    if (keptId) return readDraft(keptId);
     const route = currentRoute();
     return route.kind === "session" ? readDraft(route.id) : route.kind === "new" ? readDraft(NEW_DRAFT) : "";
   });
   // G9: another app's Ask puts its question, quoted, in the new chat's box, and files the chat in the project it names.
   useEffect(() => {
-    const search = takeAsk();
+    const search = keptId ? null : takeAsk();
     if (!search) return;
     void import("./ask-link")
       .then(async (m) => {
@@ -301,12 +393,10 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
         if (id) setNewProjectId(id);
       })
       .catch(() => {});
-  }, []);
+  }, [keptId]);
   const [failure, setFailure] = useState<{ message: string; signIn: boolean } | null>(null);
   const [elsewhere, setElsewhere] = useState<Session | null>(null);
   const [missing, setMissing] = useState<string | null>(null);
-  const [expired, setExpired] = useState(false);
-  const [unreadable, setUnreadable] = useState(false);
   const [waitingToSend, setWaitingToSend] = useState(false);
   const [takingBack, setTakingBack] = useState(false);
   /** Seen to the start, for the open conversation. Reset whenever another opens. */
@@ -315,29 +405,16 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const [putBack, setPutBack] = useState(0);
 
   const unfollow = useRef<(() => void) | null>(null);
-  /** The list of chats has arrived. Until then there's nothing to open, and the start shows the address itself. */
-  const loaded = useRef(false);
-  const openedId = useRef<string | null>(null);
+  const openedId = useRef<string | null>(keptId);
   /**
    * Chats archived from the list on its own screen while they were open (Warpcore 17). The history entry
    * behind `/chats` still points at one; Back to it opens a new chat in its place, not the archived one.
    */
   const leftBehind = useRef(new Set<string>());
-  /** The newest conversation as last seen, by the server's own clock, so a phone's clock can't confuse this. */
-  const seenNewest = useRef<{ id: string; updatedAt: string } | null>(null);
+  /** Where the reader was in this chat, for when the room around its messages is drawn again. */
+  const [reading] = useState<ConversationState["reading"]>(() => ({ session: undefined, top: 0, pinned: true }));
   const typed = useRef(draft);
   typed.current = draft;
-
-  // Any request answered 401 once the app is open: the sign-in ran out (U-04). Before that, the start
-  // itself says so, as the signed-out screen. A reply this copy can't read is said as it happens.
-  useEffect(
-    () =>
-      onApiTrouble((trouble) => {
-        if (trouble === "unreadable") setUnreadable(true);
-        else if (loaded.current) setExpired(true);
-      }),
-    [],
-  );
 
   // What a reload would cost here (shell/can-reload.ts). A reply picks up again after one, but text
   // arriving is no moment to pull the page away. A draft is saved as it's typed, so it only holds
@@ -345,16 +422,6 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   useReloadHold("a reply is being written", live !== null);
   useReloadHold("a message is waiting to send", waitingToSend);
   useEffect(() => holdReload(() => (typed.current && readDraft(openedId.current ?? NEW_DRAFT) !== typed.current ? "a draft isn't saved" : null)), []);
-
-  const remember = useCallback((list: Session[], fromServer = true) => {
-    if (fromServer) {
-      void offline.keepSessions(list);
-      chatsArrived(list);
-    }
-    setSessions(list);
-    setPositions((current) => seen(list, current));
-    seenNewest.current = list[0] ? { id: list[0].id, updatedAt: list[0].updatedAt } : null;
-  }, []);
 
   const setNotice = useCallback((message: string | null) => setFailure(message ? { message, signIn: false } : null), []);
   const fail = useCallback((err: unknown) => {
@@ -561,7 +628,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
         stop();
       };
     },
-    [reload, remember, setNotice, stopFollowing],
+    [reload, remember, setNotice, setSpend, stopFollowing],
   );
   followNow.current = follow;
 
@@ -660,6 +727,10 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   );
 
   useEffect(() => {
+    if (keptId) {
+      void show(keptId);
+      return stopFollowing;
+    }
     let cancelled = false;
     // On a slow link, waiting for the lists first cost a chat's opening a whole round trip.
     const opening = currentRoute();
@@ -719,9 +790,36 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   // this would have subscribed again, and that change of address would go unheard.
   const onRoute = useRef(() => {});
   onRoute.current = () => {
-    if (loaded.current) void showRoute();
+    if (!keptId && loaded.current) void showRoute();
   };
   useEffect(() => onRouteChange(() => onRoute.current()), []);
+
+  /** The list of chats again, and whether one that moved on elsewhere was gone to. */
+  const lookAround = useCallback(
+    async (returned: boolean): Promise<boolean> => {
+      const list = await api.sessions();
+      const newest = list[0];
+      const previous = seenNewest.current;
+      // Later, not just different: archiving or deleting the newest leaves an older one on top, which is no news.
+      const movedOn = Boolean(newest && newest.id !== openedId.current && (!previous || newest.updatedAt > previous.updatedAt));
+      remember(list);
+
+      // News from elsewhere belongs to Conversations. It doesn't pull anyone out of another place, or away from a thread being read.
+      const at = currentRoute();
+      if (!movedOn || !newest || !isChatRoute(at) || (at.kind === "session" && at.thread)) return false;
+      // Coming back to something that moved on elsewhere: go there, unless that would interrupt
+      // something. Back returns to where they were.
+      if (returned && !typed.current.trim() && !unfollow.current) {
+        const shown = show(newest.id);
+        goTo(sessionPath(newest.id), "push");
+        await shown;
+        return true;
+      }
+      setElsewhere(newest);
+      return false;
+    },
+    [remember, seenNewest, show],
+  );
 
   /**
    * Catches up with what other devices did. `returned` is someone coming back to the app: a phone may
@@ -731,25 +829,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     async (returned: boolean) => {
       // Mid-reply, on a screen in view, the stream is already the news.
       if (!returned && unfollow.current) return;
-      const list = await api.sessions();
-      const newest = list[0];
-      const previous = seenNewest.current;
-      // Later, not just different: archiving or deleting the newest leaves an older one on top, which is no news.
-      const movedOn = Boolean(newest && newest.id !== openedId.current && (!previous || newest.updatedAt > previous.updatedAt));
-      remember(list);
-
-      // News from elsewhere belongs to Conversations. It doesn't pull anyone out of another place.
-      if (movedOn && newest && isChatRoute(currentRoute())) {
-        // Coming back to something that moved on elsewhere: go there, unless that would interrupt
-        // something. Back returns to where they were.
-        if (returned && !typed.current.trim() && !unfollow.current) {
-          const shown = show(newest.id);
-          goTo(sessionPath(newest.id), "push");
-          await shown;
-          return;
-        }
-        setElsewhere(newest);
-      }
+      // The chat the address names keeps the list for them both.
+      if (!keptId && (await lookAround(returned))) return;
 
       const id = openedId.current;
       if (!id) return;
@@ -758,6 +839,13 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       } catch (err) {
         if (!(err instanceof ApiFailure && err.status === 404) || openedId.current !== id) throw err;
         // Deleted on another device.
+        if (keptId) {
+          openedId.current = null;
+          setSession(null);
+          setMessages([]);
+          setMissing(keptId);
+          return;
+        }
         showNew();
         goTo(NEW_PATH, "replace");
         setNotice("That conversation isn't here any more.");
@@ -774,27 +862,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
         setLive(null);
       }
     },
-    [follow, reload, remember, setNotice, show, showNew, stopFollowing],
+    [follow, keptId, lookAround, reload, setNotice, showNew, stopFollowing],
   );
-
-  const refreshSpend = useCallback(() => {
-    // Quiet when it fails: offline is normal, and the last figure stands until the next look.
-    void api.spend().then(setSpend, () => {});
-  }, []);
-
-  const refreshAliases = useCallback(async () => {
-    const now = await api.aliases().catch(() => null);
-    if (!now) return;
-    setAliases(now.aliases);
-    setLooking(now.looking ?? false);
-    if (!now.looking) void offline.keepAliases(now.aliases);
-  }, []);
-  // Asked again until it has finished looking: the app often opens before each agent has said it's signed in.
-  useEffect(() => {
-    if (!looking) return;
-    const timer = setInterval(() => void refreshAliases(), LOOKING_MS);
-    return () => clearInterval(timer);
-  }, [looking, refreshAliases]);
 
   // Threads, or other projects, will bring this chat something.
   const threadsAtWork = sessions.some((it) => (it.id === session?.id ? Boolean(it.waitingFor?.length) : session?.kind === "project_chat" && it.projectId === session.projectId && it.ask === "working"));
@@ -805,9 +874,12 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       const now = Date.now();
       if (now - last < RETURN_THROTTLE_MS) return;
       last = now;
-      refreshSpend();
-      // Someone may have signed in, or out, since.
-      void refreshAliases();
+      // The chat the address names asks for what they share.
+      if (!keptId) {
+        refreshSpend();
+        // Someone may have signed in, or out, since.
+        void refreshAliases();
+      }
       void catchUp(true).catch((err: unknown) => {
         // Offline is normal here, and the next look will do. An expired sign-in needs saying.
         if (err instanceof ApiFailure && err.status === 401) fail(err);
@@ -836,7 +908,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       offConnection();
       clearInterval(timer);
     };
-  }, [catchUp, fail, refreshAliases, refreshSpend, threadsAtWork]);
+  }, [catchUp, fail, keptId, refreshAliases, refreshSpend, threadsAtWork]);
 
   const startReply = useCallback(
     async (sessionId: string, chosen: string, resume = false, budgetId?: string) => {
@@ -864,11 +936,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       setNewMark(read > 0 && read < lastSeq ? { id: openId, seq: read } : null);
     }
     setPositions((current) => (current && (current[openId] ?? 0) >= lastSeq ? current : { ...current, [openId]: lastSeq }));
-  }, [openId, sessions]);
-
-  useEffect(() => {
-    if (positions) savePositions(positions);
-  }, [positions]);
+  }, [openId, sessions, setPositions]);
 
   const newAfter = newMark && newMark.id === openId ? newMark.seq : null;
   const unread = useMemo(() => new Set(positions ? sessions.filter((s) => isUnread(s, positions)).map((s) => s.id) : []), [positions, sessions]);
@@ -895,6 +963,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const sendWords = useCallback(async (typed: string, fromBox: boolean, about?: LineNote, comments?: string[]): Promise<boolean> => {
     const { content, replyTo: link } = outgoing(fromBox ? replyTo : null, typed.trim());
     if (!typed.trim() || !alias || live) return false;
+    // Its chat hasn't arrived, and these words are for no other.
+    if (keptId && !session) return false;
     // Nothing would arrive. The words stay in the box, where they can still be changed, until it would.
     if (!isOnline()) {
       if (fromBox) setWaitingToSend(true);
@@ -954,9 +1024,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       else fail(err);
     }
     return sent;
-  }, [alias, fail, live, newAdded, newExpert, newProjectId, partition, pickedBudget, remember, replyTo, repo, session, setNotice, startReply]);
+  }, [alias, fail, keptId, live, newAdded, newExpert, newProjectId, partition, pickedBudget, remember, replyTo, repo, session, setNotice, startReply]);
   // One question, answered from wherever it shows (coordination canvas): this chat's own, or a thread's.
-  const [given, setGiven] = useState<ConversationState["given"]>({});
   const [picked, setPicked] = useState<(Answering & { chat: string | null }) | null>(null);
   const [passedOver, setPassedOver] = useState<string | null>(null);
   const openQuestion = useMemo((): Answering | null => {
@@ -1004,7 +1073,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
         void api.sessions().then(remember, () => {});
       }
     },
-    [fail, follow, reload, remember, setNotice],
+    [fail, follow, reload, remember, setGiven, setNotice],
   );
   /** The box's words, to the question it's answering. False: there's none, and they're a message. */
   const sayAnswer = useCallback(async (): Promise<boolean> => {
@@ -1071,7 +1140,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     } catch (err) {
       fail(err);
     }
-  }, [alias, fail, live, session, startReply]);
+  }, [alias, fail, live, session, setAliasChoice, startReply]);
 
   /** A queue answer: the queue as it stands, and the message that went at once if nothing was answering. */
   const queued = useCallback(
@@ -1204,6 +1273,12 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     else setDraft([readDraft(NEW_DRAFT).trim(), asked].filter(Boolean).join("\n\n"));
   }, [alias, asked, live, sendWords, session, setDraft]);
 
+  /** An archived or deleted thread leaves the panel it's open in. */
+  const leaveThread = useCallback((sessionId: string) => {
+    const at = currentRoute();
+    if (at.kind === "session" && at.thread === sessionId) goTo(sessionPath(at.id), "replace");
+  }, []);
+
   const changeSession = useCallback(
     async (sessionId: string, change: UpdateSessionRequest, { stay = false }: { stay?: boolean } = {}) => {
       const fresh = await api.updateSession(sessionId, change);
@@ -1211,7 +1286,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       if (change.archived === true) {
         setSessions((list) => list.filter((s) => s.id !== sessionId));
         forgetLastChat(sessionId);
-        if (openedId.current === sessionId) {
+        leaveThread(sessionId);
+        if (openedId.current === sessionId && !keptId) {
           if (stay) {
             leftBehind.current.add(sessionId);
             showNew();
@@ -1225,7 +1301,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
         setSessions((list) => list.map((s) => (s.id === sessionId ? { ...fresh, replyState: s.replyState } : s)));
       }
     },
-    [remember, showNew, startNew],
+    [keptId, leaveThread, remember, setSessions, showNew, startNew],
   );
 
   const projectId = session ? (session.projectId ?? null) : newProjectId;
@@ -1286,15 +1362,16 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
         const { [sessionId]: _gone, ...rest } = current;
         return rest;
       });
-      if (openedId.current === sessionId) startNew();
+      leaveThread(sessionId);
+      if (openedId.current === sessionId && !keptId) startNew();
     },
-    [startNew],
+    [keptId, leaveThread, setPositions, setSessions, startNew],
   );
 
   const setAlias = useCallback((next: string) => {
     setAliasChoice(next);
     saveAlias(next);
-  }, []);
+  }, [setAliasChoice]);
 
   const refreshSessions = useCallback(async () => remember(await api.sessions()), [remember]);
 
@@ -1310,12 +1387,14 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const notice = failure?.message ?? null;
   const signInNeeded = failure?.signIn ?? false;
   const signInExpired = signInNeeded || expired;
-  const value = useMemo<ConversationState>(
-    () => ({ status, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, projectId, setProjectId, repo, setRepo, budgetId, setBudgetId, newExpert, setNewExpert, added, addTool, takeOutTool, offerRepo: setOfferedRepo, draftNew, handedOver, refreshMessages, unread, newAfter, aliasChoice: shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, modelCount: aliases.length, findingModels: looking && aliases.length === 0, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, answering, setAnswering, answerQuestion, given, takingBack, putBack, canRetry, canContinue, checklist, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, start, answer, askNew, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases }),
-    [status, sessions, session, messages, offered, aliases.length, looking, partition, projectId, setProjectId, repo, setRepo, budgetId, setBudgetId, newExpert, added, addTool, takeOutTool, draftNew, handedOver, refreshMessages, unread, newAfter, shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, elsewhere, missing, dismissElsewhere, waitingToSend, cancelWaiting, editLast, answering, setAnswering, answerQuestion, given, takingBack, putBack, canRetry, canContinue, checklist, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, start, answer, askNew, retry, stop, open, startNew, changeSession, deleteSession, refreshSessions, refreshAliases],
+  // A new chat is the app's to open, whichever chat asked for one.
+  const { app } = kept ?? {};
+  const own = { draftNew, askNew, open, startNew, elsewhere, dismissElsewhere };
+  const opens = app ? { ...app, elsewhere: null } : own;
+  return useMemo<ConversationState>(
+    () => ({ keptId, reading, status, sessions, session, messages, aliases: offered, partition, setPartition: setNewPartition, projectId, setProjectId, repo, setRepo, budgetId, setBudgetId, newExpert, setNewExpert, added, addTool, takeOutTool, offerRepo: setOfferedRepo, draftNew: opens.draftNew, handedOver, refreshMessages, unread, newAfter, aliasChoice: shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, modelCount: aliases.length, findingModels: looking && aliases.length === 0, elsewhere: opens.elsewhere, missing, dismissElsewhere: opens.dismissElsewhere, waitingToSend, cancelWaiting, editLast, answering, setAnswering, answerQuestion, given, takingBack, putBack, canRetry, canContinue, checklist, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, start, answer, askNew: opens.askNew, retry, stop, open: opens.open, startNew: opens.startNew, changeSession, deleteSession, refreshSessions, refreshAliases }),
+    [keptId, reading, status, sessions, session, messages, offered, aliases.length, looking, partition, projectId, setProjectId, repo, setRepo, budgetId, setBudgetId, newExpert, added, addTool, takeOutTool, opens.draftNew, handedOver, refreshMessages, unread, newAfter, shownChoice, alias, spend, refreshSpend, live, draft, replyTo, setReplyTo, notice, signInNeeded, signInExpired, unreadable, opens.elsewhere, missing, opens.dismissElsewhere, waitingToSend, cancelWaiting, editLast, answering, setAnswering, answerQuestion, given, takingBack, putBack, canRetry, canContinue, checklist, queue, queueDraft, removeQueued, sendQueuedNow, earlier, loadEarlier, setDraft, setAlias, send, start, answer, opens.askNew, retry, stop, opens.open, opens.startNew, changeSession, deleteSession, refreshSessions, refreshAliases],
   );
-
-  return <ConversationContext.Provider value={value}>{children}</ConversationContext.Provider>;
 }
 
 /**

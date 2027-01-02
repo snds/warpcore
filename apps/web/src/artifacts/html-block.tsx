@@ -1,5 +1,6 @@
 import { createContext, useContext, type MouseEvent, type ReactNode } from "react";
 import { ArtifactCard } from "@unicron/ui";
+import { useKeptChat } from "../chat/conversation-state";
 import { sessionPath } from "../chat/route";
 import { count, meta, counted } from "../shell/format";
 import { openBeside, useRoute } from "../shell/navigation";
@@ -46,13 +47,14 @@ export function HtmlBlock({ node, children }: { node: HastNode | undefined; chil
   const n = typeof node?.properties?.dataHtml === "number" ? node.properties.dataHtml : null;
   if (source === null || seq === null || n === null || !artifactOrigin()) return children;
   const at = `${seq}.${n}`;
-  const chat = route.kind === "session" ? route.id : null;
-  const shown = route.kind === "session" && route.beside?.kind === "page" && route.beside.seq === seq && route.beside.n === n;
+  const thread = useKeptChat();
+  const chat = thread ?? (route.kind === "session" ? route.id : null);
+  const shown = route.kind === "session" && (route.thread ?? null) === thread && route.beside?.kind === "page" && route.beside.seq === seq && route.beside.n === n;
   const open = (event: MouseEvent<HTMLElement>) => {
     // A press with a modifier keeps the link's own way: a new tab.
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
     event.preventDefault();
-    openBeside("page", at);
+    openBeside("page", at, thread);
   };
   return (
     <div data-testid="html-block" data-opens={`page:${at}`} className="w-full">
