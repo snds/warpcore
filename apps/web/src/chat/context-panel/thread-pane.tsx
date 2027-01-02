@@ -1,41 +1,57 @@
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, Icon, IconButton } from "@unicron/ui";
-import { navigate, openedFrom } from "../../shell/navigation";
+import { ThreadMadeProvider } from "../../projects/made-here";
+import { navigate, openedFrom, stepOut } from "../../shell/navigation";
 import { useChatTitleMenu } from "../chat-title-menu";
 import { Conversation } from "../conversation";
 import { ThreadProvider, useConversation } from "../conversation-state";
-import { ContextControlsProvider, useContextControls } from "../panel-state";
-import { sessionPath } from "../route";
+import { ContextControlsProvider, useContextControls, type ChangesAsked } from "../panel-state";
+import { sessionPath, type Beside } from "../route";
 import { UNTITLED_CHAT } from "../title";
 import { ChatTasksProvider } from "./data";
 
+// Over the window, with the first file opened.
+const FileLayer = lazy(() => import("./file-layer").then((m) => ({ default: m.FileLayer })));
+
 /**
  * One of a project's threads, in the panel beside the project's own chat (navigation canvas, A project to a thread and
- * back; Sean, 2027-01-01). Back is the list it came from, and the project's chat stays where it was.
+ * back; Sean, 2027-01-01). Back is the list it came from, and the project's chat stays where it was. `beside`: what it
+ * made or changed, open large over both.
  */
-export function ThreadPane({ id, project, onBack }: { id: string; /** The project's own chat. */ project: string; onBack: () => void }) {
+export function ThreadPane({ id, project, beside, onBack }: { id: string; /** The project's own chat. */ project: string; beside: Beside | null; onBack: () => void }) {
   return (
     <ThreadProvider key={id} id={id}>
-      <OwnWork id={id}>
-        <Thread id={id} project={project} onBack={onBack} />
+      <OwnWork id={id} project={project} over={beside !== null}>
+        <Thread id={id} project={project} beside={beside} onBack={onBack} />
       </OwnWork>
     </ThreadProvider>
   );
 }
 
 /** The thread's own work, and its own way to its changes: the panel around it is the project chat's. */
-function OwnWork({ id, children }: { id: string; children: ReactNode }) {
-  const { session } = useConversation();
+function OwnWork({ id, project, over, children }: { id: string; project: string; /** Something is open large already. */ over: boolean; children: ReactNode }) {
+  const { session, sessions } = useConversation();
   const controls = useContextControls();
-  const own = useMemo(() => ({ ...controls, tab: "threads" as const, showChanges: (task: string) => navigate(sessionPath(id, { kind: "diff", id: task })) }), [controls, id]);
+  const [changes, setChanges] = useState<ChangesAsked>({ taskId: null, path: null, n: 0 });
+  const showChanges = useCallback(
+    (task: string, path?: string) => {
+      setChanges((was) => ({ taskId: task, path: path ?? null, n: was.n + 1 }));
+      navigate(sessionPath(project, { kind: "diff", id: task }, id), { replace: over });
+    },
+    [id, over, project],
+  );
+  const own = useMemo(() => ({ ...controls, tab: "threads" as const, changes, showChanges }), [changes, controls, showChanges]);
+  const thread = session ?? sessions.find((it) => it.id === id) ?? { id, projectId: null, updatedAt: "" };
   return (
     <ContextControlsProvider value={own}>
-      <ChatTasksProvider sessionId={session?.id ?? null}>{children}</ChatTasksProvider>
+      <ChatTasksProvider sessionId={session?.id ?? null}>
+        <ThreadMadeProvider thread={thread}>{children}</ThreadMadeProvider>
+      </ChatTasksProvider>
     </ContextControlsProvider>
   );
 }
 
-function Thread({ id, project, onBack }: { id: string; project: string; onBack: () => void }) {
+function Thread({ id, project, beside, onBack }: { id: string; project: string; beside: Beside | null; onBack: () => void }) {
   const { session, sessions } = useConversation();
   const menu = useChatTitleMenu();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -44,6 +60,19 @@ function Thread({ id, project, onBack }: { id: string; project: string; onBack: 
   useEffect(() => {
     if (openedFrom(sessionPath(project))) heading.current?.focus({ preventScroll: true });
   }, [project]);
+  const more = menu && (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<IconButton icon="overflow-menu--horizontal" label="More" />} />
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem onClick={() => navigate(sessionPath(id))}>
+          <Icon name="maximize" />
+          Open full page
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        {menu.items}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
   return (
     <section
       aria-label={title}
@@ -55,24 +84,17 @@ function Thread({ id, project, onBack }: { id: string; project: string; onBack: 
         <h2 ref={heading} tabIndex={-1} className="min-w-0 flex-1 truncate type-ui-emphasis text-text-body outline-none">
           {title}
         </h2>
-        {menu && (
-          <DropdownMenu>
-            <DropdownMenuTrigger render={<IconButton icon="overflow-menu--horizontal" label="More" />} />
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={() => navigate(sessionPath(id))}>
-                <Icon name="maximize" />
-                Open full page
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              {menu.items}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
+        {more}
         {menu?.layers}
       </div>
       <div className="flex min-h-0 flex-1 flex-col pb-6">
         <Conversation />
       </div>
+      {beside && (
+        <Suspense fallback={null}>
+          <FileLayer id={id} project={project} beside={beside} title={title} menu={more} onClose={() => stepOut(sessionPath(project, null, id))} />
+        </Suspense>
+      )}
     </section>
   );
 }

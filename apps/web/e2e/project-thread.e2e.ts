@@ -15,14 +15,22 @@ const LOGIN = chat(2, "Move the login to passkeys", "", { projectId: PROJECT_ID,
 const MENUS = chat(3, "Shorter settings menus", "", { projectId: PROJECT_ID, kind: "conversation", lastSeq: 2 });
 const WORK = task(1, LOGIN, "Move the login to passkeys", "Move the login", { state: "working", projectId: PROJECT_ID, updatedAt: NOW });
 const message = (sessionId: string, seq: number, role: string, content: string, threads: object[] | null = null) => ({ id: `77777777-7777-4777-8777-${sessionId.slice(-4)}${String(seq).padStart(8, "0")}`, sessionId, seq, role, content, status: "complete", toolCalls: null, toolCallId: null, alias: null, model: null, routing: null, inputTokens: null, outputTokens: null, costUsd: null, sources: null, createdAt: NOW, threads });
+const NOTE = { id: "88888888-8888-4888-8888-000000000001", sessionId: LOGIN.id, projectId: PROJECT_ID, kind: "note", title: "Rollback steps", createdAt: NOW, updatedAt: NOW };
+const PAGE = "Here it is.\n\n```html\n<!doctype html><title>Sign-in flow</title><h1>Sign-in flow</h1>\n```";
+const NOTE_ID = "88888888-8888-4888-8888-000000000001";
+const MADE = [
+  { kind: "note", id: NOTE_ID, sessionId: LOGIN.id, title: "Rollback steps", text: "Turn the new route off.", at: NOW },
+  { kind: "page", sessionId: LOGIN.id, seq: 2, n: 1, title: "Sign-in flow", at: NOW },
+];
+const DIFF = "diff --git a/login.ts b/login.ts\nindex 1..2 100644\n--- a/login.ts\n+++ b/login.ts\n@@ -1 +1 @@\n-password\n+passkey\n";
 const started = (to: { id: string; title: string | null }) => ({ id: to.id, title: to.title, way: "started" });
 
-async function serve(page: Page, sent: { to: string; content: string }[] = []) {
+async function serve(page: Page, sent: { to: string; content: string }[] = [], made: object[] = []) {
   const rows = [OWN, LOGIN, MENUS].map(({ said: _said, ...row }) => row);
   const gone = new Set<string>();
   const messages: Record<string, unknown[]> = {
     [OWN.id]: [message(OWN.id, 1, "user", "Passkeys, please. And the settings menus are too tall."), message(OWN.id, 2, "assistant", "Those are two jobs, so each has its own thread.", [started(LOGIN), started(MENUS)])],
-    [LOGIN.id]: [message(LOGIN.id, 1, "user", "Move the login to passkeys."), message(LOGIN.id, 2, "assistant", "The old login stays on until each account has moved.")],
+    [LOGIN.id]: [message(LOGIN.id, 1, "user", "Move the login to passkeys."), message(LOGIN.id, 2, "assistant", made.length ? `The old login stays on until each account has moved. ${PAGE}` : "The old login stays on until each account has moved.")],
     [MENUS.id]: [message(MENUS.id, 1, "user", "Make the settings menus shorter."), message(MENUS.id, 2, "assistant", "They fit on a phone now.")],
   };
   await page.routeWebSocket("**/api/docs/sync", (ws) => void ws.close().catch(() => {}));
@@ -34,7 +42,9 @@ async function serve(page: Page, sent: { to: string; content: string }[] = []) {
     if (path === "/me") return json({ identity: { email: "dana@example.com", sub: "u1" } });
     if (path === "/sessions") return json({ sessions: url.searchParams.get("archived") === "true" ? [] : chats });
     if (path === "/projects") return json({ projects: [PROJECT] });
-    if (path === `/projects/${PROJECT_ID}/made`) return json({ items: [] });
+    if (path === `/projects/${PROJECT_ID}/made`) return json({ items: made });
+    if (path === `/docs/${NOTE_ID}`) return json({ ...NOTE, sessionTitle: LOGIN.title });
+    if (path === `/tasks/${WORK.id}/diff`) return json({ diff: DIFF, earlier: null });
     if (path === "/pulls") return json({ pulls: [] });
     if (path === "/aliases") return json({ aliases: [{ alias: "general", description: "Everyday", model: "ollama_chat/a", fallback: "anthropic/b" }] });
     if (path === "/spend") return json({ spend: { todayUsd: 1, capUsd: 10, warning: false, state: "ok", aliases: [] } });
@@ -61,7 +71,7 @@ async function serve(page: Page, sent: { to: string; content: string }[] = []) {
       }
       if (rest.startsWith("/messages")) return json({ messages: messages[found.id] ?? [] });
       if (rest === "/replies/active") return json({ reply: null });
-      if (rest === "/docs") return json({ docs: [] });
+      if (rest === "/docs") return json({ docs: made.length && found.id === LOGIN.id ? [NOTE] : [] });
       if (rest === "/tasks") return json({ tasks: found.id === LOGIN.id ? [WORK] : [], available: true });
     }
     return r.fulfill({ status: 404, json: { error: { code: "not_found", message: "No such route." } } });
@@ -143,6 +153,83 @@ test.describe("on a laptop", () => {
     await expect(listed(page, /Shorter settings menus/)).toHaveCount(0);
   });
 
+  test("a file opens large over both with its thread beside it; X is the thread, Back is the list", async ({ page }) => {
+    await serve(page, [], MADE);
+    await page.goto(`/c/${OWN.id}`);
+    await listed(page, /Move the login/).first().click();
+    const open = thread(page, LOGIN.title!);
+    const strip = open.getByRole("list", { name: `Made in ${LOGIN.title}` });
+    await strip.getByRole("link", { name: "Open Rollback steps" }).click();
+    await expect(page).toHaveURL(new RegExp(`/c/${OWN.id}\\?thread=${LOGIN.id}&beside=note:${NOTE_ID}$`));
+    const layer = page.getByRole("dialog", { name: "Rollback steps" });
+    await expect(layer.getByRole("heading", { name: "Rollback steps", level: 2 })).toBeFocused();
+    await expect(layer.getByText("1 of 2")).toBeVisible();
+    await expect(layer.getByText("The old login stays on until each account has moved.")).toBeVisible();
+    await expect(layer.getByRole("button", { name: "Previous file" })).toBeDisabled();
+    await layer.getByRole("button", { name: "Next file" }).click();
+    const next = page.getByRole("dialog", { name: "Sign-in flow" });
+    await expect(next.getByText("2 of 2")).toBeVisible();
+    const saving = page.waitForEvent("download");
+    await next.getByRole("button", { name: "Download" }).click();
+    expect((await saving).suggestedFilename()).toBe("Sign-in-flow.html");
+    // With the thread away, the X is still there.
+    await next.getByRole("button", { name: "Hide the thread" }).click();
+    await expect(next.getByRole("textbox", { name: "Message" })).toHaveCount(0);
+    await next.getByRole("button", { name: "Show the thread" }).click();
+    await next.getByRole("textbox", { name: "Message" }).fill("Half a thought");
+    await next.getByRole("button", { name: "Close", exact: true }).click();
+    // However many files were looked at, the X is one step.
+    await expect(page).toHaveURL(new RegExp(`/c/${OWN.id}\\?thread=${LOGIN.id}$`));
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(open.getByRole("textbox", { name: "Message" })).toHaveValue("Half a thought");
+    await expect(strip.getByRole("link", { name: "Open Sign-in flow" })).toBeFocused();
+    await open.getByRole("button", { name: "Back to threads" }).click();
+    await expect(listed(page, /Move the login/).first()).toBeFocused();
+  });
+
+  test("a file pressed in the list opens over its thread; Escape leaves the thread, then Back the list", async ({ page }) => {
+    await serve(page, [], MADE);
+    await page.goto(`/c/${OWN.id}`);
+    await page.locator(`[data-slot="project-threads"] [role="list"][aria-label="Made in ${LOGIN.title}"]`).getByRole("link", { name: "Open Sign-in flow" }).click();
+    await expect(page.getByRole("dialog", { name: "Sign-in flow" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(thread(page, LOGIN.title!)).toBeVisible();
+    await thread(page, LOGIN.title!).getByRole("button", { name: "Back to threads" }).click();
+    await expect(page).toHaveURL(new RegExp(`/c/${OWN.id}$`));
+    await expect(listed(page, /Move the login/).first()).toBeVisible();
+  });
+
+  test("a note can be written in there: Escape closes the editor's menu first, then the file", async ({ page }) => {
+    await serve(page, [], MADE);
+    await page.goto(`/c/${OWN.id}?thread=${LOGIN.id}&beside=note:${NOTE_ID}`);
+    const layer = page.getByRole("dialog", { name: "Rollback steps" });
+    await layer.locator('[contenteditable="true"]').click();
+    await page.keyboard.type("Hello ");
+    await page.keyboard.type("/");
+    await expect(page.getByText("Top-level heading", { exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByText("Top-level heading", { exact: true })).toHaveCount(0);
+    await page.keyboard.press("Shift+Home");
+    await page.getByRole("button", { name: /bold/i }).click();
+    await expect(layer.locator("strong")).toHaveText("Hello /");
+    await layer.getByRole("button", { name: "Note actions" }).click();
+    await page.getByRole("menuitem", { name: "See changes" }).click();
+    await expect(layer.locator('[data-part="changes-panel"]')).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  test("its changes open large too, from their address", async ({ page }) => {
+    await serve(page);
+    await page.goto(`/c/${OWN.id}?thread=${LOGIN.id}&beside=diff:${WORK.id}`);
+    const layer = page.getByRole("dialog", { name: WORK.title });
+    await expect(layer.getByText("passkey", { exact: true })).toBeVisible();
+    await expect(layer.getByRole("button", { name: "Next file" })).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(page).toHaveURL(new RegExp(`/c/${OWN.id}\\?thread=${LOGIN.id}$`));
+  });
+
   test("with the window too narrow for both, the thread has it", async ({ page }) => {
     await serve(page);
     await page.goto(`/c/${OWN.id}?thread=${LOGIN.id}`);
@@ -162,6 +249,19 @@ test.describe("on a laptop", () => {
       await expectNoBlockingViolations(page);
       await page.screenshot({ path: info.outputPath("thread.png") });
     });
+
+    for (const file of [`note:${NOTE_ID}`, "page:2.1", `diff:${WORK.id}`]) {
+      test(`a large file has no blocking violations, ${theme}, ${file.split(":")[0]}`, async ({ page }, info) => {
+        await page.addInitScript((t) => localStorage.setItem("warpcore.theme", t), theme);
+        await serve(page, [], MADE);
+        await page.goto(`/c/${OWN.id}?thread=${LOGIN.id}&beside=${file}`);
+        const layer = page.getByRole("dialog");
+        await expect(layer.getByText("The old login stays on until each account has moved.")).toBeVisible();
+        await expect(layer.getByRole("button", { name: "Download" })).toBeVisible();
+        await expectNoBlockingViolations(page);
+        await page.screenshot({ path: info.outputPath("file.png") });
+      });
+    }
   }
 });
 

@@ -331,7 +331,7 @@ export function TaskDetail({ taskId, layout, auto = false }: { taskId: string; l
   const chatId = task?.sessionId ?? null;
   const openChat = () => chatId && navigate(sessionPath(chatId));
   // Stopped and Failed start again in a new chat, with the same words in its box and the same repo.
-  const { draftNew } = useConversation();
+  const { draftNew, keptId } = useConversation();
   const renew = () => task && draftNew(task.instructions, task.repo);
   // An ended task can go for good (visual QA, 2026-11-29: a reminder made as a task had no way out).
   const [deleteAsk, setDeleteAsk] = useState(false);
@@ -527,7 +527,7 @@ export function TaskDetail({ taskId, layout, auto = false }: { taskId: string; l
         }
         end={
           proposal ? (
-            <FloatButton size="l" kind="primary" icon="arrow--right" label="Review changes" onClick={() => openBeside("diff", task.id)} />
+            <FloatButton size="l" kind="primary" icon="arrow--right" label="Review changes" onClick={() => openBeside("diff", task.id, keptId)} />
           ) : renewable ? (
             <FloatButton size="l" kind="primary" icon="renew" label="Try again" onClick={renew} />
           ) : undefined

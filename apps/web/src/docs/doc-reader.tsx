@@ -1,5 +1,6 @@
+import { createPortal } from "react-dom";
 import { lazy, Suspense, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { AdaptiveMenu, AdaptiveMenuItem, AppFrameInset, AppFramePageHead, EmptyState, FloatButton, Tabs, TabsList, TabsTrigger, useAppFrame } from "@unicron/ui";
+import { AdaptiveMenu, AdaptiveMenuItem, AppFrameInset, AppFramePageHead, EmptyState, FloatButton, IconButton, Tabs, TabsList, TabsTrigger, useAppFrame } from "@unicron/ui";
 import type { Doc, DocKind, LibraryItem, UpdateDocRequest } from "@warpcore/contracts";
 import type { DocHandle, EditorMount, SyncState } from "../canvas/canvas-editor";
 import type { CommentsLayout, CommentsReport } from "../canvas/comments-dock";
@@ -12,6 +13,7 @@ import { UNTITLED } from "../chat/title";
 import { DetailChrome } from "../shell/detail-chrome";
 import { clockTime, markCount, meta } from "../shell/format";
 import { goBack, navigate, useRoute } from "../shell/navigation";
+import { saveFile } from "../shell/save-file";
 import { useViewer } from "../shell/status";
 import { useToast } from "../shell/toasts";
 import { DeleteDocLayer, RenameDocLayer } from "./doc-layers";
@@ -92,15 +94,17 @@ const isDark = () => document.documentElement.classList.contains("dark");
  * - The overflow menu holds Rename (a question-size form), Add to message (a note), Open chat and
  *   Delete (a ConfirmDialog). A canvas's comments stand beside the text when the reader has 880 px,
  *   else docked under it (U-18).
+ * - `large`: over the window, with its thread beside it. The layer's head holds its actions (`actionsAt`), and its
+ *   menu leads to what changed. `onDoc` hears its new name; `onGone`, that it was deleted.
  */
-export function DocReader({ docId, layout }: { docId: string; layout: "page" | "beside" }) {
+export function DocReader({ docId, layout, actionsAt, onDoc, onGone }: { docId: string; layout: "page" | "beside" | "large"; actionsAt?: HTMLElement | null; onDoc?: (doc: Doc) => void; onGone?: () => void }) {
   const route = useRoute();
   const { phone } = useAppFrame();
   const { session, sessions, draft, setDraft, open } = useConversation();
   const viewer = useViewer();
   const reloadList = useContext(DocsListsReload);
   // The chat the address names: `/docs/<id>?chat=`, or the chat this stands beside.
-  const chat = route.kind === "doc" ? route.chat : route.kind === "session" ? route.id : null;
+  const chat = route.kind === "doc" ? route.chat : route.kind === "session" ? (route.thread ?? route.id) : null;
   const [found, setFound] = useState<Found>({ state: "looking" });
   const [sync, setSync] = useState<SyncState>("connecting");
   const [comments, setComments] = useState<CommentsReport | null>(null);
@@ -179,6 +183,7 @@ export function DocReader({ docId, layout }: { docId: string; layout: "page" | "
   useEffect(() => look(), [look]);
 
   const page = layout === "page";
+  const large = layout === "large";
   const phonePage = page && phone;
   const leave = () => (page ? goBack(DOCS_PATH) : goBack(chat ? sessionPath(chat) : "/"));
   const backLabel = page ? "Back to Library" : "Back to the chat";
@@ -265,12 +270,19 @@ export function DocReader({ docId, layout }: { docId: string; layout: "page" | "
   const removed = () => {
     reloadList?.();
     if (page) navigate(DOCS_PATH, { replace: true });
+    else if (onGone) onGone();
     else leave();
   };
 
   const size = phonePage ? "l" : "m";
+  const menuLabel = `${words.overline} actions`;
   const menu = (
-    <AdaptiveMenu title={`${words.overline} actions`} align="end" trigger={<FloatButton size={size} icon="overflow-menu--horizontal" label={`${words.overline} actions`} />}>
+    <AdaptiveMenu title={menuLabel} align="end" trigger={large ? <IconButton icon="overflow-menu--horizontal" label={menuLabel} /> : <FloatButton size={size} icon="overflow-menu--horizontal" label={menuLabel} />}>
+      {large && (
+        <AdaptiveMenuItem icon={view === "doc" ? "compare" : "document"} onSelect={() => setView(view === "doc" ? "changes" : "doc")}>
+          {view === "doc" ? "See changes" : `See the ${words.one}`}
+        </AdaptiveMenuItem>
+      )}
       <AdaptiveMenuItem icon="edit" onSelect={() => setRenaming(true)}>
         Rename
       </AdaptiveMenuItem>
@@ -279,7 +291,7 @@ export function DocReader({ docId, layout }: { docId: string; layout: "page" | "
           Add to message
         </AdaptiveMenuItem>
       )}
-      {doc.sessionId && (
+      {doc.sessionId && !large && (
         <AdaptiveMenuItem icon="chat" onSelect={() => navigate(sessionPath(doc.sessionId!))}>
           Open chat
         </AdaptiveMenuItem>
@@ -319,7 +331,18 @@ export function DocReader({ docId, layout }: { docId: string; layout: "page" | "
   );
 
   // Beside a chat the pane draws the head (overline, title, Close): the reader keeps only its actions.
-  const head = !page ? (
+  const download = () => void handle.current?.toMarkdown().then((text) => saveFile(doc.title, "md", text));
+  const head = large ? (
+    actionsAt &&
+    createPortal(
+      <>
+        {commentsButton}
+        <IconButton icon="download" label="Download" onClick={download} />
+        {menu}
+      </>,
+      actionsAt,
+    )
+  ) : !page ? (
     <div data-part="actions" className="flex justify-end pb-2">
       {actions}
     </div>
@@ -339,7 +362,7 @@ export function DocReader({ docId, layout }: { docId: string; layout: "page" | "
           {menu}
         </>,
       )}
-      <Column phone={phonePage} page={page} measure={box.measure} data-doc={doc.id} data-layout={layout} data-editing={editable || undefined}>
+      <Column phone={phonePage} page={page} large={large} measure={box.measure} data-doc={doc.id} data-layout={layout} data-editing={editable || undefined}>
         <div className={READING}>
         {head}
         {problem && (
@@ -349,7 +372,7 @@ export function DocReader({ docId, layout }: { docId: string; layout: "page" | "
             </p>
           </AppFrameInset>
         )}
-        <div className="pb-2">
+        {!large && <div className="pb-2">
           <AppFrameInset>
           <Tabs value={view} onValueChange={(next) => setView(next === "changes" ? "changes" : "doc")}>
             <TabsList aria-label={words.overline} size="fill">
@@ -358,7 +381,7 @@ export function DocReader({ docId, layout }: { docId: string; layout: "page" | "
             </TabsList>
           </Tabs>
           </AppFrameInset>
-        </div>
+        </div>}
         </div>
         <div data-part="text" className={view === "doc" ? "contents" : "hidden"}>
           <Suspense fallback={<DocOpening />}>
@@ -382,6 +405,7 @@ export function DocReader({ docId, layout }: { docId: string; layout: "page" | "
         onOpenChange={setRenaming}
         onRenamed={(next) => {
           setFound({ ...found, doc: next });
+          onDoc?.(next);
           reloadList?.();
         }}
       />
@@ -391,7 +415,7 @@ export function DocReader({ docId, layout }: { docId: string; layout: "page" | "
 }
 
 /** A doc's own measure: from the column's start, no wider than its text reads well. */
-const READING = "w-full max-w-(--c-docs-reading) px-(--page-gutter)";
+const READING = "mx-(--doc-centre) w-full max-w-(--c-docs-reading) px-(--page-gutter)";
 
 /**
  * The reader's box. On a phone the page's column scrolls, under the floating chrome, with the 16 the
@@ -401,12 +425,13 @@ const READING = "w-full max-w-(--c-docs-reading) px-(--page-gutter)";
 function Column({
   phone,
   page,
+  large,
   measure,
   children,
   ...rest
-}: { phone: boolean; page?: boolean; measure?: (el: HTMLElement | null) => void; children: ReactNode } & Record<`data-${string}`, unknown>) {
+}: { phone: boolean; page?: boolean; large?: boolean; measure?: (el: HTMLElement | null) => void; children: ReactNode } & Record<`data-${string}`, unknown>) {
   return (
-    <div {...rest} ref={measure} className={phone ? "flex flex-col pb-6" : `flex min-h-0 w-full min-w-0 flex-1 flex-col ${page ? "pt-(--page-top)" : "[--page-gutter:--spacing(3)]"}`}>
+    <div {...rest} ref={measure} className={phone ? "flex flex-col pb-6" : `flex min-h-0 w-full min-w-0 flex-1 flex-col ${page ? "pt-(--page-top)" : large ? "pt-6 [--doc-centre:auto] [--page-gutter:--spacing(6)]" : "[--page-gutter:--spacing(3)]"}`}>
       {children}
     </div>
   );

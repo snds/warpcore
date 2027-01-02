@@ -1,0 +1,6 @@
+/* Unicron gap: no dialog for a file with its thread beside it, edge to edge. These are the dialog's own knobs. */
+[data-file-layer] {
+  --c-dialog-margin: calc(var(--spacing) * 10);
+  --c-dialog-padding: 0px;
+  --c-dialog-padding-top: 0px;
+}

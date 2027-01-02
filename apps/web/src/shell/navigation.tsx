@@ -134,10 +134,10 @@ export function registerBesidePane(open: (request: BesideRequest) => boolean): (
 export function openBeside(kind: BesideKind, id: string, thread: string | null = null): boolean {
   const route = routeFor(window.location.pathname, window.location.search);
   const chat = route.kind === "session" ? route.id : null;
-  // A thread in the panel has no room beside it, so what it made opens with the thread as its chat.
+  // From a thread beside its project's chat: large, over both. Another one while it's open takes its place.
   const beside = thread ? besideFor(kind, id) : null;
   if (thread && beside) {
-    navigate(sessionPath(thread, beside));
+    navigate(chat ? sessionPath(chat, beside, thread) : sessionPath(thread, beside), { replace: route.kind === "session" && route.thread === thread && route.beside !== null });
     return true;
   }
   if (pane?.({ kind, id, chat })) return true;
@@ -158,7 +158,8 @@ function inAppLink(event: MouseEvent): HTMLAnchorElement | null {
 /**
  * The tabs and the spend status are real links, so they can be opened in a new tab, copied and
  * read as places. A plain click on one moves inside the app instead of loading the page again.
- * A link with `data-from` names the place it stands in, for the next screen's Back arrow.
+ * A link with `data-from` names the place it stands in, for the next screen's Back arrow. One with `data-instead`
+ * takes the open place's own step on the history.
  */
 export function useInAppLinks() {
   useEffect(() => {
@@ -166,7 +167,7 @@ export function useInAppLinks() {
       const link = inAppLink(event);
       if (!link) return;
       event.preventDefault();
-      navigate(`${link.pathname}${link.search}`, { from: link.dataset.from });
+      navigate(`${link.pathname}${link.search}`, { from: link.dataset.from, replace: link.dataset.instead !== undefined });
     };
     document.addEventListener("click", onClick);
     return () => document.removeEventListener("click", onClick);

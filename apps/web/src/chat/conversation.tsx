@@ -33,7 +33,7 @@ import {
 import { openSettings } from "../settings/open-settings";
 import { refocusIfLost, refocusSoon } from "../shell/focus";
 import { LoadingRows } from "../shell/focus-frame";
-import { useContextControls, useListPanel } from "./panel-state";
+import { chatPlace, useContextControls, useListPanel } from "./panel-state";
 import { ChatFacts, ModelPicker, NewChatChoices, WhoAnswersSheet } from "./model-picker";
 import { api, wordsFor } from "./api";
 import { DOC_WORDS } from "../canvas/canvases";
@@ -100,6 +100,7 @@ const AppAsk = lazy(() => import("./app-ask").then((m) => ({ default: m.AppAsk }
 const ChatSheet = lazy(() => import("./chat-sheet").then((m) => ({ default: m.ChatSheet })));
 const ChatDetailsSheet = lazy(() => import("./chat-sheet").then((m) => ({ default: m.ChatDetailsSheet })));
 
+const MadeAtEnd = lazy(() => import("../projects/made-here").then((m) => ({ default: m.MadeAtEnd })));
 const ThreadAsks = lazy(() => import("./project-ask").then((m) => ({ default: m.ThreadAsks })));
 const FactoryStepAsk = lazy(() => import("./factory-card").then((m) => ({ default: m.FactoryStepAsk })));
 const ThreadQuestion = lazy(() => import("./question-card").then((m) => ({ default: m.ThreadQuestion })));
@@ -810,6 +811,11 @@ function MessageList({ stopping }: { stopping: boolean }) {
           </Suspense>
         )}
         {live && <LiveMessage live={live} stopping={stopping} />}
+        {session && chatPlace(session) === "thread" && (
+          <Suspense fallback={null}>
+            <MadeAtEnd key={session.id} thread={session} title={session.title?.trim() || UNTITLED_CHAT} />
+          </Suspense>
+        )}
         {pressed && (
           <MessageMenu
             message={pressed}
