@@ -1,5 +1,5 @@
 import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
-import { Button, buttonVariants, DropdownMenuItem, EmptyState, Icon, IconTile, ListRow, SectionHeader, useAppFrame, type IconName } from "@unicron/ui";
+import { Button, buttonVariants, DropdownMenuItem, EmptyState, Icon, IconTile, ListRow, SectionHeader, StatusOrb, useAppFrame, type IconName } from "@unicron/ui";
 import { useOpenCreate } from "../shell/create";
 import { navigate } from "../shell/navigation";
 import { forgetTask } from "../tasks/tasks-state";
@@ -7,7 +7,7 @@ import { isJustAnswered, isTaskEnded, type AutomationRun, type Project, type Ses
 import { momentWords } from "../automations/words";
 import { meta } from "../shell/format";
 import { api } from "../chat/api";
-import { sessionPath, settingsPath, taskPath, taskReviewPath } from "../chat/route";
+import { sessionPath, settingsPath, taskPath, taskReviewPath, TASKS_PATH } from "../chat/route";
 import { UNTITLED_CHAT } from "../chat/title";
 import { onThisComputer } from "../shell/projects";
 import { useViewer } from "../shell/status";
@@ -191,9 +191,18 @@ export function HomeBoard({
   // (Sean, 2026-11-29: a Home holding only Done work showed no suggestions).
   const quiet = needs.length + reminders.length + asking.length + grouped.working.length + grouped.coming.length === 0;
 
+  // The way to the Board (navigation canvas, call 4), once, on the first group there is.
+  const openBoard = (
+    <Button variant="ghost" size="sm" onClick={() => navigate(TASKS_PATH)}>
+      Open Board
+    </Button>
+  );
+  const waiting = needs.length + reminders.length + asking.length > 0;
+  const working = grouped.working.length > 0;
+
   const done = grouped.done.length > 0 && (
     <section aria-label="Done">
-      <SectionHeader collapsible title="Done" open={doneOpen} onOpenChange={setDoneOpen} level={2}>
+      <SectionHeader collapsible title="Done" open={doneOpen} onOpenChange={setDoneOpen} level={2} action={quiet ? openBoard : undefined}>
         <div role="list" aria-label="Done" className="row-group">
           {grouped.done.map((task) => rowOf(task, "done"))}
         </div>
@@ -239,8 +248,8 @@ export function HomeBoard({
 
   return (
     <section aria-label="All work" className="flex flex-col gap-6">
-      {needs.length + reminders.length + asking.length > 0 && (
-        <RowGroup label="Needs you" title="Needs you">
+      {waiting && (
+        <RowGroup label="Needs you" title="Needs you" action={openBoard}>
           {reminders.map((run) => (
             <ReminderRow key={run.id} run={run} onDone={onReminderDone} />
           ))}
@@ -273,7 +282,7 @@ export function HomeBoard({
               href={phone ? sessionPath(chat.id) : undefined}
               title={chat.title?.trim() || UNTITLED_CHAT}
               meta={meta(nameOf(chat.projectId), "has a question for you")}
-              leading={<Icon name="warning--alt" label="Needs you" />}
+              leading={<StatusOrb state="needs-you" size="sm" />}
               action={
                 phone ? (
                   <RowChevron />
@@ -289,8 +298,8 @@ export function HomeBoard({
         </RowGroup>
       )}
 
-      {grouped.working.length > 0 && (
-        <RowGroup label="Working" title="Working">
+      {working && (
+        <RowGroup label="Working" title="Working" action={waiting ? undefined : openBoard}>
           {grouped.working.map((task) => rowOf(task, "working"))}
         </RowGroup>
       )}
@@ -300,7 +309,7 @@ export function HomeBoard({
       {setup}
 
       {grouped.coming.length > 0 && (
-        <RowGroup label="Coming up" title="Coming up">
+        <RowGroup label="Coming up" title="Coming up" action={waiting || working ? undefined : openBoard}>
           {grouped.coming.map((task) => rowOf(task, "coming"))}
         </RowGroup>
       )}

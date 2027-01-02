@@ -12,7 +12,7 @@ describe("the groups Home and the Board share (design check decision 3)", () => 
   });
 
   it("puts every state in one of them, and failed work in Needs you", () => {
-    const where: Record<TaskRunState, string> = { planned: "coming", queued: "working", thinking: "working", working: "working", paused: "working", needs_you: "needs", failed: "needs", stopped: "done", done: "done" };
+    const where: Record<TaskRunState, string> = { planned: "coming", queued: "coming", thinking: "working", working: "working", paused: "working", needs_you: "needs", failed: "needs", stopped: "done", done: "done" };
     for (const [state, group] of Object.entries(where)) expect(workGroupOf({ state: state as TaskRunState })).toBe(group);
   });
 
@@ -20,7 +20,8 @@ describe("the groups Home and the Board share (design check decision 3)", () => 
 
   it("sorts Most urgent by the longest wait, with changes to look over last", () => {
     expect(titles(groupWork(MIX).needs)).toEqual(["Failed early", "Asked late", "Review new", "Review old"]);
-    expect(titles(groupWork(MIX).working)).toEqual(["A", "B"]);
+    expect(titles(groupWork(MIX).working)).toEqual(["B"]);
+    expect(titles(groupWork(MIX).coming)).toEqual(["A"]);
   });
 
   it("sorts by the newest change, or by name, inside the groups", () => {
