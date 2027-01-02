@@ -181,3 +181,24 @@ describe("failed work on Home (design check decision 3)", () => {
     expect(screen.queryByRole("link", { name: "Reply" })).toBeNull();
   });
 });
+
+describe("the way to the Board from Home (navigation canvas, call 4)", () => {
+  const open = () => screen.getAllByRole("button", { name: "Open Board" });
+
+  it("stands once, on the first group there is", () => {
+    render(<HomeBoard tasks={[{ ...doneTask, state: "working" }, { ...doneTask, id: "22222222-2222-4222-8222-222222222202", state: "queued" }]} projects={[]} />);
+    expect(open()).toHaveLength(1);
+    expect(within(screen.getByRole("region", { name: "Working" })).getByRole("button", { name: "Open Board" })).toBeTruthy();
+    expect(within(screen.getByRole("list", { name: "Coming up" })).getAllByRole("listitem")).toHaveLength(1);
+    fireEvent.click(open()[0]!);
+    expect(window.location.pathname).toBe("/tasks");
+  });
+
+  it("stands on Done when only Done work is left, and isn't there with no work at all", () => {
+    render(<HomeBoard tasks={[doneTask]} projects={[]} />);
+    expect(open()).toHaveLength(1);
+    cleanup();
+    render(<HomeBoard tasks={[]} projects={[]} />);
+    expect(screen.queryByRole("button", { name: "Open Board" })).toBeNull();
+  });
+});

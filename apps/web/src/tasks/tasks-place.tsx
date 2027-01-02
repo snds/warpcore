@@ -27,23 +27,13 @@ import { useProjects } from "../shell/projects";
 import { ALL_PROJECTS, BoardBar } from "./board-bar";
 import { wordsFor } from "./task-block";
 import { CancelTaskAsk, DeleteTaskAsk } from "./task-cancel";
-import { BoardRow } from "./board-row";
+import { BoardRow, ChatQuestionOnBoard } from "./board-row";
 import { TryAgain } from "./try-again";
 import { groupWork, WORK_GROUPS, type WorkSort } from "./work-groups";
-import { forgetTask, oldestFirst, TASKS_CAP, useNeedsYou } from "./tasks-state";
+import { forgetTask, TASKS_CAP, useNeedsYou } from "./tasks-state";
 
 /** Every task of every project, or one project's (the Board's filter). */
-export const inProject = (project: string, task: Pick<TaskView, "projectId">) => project === ALL_PROJECTS || task.projectId === project;
-
-/**
- * What needs the person first, the one that has waited longest at the top (as the shell's needs-you
- * block picks it), then the rest, newest change first: a project's own list, which has groups of its own.
- */
-export function orderTasks(tasks: TaskView[]): TaskView[] {
-  const waiting = oldestFirst(tasks.filter((t) => t.state === "needs_you"));
-  const rest = tasks.filter((t) => t.state !== "needs_you").sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id.localeCompare(a.id));
-  return [...waiting, ...rest];
-}
+export const inProject = (project: string, task: { projectId: string | null }) => project === ALL_PROJECTS || task.projectId === project;
 
 /** Stop works on anything that hasn't ended or isn't merely planned. */
 const stoppable = (task: TaskView) => !isTaskEnded(task.state) && task.state !== "planned";
@@ -85,7 +75,9 @@ export function TasksPlace({ read, project, onProject, sort, onSort, selectedId 
   const all = read.tasks;
   const capped = (all?.length ?? 0) >= TASKS_CAP;
   const grouped = groupWork((all ?? []).filter((task) => inProject(project, task)), sort);
-  const groups = WORK_GROUPS.map((it) => ({ ...it, tasks: grouped[it.group] })).filter((it) => it.tasks.length > 0);
+  // Questions asked in a chat, which no work holds: Home lists them under Needs you, and so does this.
+  const asking = sessions.filter((chat) => chat.asking && !chat.archivedAt && inProject(project, chat));
+  const groups = WORK_GROUPS.map((it) => ({ ...it, tasks: grouped[it.group], chats: it.group === "needs" ? asking : [] })).filter((it) => it.tasks.length + it.chats.length > 0);
   const loading = all === null && !read.failed;
   const retry = () => void read.load();
 
@@ -108,7 +100,7 @@ export function TasksPlace({ read, project, onProject, sort, onSort, selectedId 
   };
 
   // EmptyState keeps its own 16 from the column's edge, so it stands in the section as it is.
-  if (all !== null && all.length === 0 && !read.failed)
+  if (all !== null && all.length === 0 && !sessions.some((chat) => chat.asking && !chat.archivedAt) && !read.failed)
     return (
       <section aria-label="Board">
         <EmptyState
@@ -262,14 +254,18 @@ export function TasksPlace({ read, project, onProject, sort, onSort, selectedId 
         </AppFrameInset>
       ) : groups.length > 0 ? (
         <div className={phone ? "flex flex-col gap-4" : "flex flex-col gap-2"}>
-          {groups.map(({ group, title, tasks }) => {
+          {groups.map(({ group, title, tasks, chats }) => {
             const list = (
               // A phone's groups are rounded cards (page review, Board on a phone).
               <div role="list" aria-label={title} className={phone ? "mx-4 row-group" : "row-group"}>
+                {chats.map((chat) => (
+                  <ChatQuestionOnBoard key={chat.id} chat={chat} project={nameOf(chat.projectId)} phone={phone} />
+                ))}
                 {tasks.map(rowFor)}
               </div>
             );
-            const size = capped ? `${count(tasks.length)}+` : tasks.length;
+            const all = tasks.length + chats.length;
+            const size = capped ? `${count(all)}+` : all;
             return group === "done" ? (
               // Shut until opened, unless it holds the open task or is all there is: a shut list hid the very row on
               // screen (visual QA, 2026-11-29).

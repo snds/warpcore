@@ -1,13 +1,13 @@
 import type React from "react";
 import type { ReactNode } from "react";
-import { Badge, Icon, ListRow, type IconName } from "@unicron/ui";
-import { isTaskActive, STATE_LOOK, type TaskView } from "@warpcore/contracts";
+import { Badge, ListRow } from "@unicron/ui";
+import { isTaskActive, type TaskView } from "@warpcore/contracts";
 import { aliasLabel } from "../chat/auto-alias";
 import { UNTITLED } from "../chat/title";
 import { counted, meta, runMinutes } from "../shell/format";
 import { metaLine, When } from "../shell/when";
 import { GamingMark } from "./gaming-mark";
-import { ORB_COPY } from "./task-status";
+import { ORB_COPY, TaskOrb } from "./task-status";
 
 /** The state's word. A task that's running says so with how long it has run: `Running · 4 min`. One that hasn't started yet is `Queued` (M06). */
 export function taskStatusWord(task: Pick<TaskView, "state" | "stopping" | "elapsedMs">): string {
@@ -55,10 +55,9 @@ export function TaskRow({
 }) {
   const running = isTaskActive(task.state) && task.state !== "queued" && !task.stopping;
   const steps = running ? task.progress : null;
-  // T1.5: with the server's state set, the row leads with the state's icon (its own shape, so colour is never the
+  // T1.5: with the server's state set, the row leads with the state's mark (its own shape, so colour is never the
   // only signal), carries the one thing it needs on its own line, and an unread dot kept apart from the state.
   const work = task.work;
-  const look = work ? STATE_LOOK[work.state] : null;
   const onClick = onOpen
     ? (event: React.MouseEvent<HTMLElement>) => {
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
@@ -66,7 +65,7 @@ export function TaskRow({
         onOpen();
       }
     : undefined;
-  const leading = look && <StateMark look={look} />;
+  const leading = work && <StateMark task={task} />;
   if (quiet) {
     return (
       <ListRow
@@ -119,8 +118,8 @@ export function TaskRow({
   );
 }
 
-type Look = (typeof STATE_LOOK)[keyof typeof STATE_LOOK];
-export const StateMark = ({ look }: { look: Look }) => <Icon name={look.icon as IconName} label={look.label} tone={look.tone === "danger" ? "destructive" : look.tone === "neutral" || look.tone === "muted" ? "muted" : undefined} />;
+/** The state's mark: Unicron's Status Orb, the same one a project's threads and the sidebar draw. */
+export const StateMark = ({ task }: { task: TaskView }) => <TaskOrb state={task.state} stopping={task.stopping} size="sm" />;
 
 /** What happened, in the server's words: why it failed, what it asks, the step it's on. The state's word until the server says. */
 export function happened(task: TaskView): ReactNode {
