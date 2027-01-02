@@ -25,7 +25,7 @@ const place = (name: string, path: string, ready: string | RegExp, button?: RegE
 });
 
 export const scenes: Scene[] = [
-  place("home", "/", /^(Good a|A)fternoon/),
+  place("home", "/", /^(Good a|A)fternoon/, /^Deny/),
   place("projects", "/projects", "Projects"),
   place("project-page", `/projects/${WARPCORE}`, "warpcore", /^Settings for warpcore/, "Threads"),
   place("project-context", `/projects/${WARPCORE}?view=context`, "warpcore", /^Settings for warpcore/, "Threads"),
