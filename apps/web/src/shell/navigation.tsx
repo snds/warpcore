@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { holdAsk } from "../chat/drafts";
-import { NEW_PATH, cameFrom, currentAddress, currentRoute, docPath, goTo, noteLastChat, onRouteChange, pushedScreens, redirectFor, routeFor, sectionOf, taskPath, taskReviewPath, type Beside, type Route, type Section } from "../chat/route";
+import { NEW_PATH, besideFor, cameFrom, currentAddress, currentRoute, docPath, goTo, noteLastChat, onRouteChange, pushedScreens, redirectFor, routeFor, screenBehind, sessionPath, sectionOf, taskPath, taskReviewPath, type Beside, type Route, type Section } from "../chat/route";
 
 /**
  * How the app moves between its places. The address is the one source of truth: every screen reads
@@ -56,7 +56,16 @@ if (typeof window !== "undefined") {
 export function navigate(path: string, { replace = false, from }: { replace?: boolean; from?: string } = {}) {
   const url = new URL(path, window.location.origin);
   const settled = redirectFor(url.pathname, url.search);
-  goTo(settled ?? `${url.pathname}${url.search}`, replace ? "replace" : "push", from);
+  const to = settled ?? `${url.pathname}${url.search}`;
+  if (to === currentAddress()) window.dispatchEvent(new Event(SAME_PLACE));
+  goTo(to, replace ? "replace" : "push", from);
+}
+
+const SAME_PLACE = "warpcore:same-place";
+/** Hears the open place asked for again, which changes no address. */
+export function onSamePlace(listener: () => void): () => void {
+  window.addEventListener(SAME_PLACE, listener);
+  return () => window.removeEventListener(SAME_PLACE, listener);
 }
 
 /**
@@ -67,6 +76,18 @@ export function navigate(path: string, { replace = false, from }: { replace?: bo
 export function goBack(fallback: string) {
   if (pushedScreens() > 0) window.history.back();
   else navigate(fallback, { replace: true });
+}
+
+/** This screen was opened from that one, just before it. */
+export const openedFrom = (path: string) => screenBehind() === path;
+
+/**
+ * One level up, to a screen that's known: a thread's list, a file's thread. Back over this one when that's the screen
+ * behind it, so the browser's own Back never brings it up again.
+ */
+export function stepOut(path: string) {
+  if (openedFrom(path)) window.history.back();
+  else navigate(path, { replace: true });
 }
 
 /** The place the address names. The same object until the address changes. */
@@ -108,10 +129,17 @@ export function registerBesidePane(open: (request: BesideRequest) => boolean): (
  * Until the chat workspace registers its pane, each opens at its own address instead: a task at
  * `/tasks/<id>`, a diff at `/tasks/<id>/review`, a canvas or note at `/docs/<id>`. A page stays
  * the block it is inside its reply, so there's nowhere to go and this answers false.
+ * `thread`: the thread beside its project's chat that asked (`useKeptChat`).
  */
-export function openBeside(kind: BesideKind, id: string): boolean {
+export function openBeside(kind: BesideKind, id: string, thread: string | null = null): boolean {
   const route = routeFor(window.location.pathname, window.location.search);
   const chat = route.kind === "session" ? route.id : null;
+  // A thread in the panel has no room beside it, so what it made opens with the thread as its chat.
+  const beside = thread ? besideFor(kind, id) : null;
+  if (thread && beside) {
+    navigate(sessionPath(thread, beside));
+    return true;
+  }
   if (pane?.({ kind, id, chat })) return true;
   if (kind === "page") return false;
   navigate(kind === "task" ? taskPath(id) : kind === "diff" ? taskReviewPath(id) : docPath(id));

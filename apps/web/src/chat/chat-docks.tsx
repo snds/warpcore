@@ -15,6 +15,7 @@ import type { ChatContext, ChecklistItem } from "@warpcore/contracts";
 import { usd } from "./provenance";
 import { api } from "./api";
 import { useConversation } from "./conversation-state";
+import { messageBox } from "./message-box";
 import { useLapsedConnector } from "../shell/lapsed-connector";
 
 const NUMBER = new Intl.NumberFormat();
@@ -91,7 +92,7 @@ export function NextSteps({
   messageId: string;
   stored: string[] | null | undefined;
 }) {
-  const { session, draft, setDraft, live } = useConversation();
+  const { session, draft, setDraft, live, keptId } = useConversation();
   const [steps, setSteps] = useState<string[]>(stored ?? []);
   const sessionId = session?.id ?? null;
   useEffect(() => {
@@ -122,9 +123,7 @@ export function NextSteps({
           onClick={() => {
             setDraft(step);
             requestAnimationFrame(() =>
-              document
-                .querySelector<HTMLElement>('[data-slot="composer-field"]')
-                ?.focus(),
+              messageBox(keptId)?.focus(),
             );
           }}
         >

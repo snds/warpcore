@@ -88,7 +88,7 @@ export const FactoryCard = (it: { call: ToolCall; sessionId: string }) => (it.ca
 
 /** Steps to keep for next time (agent roles canvas, "Making a factory"). */
 export function FactoryDraft({ call, sessionId }: { call: ToolCall; sessionId: string }) {
-  const { sessions, draft, setDraft } = useConversation();
+  const { sessions, draft, setDraft, keptId } = useConversation();
   const kept = keptIn(call, "factory", "name");
   const [some, setFactory] = useSome(sessionId, kept?.factory ?? "", sessions.find((it) => it.id === sessionId)?.updatedAt, factoriesOf);
   const { busy, problem, press } = usePress();
@@ -96,7 +96,7 @@ export function FactoryDraft({ call, sessionId }: { call: ToolCall; sessionId: s
   const factory = some[0];
   const change = () => {
     setDraft([draft.trim(), "Change the steps: "].filter(Boolean).join("\n\n"));
-    toBox();
+    toBox(keptId);
   };
   const by = (how: "keep" | "decline") => void press(async () => setFactory(await pressFactory(kept.factory, how)));
   return (

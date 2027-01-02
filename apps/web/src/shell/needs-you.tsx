@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import type { AccessoryProps } from "@unicron/ui";
 import type { ProjectNotify, TaskView } from "@warpcore/contracts";
 import { useAppStatus } from "../chat/conversation-state";
-import { taskPath, type Route } from "../chat/route";
+import { showsChat, taskPath, type Route } from "../chat/route";
 import { useAllTasks, useNeedsYou } from "../tasks/tasks-state";
 import { useProjectNotify } from "./projects";
 import { count, countdown, meta, counted } from "./format";
@@ -120,7 +120,7 @@ export function useTopNeedsYou({ skipThisChat = false }: { skipThisChat?: boolea
   const { own } = useContext(OwnContext);
   const { tasks, at } = useNeedsYou();
   const { signInExpired } = useAppStatus();
-  const picked = pickTopNeedsYou({ waiting: tasks, own: own.map((o) => o.taskId), screenTask: screenTaskOf(route), screenSession: skipThisChat && route.kind === "session" ? route.id : null, signInShowing: signInExpired });
+  const picked = pickTopNeedsYou({ waiting: skipThisChat ? tasks.filter((t) => !showsChat(route, t.sessionId)) : tasks, own: own.map((o) => o.taskId), screenTask: screenTaskOf(route), signInShowing: signInExpired });
   const question = picked?.task.waiting?.kind === "question" ? picked.task.waiting : null;
   const now = useNow(question !== null);
   const left = question ? Math.max(0, question.expiresInMs - Math.max(0, now - at)) : null;
@@ -134,8 +134,8 @@ export function useTopNeedsYou({ skipThisChat = false }: { skipThisChat?: boolea
 function useOpenWaiting() {
   const route = useRoute();
   return (task: TaskView) => {
-    if (route.kind === "session" && route.id === task.sessionId) {
-      openBeside(waitingKind(task) === "review" ? "diff" : "task", task.id);
+    if (route.kind === "session" && showsChat(route, task.sessionId)) {
+      openBeside(waitingKind(task) === "review" ? "diff" : "task", task.id, route.id === task.sessionId ? null : task.sessionId);
       return;
     }
     navigate(taskPath(task.id));
@@ -174,13 +174,12 @@ export function NeedsYouToasts({ notify }: { notify: ReadonlyMap<string, Project
   const toast = useToast();
   const [seen, setSeen] = useState<Set<string> | null>(null);
   const screenTask = screenTaskOf(route);
-  const screenChat = route.kind === "session" ? route.id : null;
   useEffect(() => {
     if (!tasks) return;
     const fresh = newlyWaiting(seen, tasks);
     if (seen === null || tasks.length !== seen.size || fresh.length > 0) setSeen(new Set(tasks.map((t) => t.id)));
     for (const task of fresh) {
-      if (task.id === screenTask || (task.sessionId && task.sessionId === screenChat)) continue;
+      if (task.id === screenTask || showsChat(route, task.sessionId)) continue;
       // Its project can ask for no toasts (Project Settings, Notifications): Home and the mark still say it waits.
       if (notify.get(task.projectId) === "nothing") continue;
       const kind = waitingKind(task);
@@ -211,11 +210,10 @@ export function DoneToasts({ notify }: { notify: ReadonlyMap<string, ProjectNoti
   const toast = useToast();
   const [before, setBefore] = useState<Map<string, string> | null>(null);
   const screenTask = screenTaskOf(route);
-  const screenChat = route.kind === "session" ? route.id : null;
   useEffect(() => {
     if (!tasks) return;
     for (const task of newlyDone(before, tasks)) {
-      if (task.id === screenTask || (task.sessionId && task.sessionId === screenChat)) continue;
+      if (task.id === screenTask || showsChat(route, task.sessionId)) continue;
       if (notify.get(task.projectId) !== "needs_you_and_done") continue;
       toast(task.title, { description: "Done", action: { label: "Open", onClick: () => navigate(taskPath(task.id)) } });
     }
