@@ -97,7 +97,7 @@ const isDark = () => document.documentElement.classList.contains("dark");
  * - `large`: over the window, with its thread beside it. The layer's head holds its actions (`actionsAt`), and its
  *   menu leads to what changed. `onDoc` hears its new name; `onGone`, that it was deleted.
  */
-export function DocReader({ docId, layout, actionsAt, onDoc, onGone }: { docId: string; layout: "page" | "beside" | "large"; actionsAt?: HTMLElement | null; onDoc?: (doc: Doc) => void; onGone?: () => void }) {
+export function DocReader({ docId, layout, actionsAt, onDoc, onGone }: { docId: string; layout: "page" | "beside" | "large" | "cover"; actionsAt?: HTMLElement | null; onDoc?: (doc: Doc) => void; onGone?: () => void }) {
   const route = useRoute();
   const { phone } = useAppFrame();
   const { session, sessions, draft, setDraft, open } = useConversation();
@@ -183,8 +183,11 @@ export function DocReader({ docId, layout, actionsAt, onDoc, onGone }: { docId: 
   useEffect(() => look(), [look]);
 
   const page = layout === "page";
-  const large = layout === "large";
+  // `cover`: on a phone that's the whole screen, which scrolls as one.
+  const cover = layout === "cover";
+  const large = cover || layout === "large";
   const phonePage = page && phone;
+  const asColumn = phonePage || cover;
   const leave = () => (page ? goBack(DOCS_PATH) : goBack(chat ? sessionPath(chat) : "/"));
   const backLabel = page ? "Back to Library" : "Back to the chat";
   const chrome = (actions?: ReactNode) => (phonePage ? <DetailChrome back={{ onBack: leave, label: backLabel }} actions={actions} /> : null);
@@ -274,10 +277,10 @@ export function DocReader({ docId, layout, actionsAt, onDoc, onGone }: { docId: 
     else leave();
   };
 
-  const size = phonePage ? "l" : "m";
+  const size = asColumn ? "l" : "m";
   const menuLabel = `${words.overline} actions`;
   const menu = (
-    <AdaptiveMenu title={menuLabel} align="end" trigger={large ? <IconButton icon="overflow-menu--horizontal" label={menuLabel} /> : <FloatButton size={size} icon="overflow-menu--horizontal" label={menuLabel} />}>
+    <AdaptiveMenu title={menuLabel} align="end" trigger={large && !cover ? <IconButton icon="overflow-menu--horizontal" label={menuLabel} /> : <FloatButton size={size} icon="overflow-menu--horizontal" label={menuLabel} />}>
       {large && (
         <AdaptiveMenuItem icon={view === "doc" ? "compare" : "document"} onSelect={() => setView(view === "doc" ? "changes" : "doc")}>
           {view === "doc" ? "See changes" : `See the ${words.one}`}
@@ -302,12 +305,12 @@ export function DocReader({ docId, layout, actionsAt, onDoc, onGone }: { docId: 
     </AdaptiveMenu>
   );
   // Beside the text when the reader has the room (U-18): a canvas, not on a phone, 880 px or more.
-  const wide = doc.kind === "canvas" && !phonePage && box.width >= COLUMN_FROM;
-  const commentsLayout: CommentsLayout = wide ? { kind: "column", shown: columnShown, onShown: showColumn } : { kind: "dock", grab: phonePage };
+  const wide = doc.kind === "canvas" && !asColumn && box.width >= COLUMN_FROM;
+  const commentsLayout: CommentsLayout = wide ? { kind: "column", shown: columnShown, onShown: showColumn } : { kind: "dock", grab: asColumn };
   // A canvas's comments, with the open count as its mark. Its words repeat the mark as drawn (`01 open`): Unicron's own words say `1`.
   // A phone has the dock's own bar under the text instead.
   const commentsButton =
-    doc.kind === "canvas" && comments && !phonePage ? (
+    doc.kind === "canvas" && comments && !asColumn ? (
       <FloatButton size="m" icon="chat" label="Comments" mark={comments.open > 0 ? { count: comments.open, label: `${markCount(comments.open)} open` } : undefined} aria-expanded={comments.expanded} onClick={comments.toggle} />
     ) : null;
   const editButton = (
@@ -337,7 +340,7 @@ export function DocReader({ docId, layout, actionsAt, onDoc, onGone }: { docId: 
     createPortal(
       <>
         {commentsButton}
-        <IconButton icon="download" label="Download" onClick={download} />
+        {cover ? <FloatButton size="l" icon="download" label="Download" onClick={download} /> : <IconButton icon="download" label="Download" onClick={download} />}
         {menu}
       </>,
       actionsAt,
@@ -352,7 +355,7 @@ export function DocReader({ docId, layout, actionsAt, onDoc, onGone }: { docId: 
     <AppFramePageHead size={phone ? "sm" : "md"} gap="sm" overline={overline} title={doc.title} actions={actions} />
   );
 
-  const mount: EditorMount = { editable, scroll: phonePage ? "column" : "self", onState: setSync, onEmpty, onComments: setComments, comments: commentsLayout };
+  const mount: EditorMount = { editable, scroll: asColumn ? "column" : "self", onState: setSync, onEmpty, onComments: setComments, comments: commentsLayout };
 
   return (
     <>
@@ -362,7 +365,7 @@ export function DocReader({ docId, layout, actionsAt, onDoc, onGone }: { docId: 
           {menu}
         </>,
       )}
-      <Column phone={phonePage} page={page} large={large} measure={box.measure} data-doc={doc.id} data-layout={layout} data-editing={editable || undefined}>
+      <Column phone={asColumn} page={page} large={large} measure={box.measure} data-doc={doc.id} data-layout={layout} data-editing={editable || undefined}>
         <div className={READING}>
         {head}
         {problem && (

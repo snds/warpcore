@@ -1,6 +1,6 @@
 import type { Message, Session } from "@warpcore/contracts";
-import { navigate, useRoute } from "../shell/navigation";
-import { pushedScreens, routeFor, sessionPath, type Beside } from "./route";
+import { navigate, stepOut, useRoute } from "../shell/navigation";
+import { routeFor, sessionPath, type Beside } from "./route";
 
 /**
  * The pane beside the chat (Warpcore U-10), as an address: `/c/<id>?beside=page:<seq>.<n>`,
@@ -28,8 +28,6 @@ export function writingSeq(session: Pick<Session, "lastSeq"> | null, messages: r
   return last + 1;
 }
 
-/** Whether this app put the pane's address on the history itself, so closing can step back over it. */
-let pushedHere = false;
 /** What had focus when the pane opened: the card or the row. Focus goes back to it on close. */
 let opener: { element: Element | null; key: string } | null = null;
 
@@ -37,7 +35,6 @@ let opener: { element: Element | null; key: string } | null = null;
 export function openBesideAt(chat: string, beside: Beside) {
   const route = routeFor(window.location.pathname, window.location.search);
   const replacing = route.kind === "session" && route.beside !== null;
-  if (!replacing) pushedHere = route.kind === "session" && route.id === chat;
   opener = { element: document.activeElement, key: besideKey(beside) };
   navigate(sessionPath(chat, beside), { replace: replacing });
 }
@@ -47,11 +44,6 @@ export function openBesideAt(chat: string, beside: Beside) {
  * by its address (a reload, a link from elsewhere), focus stays where the page starts.
  */
 export const openedHere = (beside: Beside) => opener?.key === besideKey(beside);
-
-/** The pane went away by other means (Back, another chat): nothing of its own is left to step over. */
-export function forgetBeside() {
-  pushedHere = false;
-}
 
 /**
  * Where focus can go back to when the thing that opened the pane has been drawn again: first where
@@ -107,14 +99,8 @@ function returnFocus(key: string) {
   requestAnimationFrame(() => setTimeout(look, 0));
 }
 
-/** Closes the pane: back over its address when this app pushed it, else to the chat in place. */
+/** Closes the pane: back over its address when the chat is right behind it, else to the chat in place. */
 export function closeBeside(chat: string, beside: Beside) {
-  if (pushedHere && pushedScreens() > 0) {
-    pushedHere = false;
-    window.history.back();
-  } else {
-    pushedHere = false;
-    navigate(sessionPath(chat), { replace: true });
-  }
+  stepOut(sessionPath(chat));
   returnFocus(besideKey(beside));
 }

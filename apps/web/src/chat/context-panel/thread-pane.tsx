@@ -92,7 +92,7 @@ function Thread({ id, project, beside, onBack }: { id: string; project: string; 
       </div>
       {beside && (
         <Suspense fallback={null}>
-          <FileLayer id={id} project={project} beside={beside} title={title} menu={more} onClose={() => stepOut(sessionPath(project, null, id))} />
+          <FileLayer id={id} beside={beside} title={title} menu={more} onClose={() => stepOut(sessionPath(project, null, id))} />
         </Suspense>
       )}
     </section>

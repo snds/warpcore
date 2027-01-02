@@ -12,7 +12,7 @@ import { ORB_COPY } from "../tasks/task-status";
 import { repoPath, resolutionWords } from "../tasks/task-words";
 import { usePolling } from "../tasks/tasks-state";
 import { api, ApiFailure } from "./api";
-import { forgetBeside, openedHere, writingSeq } from "./beside";
+import { openedHere, writingSeq } from "./beside";
 import { pagesIn } from "./context-panel/state";
 import { useConversation } from "./conversation-state";
 import { clock } from "./message-bubble";
@@ -24,9 +24,10 @@ const DocReader = lazy(() => import("../docs/doc-reader").then((m) => ({ default
 
 /**
  * How the pane stands: `pane` beside the conversation (expanded), `column` in the conversation's
- * place (medium width, a fold), `screen` a pushed full screen (a phone), `large` over the window (./file-layer.tsx).
+ * place (medium width, a fold), `screen` a pushed full screen (a phone), `large` over the window (./file-layer.tsx), `cover` that on a
+ * phone (./phone-file.tsx).
  */
-export type BesideForm = "pane" | "column" | "screen" | "large";
+export type BesideForm = "pane" | "column" | "screen" | "large" | "cover";
 
 /** What a kind puts in the pane: its head's words and actions, and its body. */
 export type Shown =
@@ -117,11 +118,15 @@ function usePage(sessionId: string, seq: number, n: number, form: BesideForm): S
     </div>
   ) : null;
   const shownView = pageOff || !host ? "code" : view;
+  const cover = form === "cover";
+  const big = cover || form === "large";
+  // On a phone a control is a finger's size.
+  const download = () => saveFile(block.title, "html", block.source);
   const large = (
     <>
-      <IconButton icon="download" label="Download" disabled={writing} onClick={() => saveFile(block.title, "html", block.source)} />
+      {cover ? <FloatButton size="l" icon="download" label="Download" disabled={writing} onClick={download} /> : <IconButton icon="download" label="Download" disabled={writing} onClick={download} />}
       {host && !pageOff && (
-        <AdaptiveMenu title="Page actions" align="end" trigger={<IconButton icon="overflow-menu--horizontal" label="Page actions" />}>
+        <AdaptiveMenu title="Page actions" align="end" trigger={cover ? <FloatButton size="l" icon="overflow-menu--horizontal" label="Page actions" /> : <IconButton icon="overflow-menu--horizontal" label="Page actions" />}>
           <AdaptiveMenuItem icon={view === "page" ? "code" : "document"} onSelect={() => setView(view === "page" ? "code" : "page")}>
             {view === "page" ? "See the code" : "See the page"}
           </AdaptiveMenuItem>
@@ -133,12 +138,12 @@ function usePage(sessionId: string, seq: number, n: number, form: BesideForm): S
     state: "ready",
     overline: writing ? meta("Artifact", "page", "writing") : meta("Artifact", "page", place),
     title: block.title,
-    actions: form === "screen" ? undefined : paging,
-    under: form === "large" && !pageOff ? undefined : chips,
+    actions: paging,
+    under: big && !pageOff ? undefined : chips,
     large: { kind: "Page", at: loaded?.createdAt, actions: large },
     body:
       shownView === "page" ? (
-        <div className={form === "large" ? "relative h-full w-full" : "relative w-full"}>
+        <div className={big ? "relative h-full w-full" : "relative w-full"}>
           <ArtifactFrame key={block.source} html={block.source} title={block.title} fill onReady={() => setFrameReady(true)} />
           {!frameReady && (
             <div className="absolute inset-0">
@@ -147,7 +152,7 @@ function usePage(sessionId: string, seq: number, n: number, form: BesideForm): S
           )}
         </div>
       ) : (
-        <CodeBlock code={block.source.replace(/\n$/, "")} language="html" label={form === "screen" ? undefined : `${counted(block.lines, "line")}`} />
+        <CodeBlock code={block.source.replace(/\n$/, "")} language="html" label={counted(block.lines, "line")} />
       ),
   };
 }
@@ -180,7 +185,7 @@ function useDoc(sessionId: string, id: string, form: BesideForm, actionsAt: HTML
       <Suspense fallback={<Loading label="Opening" />}>
         <DocReader
           docId={doc.id}
-          layout={form === "large" ? "large" : "beside"}
+          layout={form === "large" || form === "cover" ? form : "beside"}
           actionsAt={actionsAt}
           onDoc={(next) => setRead((was) => ({ ...was, docs: was.docs?.map((d) => (d.id === next.id ? next : d)) ?? null }))}
           onGone={onGone}
@@ -278,8 +283,6 @@ export function BesidePane({ sessionId, beside, form, maximized, onMaximize, onC
     heading.tabIndex = -1;
     heading.focus({ preventScroll: true });
   }, [titled, focusOnTitle]);
-
-  useEffect(() => forgetBeside, []);
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     // Only from inside the pane itself: a dialog it opened sits in a portal and has its own Escape.
