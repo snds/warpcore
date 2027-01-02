@@ -751,7 +751,7 @@ function MessageList({ stopping }: { stopping: boolean }) {
         // sideways (phone QA, 2026-11-27). Code blocks and tables scroll inside their own boxes.
         // The scroller is as wide as the column, so its bar stands at the far edge; the messages keep to the measure inside.
         // The bar's room is kept on both sides, so they stay in line with the box under them.
-        className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain pt-(--page-top) outline-none pointer-fine:fade-y pointer-fine:[scrollbar-gutter:stable_both-edges]"
+        className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain pt-(--page-top) outline-none fade-y pointer-fine:[scrollbar-gutter:stable_both-edges]"
         // A finger or wheel during a skip means they've changed their mind.
         onTouchStart={stopSkipping}
         onPointerDownCapture={() => (pressedAt.current = performance.now())}

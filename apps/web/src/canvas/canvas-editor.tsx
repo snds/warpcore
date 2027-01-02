@@ -126,7 +126,7 @@ const resolveUsers = (ids: string[]) => Promise.resolve(ids.map((id) => ({ id, u
  * The soft fade at the text's edges. The editor draws its toolbar and its menus inside the scroller, reaching past
  * its edge, and a fade is a mask, which would cut them there and take their clicks: it steps aside while one is open.
  */
-const FADE = "pointer-fine:fade-y has-[[role=toolbar],[role=listbox],[role=menu]]:[mask-image:none]";
+const FADE = "fade-y has-[[role=toolbar],[role=listbox],[role=menu]]:[mask-image:none]";
 
 function Editor({
   connection,

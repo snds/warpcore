@@ -50,7 +50,7 @@ export function HomeLoading() {
   const { phone } = useAppFrame();
   return (
     <div data-slot="home" aria-busy="true" className={`flex min-h-0 flex-1 flex-col pt-(--page-top) ${MEASURE}`}>
-      <div className={phone ? undefined : "px-3"}>
+      <div className={phone ? "-mx-(--page-gutter)" : "px-3"}>
         <AppFramePageHead size="phone" title={phone ? phoneGreeting() : greeting()} actions={phone ? <PageAction phone icon="add" label="New chat" onClick={() => navigate(NEW_PATH)} /> : undefined} />
       </div>
     </div>
@@ -77,7 +77,7 @@ export function Home({ composer }: { composer: ReactNode }) {
     <div data-slot="home" className="flex min-h-0 flex-1 flex-col">
       <div
         data-slot="home-scroll"
-        className="min-h-0 flex-1 overflow-y-auto pt-(--page-top) pointer-fine:fade-y pointer-fine:[scrollbar-gutter:stable_both-edges]"
+        className="min-h-0 flex-1 overflow-y-auto pt-(--page-top) fade-y pointer-fine:[scrollbar-gutter:stable_both-edges]"
       >
         <div className={`flex flex-col ${MEASURE}`}>
         {/*
@@ -85,7 +85,7 @@ export function Home({ composer }: { composer: ReactNode }) {
           on its row; no line of counts under it (shared fix 3).
         */}
         {/* One line at the phone's title size on every screen (page review, Home: "Good morning, Sean" about 28 px). */}
-        <div className={phone ? undefined : "px-3"}>
+        <div className={phone ? "-mx-(--page-gutter)" : "px-3"}>
         <AppFramePageHead
           size="phone"
           title={title}

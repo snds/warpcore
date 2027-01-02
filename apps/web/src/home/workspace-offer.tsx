@@ -102,7 +102,7 @@ export function WorkspaceOffer() {
         </span>
       </div>
       {/* Every project scrolls between Select all and Add, so both stay in reach of a long list. */}
-      <div data-offer-list="" className={all ? "flex max-h-72 flex-col gap-4 overflow-y-auto short:max-h-48 pointer-fine:fade-y" : "flex flex-col gap-4"}>
+      <div data-offer-list="" className={all ? "flex max-h-72 flex-col gap-4 overflow-y-auto short:max-h-48 fade-y" : "flex flex-col gap-4"}>
         {groups.map(({ title, rows }) => (
           <RowGroup key={title} label={title} title={title}>
             {rows.map((it) => (

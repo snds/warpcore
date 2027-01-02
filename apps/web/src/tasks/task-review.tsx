@@ -347,19 +347,19 @@ export function TaskReview({ taskId, file }: { taskId: string; file?: string }) 
     <EmptyState title="Nothing to review" />
   ) : twoColumns ? (
     <div className="flex min-h-0 flex-1">
-      <div data-part="review-list" className="flex min-h-0 w-(--c-app-frame-list) box-content shrink-0 flex-col gap-6 overflow-y-auto ps-4 pe-(--c-app-frame-split-gap) pt-(--page-top) pb-6 pointer-fine:fade-y">
+      <div data-part="review-list" className="flex min-h-0 w-(--c-app-frame-list) box-content shrink-0 flex-col gap-6 overflow-y-auto ps-4 pe-(--c-app-frame-split-gap) pt-(--page-top) pb-6 fade-y">
         {head}
         {list}
       </div>
       {/* Columns split by a 1 px rule (Desktop 02: x 474), as the Tasks split is. */}
-      <div data-part="review-diff" className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto ps-(--c-app-frame-split-gap) pe-6 pt-(--page-top) pb-6 rule-l pointer-fine:fade-y [--fade-y-keep:var(--stroke-rule)]">
+      <div data-part="review-diff" className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto ps-(--c-app-frame-split-gap) pe-6 pt-(--page-top) pb-6 rule-l fade-y [--fade-y-keep:var(--stroke-rule)]">
         {diffPart}
         {decision}
         {problemLine}
       </div>
     </div>
   ) : (
-    <div data-detail-scroller className={phone ? "flex flex-col gap-6 pb-6" : "flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto pb-6 pointer-fine:fade-y pt-(--page-top) pe-4"}>
+    <div data-detail-scroller className={phone ? "flex flex-col gap-6 pb-6" : "flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto pb-6 fade-y pt-(--page-top) pe-4"}>
       {head}
       {list}
       {diffPart}
