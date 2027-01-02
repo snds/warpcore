@@ -32,8 +32,9 @@ describe("a project's threads (Warpcore canvas, Project)", () => {
     expect(threadGroups([], [])).toEqual([]);
   });
 
-  it("opens a task's thread in its chat with the task beside it, or alone when it has no chat", () => {
-    expect(threadHref({ id: "a", sessionId: "s1" })).toBe("/c/s1?beside=task:a");
+  it("opens a task's thread in its chat, where the screen says, or alone when it has no chat", () => {
+    expect(threadHref({ id: "a", sessionId: "s1" })).toBe("/c/s1");
+    expect(threadHref({ id: "a", sessionId: "s1" }, (id) => `/c/p?thread=${id}`)).toBe("/c/p?thread=s1");
     expect(threadHref({ id: "a", sessionId: null })).toBe("/tasks/a");
   });
 });

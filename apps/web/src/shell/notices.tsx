@@ -6,7 +6,7 @@ import { isTaskEnded, type TaskView } from "@warpcore/contracts";
 import { api } from "../chat/api";
 import { useAppStatus, useConversation } from "../chat/conversation-state";
 import { usd } from "../chat/provenance";
-import { SPEND_PATH, taskPath, type Route, type Section } from "../chat/route";
+import { showsChat, SPEND_PATH, taskPath, type Route, type Section } from "../chat/route";
 import { UNTITLED } from "../chat/title";
 import { reload } from "./focus-frame";
 import { clockTime, count, meta, runMinutes } from "./format";
@@ -80,7 +80,7 @@ function useRunningStrip(running: Running | null, route: Route): Strip | null {
   const { minimized } = useAppFrame();
   const own = screenTaskOf(route);
   const tasks = useMemo(
-    () => (running?.tasks ?? []).filter((t) => t.id !== own && !(route.kind === "session" && route.id === t.sessionId)).sort((a, b) => (b.elapsedMs ?? -1) - (a.elapsedMs ?? -1)),
+    () => (running?.tasks ?? []).filter((t) => t.id !== own && !showsChat(route, t.sessionId)).sort((a, b) => (b.elapsedMs ?? -1) - (a.elapsedMs ?? -1)),
     [own, route, running],
   );
   const task = tasks[0];

@@ -3,7 +3,7 @@ import type { Session, ThreadLink } from "@warpcore/contracts";
 import { useConversation } from "./conversation-state";
 import { expertIn } from "./expert-icons";
 import { useOwnExperts } from "./own-experts";
-import { sessionPath } from "./route";
+import { useThreadHref } from "./thread-href";
 import { UNTITLED_CHAT } from "./title";
 
 /** How a thread stands, from what the chat list says of it. Finished is a check: it says the turn ended, not that all is well. */
@@ -22,6 +22,7 @@ export function threadStanding(thread: Session | undefined): StatusDotKind | "fi
  */
 export function ThreadLinks({ threads, way, theirs = false }: { threads: readonly ThreadLink[]; way: ThreadLink["way"]; /** Over a message on the person's side. */ theirs?: boolean }) {
   const { sessions } = useConversation();
+  const hrefOf = useThreadHref();
   const expertsOf = threads.map((it) => sessions.find((one) => one.id === it.id)?.expert);
   const own = useOwnExperts(expertsOf.some((id) => id && !expertIn(id)));
   const shown = threads.filter((it) => it.way === way);
@@ -55,7 +56,7 @@ export function ThreadLinks({ threads, way, theirs = false }: { threads: readonl
         return (
           <li key={id} className="max-w-full">
             {thread ? (
-              <a href={sessionPath(id)} className={`${look} hover:bg-state-hover hover:text-text-body`}>
+              <a href={hrefOf(id)} className={`${look} hover:bg-state-hover hover:text-text-body`}>
                 {line}
               </a>
             ) : (

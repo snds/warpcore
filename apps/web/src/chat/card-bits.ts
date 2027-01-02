@@ -1,4 +1,5 @@
 import type { ToolCall } from "@warpcore/contracts";
+import { messageBox } from "./message-box";
 
 /** What the reply's call keeps. Null for one that wasn't taken on, which still has the model's own words in it. */
 export function keptIn<K extends string>(call: ToolCall, ...keys: K[]): Record<K, string> | null {
@@ -11,10 +12,10 @@ export function keptIn<K extends string>(call: ToolCall, ...keys: K[]): Record<K
 }
 
 /** To the message box, with something to finish. */
-export function toBox() {
+export function toBox(kept: string | null) {
   // Once the box has the words.
   requestAnimationFrame(() => {
-    const box = document.querySelector<HTMLTextAreaElement>('[data-slot="composer-field"]');
+    const box = messageBox(kept);
     box?.focus();
     box?.setSelectionRange?.(box.value.length, box.value.length);
   });

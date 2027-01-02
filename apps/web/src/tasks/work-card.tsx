@@ -32,7 +32,7 @@ const FILES = 3;
  * they're ready. The words around it are the chat's own messages, so the card repeats none of them.
  */
 export function WorkCard({ task, onChange }: { task: TaskView; onChange: (task: TaskView) => void }) {
-  const { answer, setAnswering } = useConversation();
+  const { answer, setAnswering, keptId } = useConversation();
   const here = onThisComputer(useViewer());
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -196,7 +196,7 @@ export function WorkCard({ task, onChange }: { task: TaskView; onChange: (task: 
               </p>
           </div>
           <AdaptiveMenu title={task.title} trigger={<IconButton icon="overflow-menu--horizontal" size="icon-sm" label="More" />}>
-            <AdaptiveMenuItem icon="list" onSelect={() => openBeside("task", task.id)}>
+            <AdaptiveMenuItem icon="list" onSelect={() => openBeside("task", task.id, keptId)}>
               See what it did
             </AdaptiveMenuItem>
             {/* A phone's row has no room for a third button. */}
