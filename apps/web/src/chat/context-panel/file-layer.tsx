@@ -1,15 +1,13 @@
 import { lazy, Suspense, useId, useRef, useState, type ReactNode } from "react";
 import { Badge, Dialog, DialogContent, EmptyState, IconButton } from "@unicron/ui";
-import type { MadeItem } from "@warpcore/contracts";
-import { besideOf, keyOf, useThreadMade } from "../../projects/made-here";
-import { navigate } from "../../shell/navigation";
 import { When } from "../../shell/when";
 import { savePatch } from "../../tasks/changed-files";
 import { besideKey } from "../beside";
 import { GONE, Loading, useShown, type Shown } from "../beside-pane";
 import { Conversation } from "../conversation";
 import { useConversation } from "../conversation-state";
-import { sessionPath, type Beside } from "../route";
+import { useFileSteps } from "../file-steps";
+import { type Beside } from "../route";
 import { useChanges, useChatTasks } from "./data";
 import { PanelSlotsProvider, usePanelParts } from "./slots";
 import "./file-layer.css";
@@ -36,7 +34,7 @@ function cardOf(id: string, beside: Beside) {
  * A stand-in for a Unicron gap: its dialog has no edge-to-edge form for two panes with heads of their own, so the
  * padding is taken off `full` with its own knobs (./file-layer.css).
  */
-export function FileLayer({ id, project, beside, title, menu, onClose }: { id: string; project: string; beside: Beside; /** The thread's name, and its menu. */ title: string; menu: ReactNode; onClose: () => void }) {
+export function FileLayer({ id, beside, title, menu, onClose }: { id: string; beside: Beside; /** The thread's name, and its menu. */ title: string; menu: ReactNode; onClose: () => void }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const name = useId();
   const [alone, setAlone] = useState(false);
@@ -64,7 +62,7 @@ export function FileLayer({ id, project, beside, title, menu, onClose }: { id: s
       >
         {/* On the app's own ground, as the panel is: what a file adds is tinted against it. */}
         <div className="flex min-h-0 flex-1 bg-surface-ground">
-          <File key={besideKey(beside)} id={id} project={project} beside={beside} name={name} heading={heading} onGone={onClose} tools={<>
+          <File key={besideKey(beside)} id={id} beside={beside} name={name} heading={heading} onGone={onClose} tools={<>
             <IconButton icon={alone ? "open-panel--right" : "open-panel--filled--right"} label={alone ? "Show the thread" : "Hide the thread"} onClick={() => setAlone(!alone)} />
             {alone && close}
           </>} />
@@ -86,7 +84,7 @@ export function FileLayer({ id, project, beside, title, menu, onClose }: { id: s
   );
 }
 
-type FileProps = { id: string; project: string; beside: Beside; /** The id of the line that names the dialog. */ name: string; heading: React.RefObject<HTMLHeadingElement | null>; onGone: () => void; tools: ReactNode };
+type FileProps = { id: string; beside: Beside; /** The id of the line that names the dialog. */ name: string; heading: React.RefObject<HTMLHeadingElement | null>; onGone: () => void; tools: ReactNode };
 
 function File(props: FileProps) {
   return props.beside.kind === "diff" ? <ChangesFile {...props} task={props.beside.id} /> : <ShownFile {...props} />;
@@ -148,14 +146,11 @@ function ChangesFile(props: FileProps & { task: string }) {
 }
 
 /** One line over the file: what it is, where it comes among the thread's files, and what can be done with it. */
-function FileFrame({ id, project, beside, name, heading, shown, actionsRef, onGone, tools, children }: FileProps & { shown: Shown; actionsRef?: (el: HTMLElement | null) => void; children: ReactNode }) {
-  const files = useThreadMade();
-  const key = beside.kind === "page" ? `${id}:${beside.seq}.${beside.n}` : beside.id;
-  const at = files.findIndex((it) => keyOf(it) === key);
-  const known: MadeItem | undefined = files[at];
+function FileFrame({ id, beside, name, heading, shown, actionsRef, onGone, tools, children }: FileProps & { shown: Shown; actionsRef?: (el: HTMLElement | null) => void; children: ReactNode }) {
+  const steps = useFileSteps(id, beside);
+  const { known } = steps;
   const ready = shown.state === "ready" ? shown : null;
   const time = ready?.large?.at ?? known?.at;
-  const go = (to: number) => navigate(sessionPath(project, besideOf(files[to]!), id), { replace: true });
   return (
     <section aria-label="File" className="flex min-w-0 flex-1 flex-col">
       <div className="flex h-12 shrink-0 items-center gap-2 ps-4 pe-2 rule-b">
@@ -169,11 +164,11 @@ function FileFrame({ id, project, beside, name, heading, shown, actionsRef, onGo
           </span>
         )}
         <span className="ms-auto flex shrink-0 items-center gap-1">
-          {at >= 0 && files.length > 1 && (
+          {steps.count > 1 && (
             <>
-              <span className="pe-1 type-caption text-text-secondary">{`${at + 1} of ${files.length}`}</span>
-              <IconButton icon="chevron--left" label="Previous file" disabled={at === 0} onClick={() => go(at - 1)} />
-              <IconButton icon="chevron--right" label="Next file" disabled={at === files.length - 1} onClick={() => go(at + 1)} />
+              <span className="pe-1 type-caption text-text-secondary">{steps.place}</span>
+              <IconButton icon="chevron--left" label="Previous file" disabled={!steps.before} onClick={steps.before ?? undefined} />
+              <IconButton icon="chevron--right" label="Next file" disabled={!steps.after} onClick={steps.after ?? undefined} />
             </>
           )}
           {ready?.large?.actions}
