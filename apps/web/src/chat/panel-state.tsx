@@ -172,6 +172,7 @@ export function ChatPanelsProvider({ viewer, children }: { viewer: string | null
     setChangesFor(chatId);
     setChanges(NO_CHANGES);
     setFull(false);
+    setPanelSheetOpen(false);
   }
   // A task from elsewhere opens at its own address now, so nothing waits for its conversation.
   const pendingTask: ConversationPanelState["pendingTask"] = null;

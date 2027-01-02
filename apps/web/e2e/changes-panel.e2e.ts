@@ -302,6 +302,38 @@ for (const theme of ["light", "dark"] as const) {
       await expect(sheet(page).getByRole("button", { name: "Open pull request" })).toBeVisible();
     });
 
+    test("a review on Home opens its changes; Back returns to Home, and the button opens the chat", async ({ page }) => {
+      await open(page, { theme, path: "/", has: { ...withWork, project: { id: "33333333-3333-4333-8333-333333333333", name: "warpcore" } } });
+      const review = page.locator('[data-slot="home"]').getByRole("link", { name: "Make settings labels readable in dark theme", exact: true });
+      await review.click();
+      await expect(sheet(page).getByRole("heading", { name: "Changes" })).toBeVisible();
+      await expect(sheet(page)).toContainText("On the desktop");
+      await expect(sheet(page).getByRole("button", { name: "Open pull request" })).toBeVisible();
+      await clean(page);
+      // Inside a file, Back goes to the files first.
+      await sheet(page).getByRole("button", { name: /settings\.css/ }).click();
+      await sheet(page).getByRole("button", { name: "Back", exact: true }).click();
+      await sheet(page).getByRole("button", { name: "Back to Home" }).click();
+      await expect(page).toHaveURL(/\/$/);
+      await expect(sheet(page)).toHaveCount(0);
+
+      await review.click();
+      await sheet(page).getByRole("button", { name: "Open chat" }).click();
+      await expect(sheet(page)).toHaveCount(0);
+      await expect(page.getByRole("heading", { name: /^On the desktop/ })).toContainText("warpcore");
+      await expect(page.getByRole("link", { name: "Projects", exact: true })).toHaveAttribute("aria-current", "page");
+      await clean(page);
+      // From the chat, its changes close back to it.
+      await page.getByRole("button", { name: "See the changes" }).click();
+      await expect(sheet(page).getByRole("button", { name: "Close" })).toBeVisible();
+      await expect(sheet(page).getByRole("button", { name: "Back to Home" })).toHaveCount(0);
+      await sheet(page).getByRole("button", { name: "Close" }).click();
+      await expect(sheet(page)).toHaveCount(0);
+      await page.getByRole("button", { name: "Back to Home" }).click();
+      await expect(page).toHaveURL(/\/$/);
+      await expect(review).toBeVisible();
+    });
+
     test("the comments sit on top of the files; one leads to its line, and Back to the files", async ({ page }) => {
       await open(page, { theme, has: { ...withWork, comments: NOTES } });
       await page.getByRole("button", { name: "See the changes" }).click();
