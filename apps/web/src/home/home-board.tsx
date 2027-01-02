@@ -127,10 +127,8 @@ export function HomeBoard({
   // On a phone a row opens by a tap and ends in a chevron; a desktop row keeps its one button (page review, Home).
   const rowOf = (task: TaskView, group: BoardGroup) => {
     const project = nameOf(task.projectId);
-    // A question is answered right on the board, in one click (Ask Row).
-    if (task.waiting?.kind === "question") return <TaskAsk key={task.id} task={task} project={project} />;
     const go = actionFor(task, group);
-    return (
+    const row = (
       <TaskRow
         key={task.id}
         quiet
@@ -174,7 +172,32 @@ export function HomeBoard({
         }
       />
     );
+    // A question is answered right on the board, in one click (Ask Row).
+    return task.waiting?.kind === "question" ? <TaskAsk key={task.id} task={task} project={project} instead={row} /> : row;
   };
+
+  /** A chat that waits on the person, answered in the chat. */
+  const chatRow = (chat: Session) => (
+    <ListRow
+      key={chat.id}
+      role="listitem"
+      data-asking={chat.id}
+      metaStyle="plain"
+      href={phone ? sessionPath(chat.id) : undefined}
+      title={chat.title?.trim() || UNTITLED_CHAT}
+      meta={meta(nameOf(chat.projectId), "has a question for you")}
+      leading={<Icon name="warning--alt" label="Needs you" />}
+      action={
+        phone ? (
+          <RowChevron />
+        ) : (
+          <a href={sessionPath(chat.id)} aria-label={`Answer: ${chat.title?.trim() || UNTITLED_CHAT}`} className={buttonVariants({ variant: "secondary", size: "sm" })}>
+            Answer
+          </a>
+        )
+      }
+    />
+  );
 
   const needs = grouped.needs;
   // Nothing waits, runs or is coming: Home leads with the ways to start, and anything Done stays folded under them
@@ -235,38 +258,18 @@ export function HomeBoard({
             <ReminderRow key={run.id} run={run} onDone={onReminderDone} />
           ))}
           {asking.filter((it) => it.question).map((chat) => (
-            <ChatQuestion key={`${chat.id}${chat.question!.callId}`} chat={chat} project={nameOf(chat.projectId)} />
+            <ChatQuestion key={`${chat.id}${chat.question!.callId}`} chat={chat} project={nameOf(chat.projectId)} instead={chatRow(chat)} />
           ))}
           {asking.filter((it) => it.permit).map((chat) => (
-            <ChatPermit key={chat.permit!.askId} chat={chat} project={nameOf(chat.projectId)} />
+            <ChatPermit key={chat.permit!.askId} chat={chat} project={nameOf(chat.projectId)} instead={chatRow(chat)} />
           ))}
           {asking.filter((it) => it.goalAsk).map((chat) => (
-            <ChatGoalAsk key={`${chat.goalAsk!.goalId}${chat.goalAsk!.part?.id}`} chat={chat} project={nameOf(chat.projectId)} />
+            <ChatGoalAsk key={`${chat.goalAsk!.goalId}${chat.goalAsk!.part?.id}`} chat={chat} project={nameOf(chat.projectId)} instead={chatRow(chat)} />
           ))}
           {asking.filter((it) => it.factoryAsk).map((chat) => (
-            <ChatFactoryAsk key={`${chat.factoryAsk!.id}${chat.factoryAsk!.run?.step}`} chat={chat} project={nameOf(chat.projectId)} />
+            <ChatFactoryAsk key={`${chat.factoryAsk!.id}${chat.factoryAsk!.run?.step}`} chat={chat} project={nameOf(chat.projectId)} instead={chatRow(chat)} />
           ))}
-          {asking.filter((it) => !it.question && !it.permit && !it.goalAsk && !it.factoryAsk).map((chat) => (
-            <ListRow
-              key={chat.id}
-              role="listitem"
-              data-asking={chat.id}
-              metaStyle="plain"
-              href={phone ? sessionPath(chat.id) : undefined}
-              title={chat.title?.trim() || UNTITLED_CHAT}
-              meta={meta(nameOf(chat.projectId), "has a question for you")}
-              leading={<Icon name="warning--alt" label="Needs you" />}
-              action={
-                phone ? (
-                  <RowChevron />
-                ) : (
-                  <a href={sessionPath(chat.id)} aria-label={`Answer: ${chat.title?.trim() || UNTITLED_CHAT}`} className={buttonVariants({ variant: "secondary", size: "sm" })}>
-                    Answer
-                  </a>
-                )
-              }
-            />
-          ))}
+          {asking.filter((it) => !it.question && !it.permit && !it.goalAsk && !it.factoryAsk).map(chatRow)}
           {needs.map((task) => rowOf(task, isReview(task) ? "review" : "needs"))}
         </RowGroup>
       )}

@@ -98,6 +98,20 @@ for (const [size, viewport] of [["a laptop", { width: 1280, height: 800 }], ["a 
   });
 }
 
+for (const how of ["fail", "never come"] as const) {
+  test(`when a question's buttons ${how}, Home still shows everything, and the question opens`, async ({ page }) => {
+    await serve(page);
+    await page.route(/\/assets\/task-ask-[^/]*\.js$/, (r) => (how === "fail" ? r.abort() : undefined));
+    await page.goto("/");
+    const needs = page.getByRole("list", { name: "Needs you" });
+    await expect(needs.getByRole("link", { name: "Reply" })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Working" })).toContainText("Chart the harbour");
+    await expect(home(page).getByRole("textbox", { name: "Message" })).toBeEnabled();
+    await needs.getByRole("link", { name: "Reply" }).click();
+    await expect(page).toHaveURL(/\/tasks\//);
+  });
+}
+
 test("a project's settings are a page with its own sections (decision 5)", async ({ page }) => {
   await serve(page);
   await page.goto("/");
