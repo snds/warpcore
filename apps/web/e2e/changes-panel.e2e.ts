@@ -92,7 +92,10 @@ test.describe("on a laptop", () => {
     await open(page, { path: "/", has: IN_PROJECT });
     await review(page).click();
     const layer = page.getByRole("dialog");
-    await layer.getByRole("button", { name: "More" }).click();
+    // Once it's all there, each file and the work have a More of their own.
+    await expect(file(page, CSS)).toBeVisible();
+    const head = layer.getByRole("heading", { name: "On the desktop" }).locator("..");
+    await head.getByRole("button", { name: "More", exact: true }).click();
     await page.getByRole("menuitem", { name: "Open full page" }).click();
     await expect(page).toHaveURL(new RegExp(`/c/${FIRST}$`));
     await page.goBack();
