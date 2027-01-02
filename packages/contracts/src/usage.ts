@@ -4,7 +4,7 @@ import { z } from "zod";
 export const LOW_AT = 20;
 export const NEARLY_OUT_AT = 5;
 
-/** `ok`: plenty left. `low`: amber. `out`: red, nearly or fully used up. */
+/** `ok`: plenty left. `low`: yellow. `out`: red, nearly or fully used up. */
 export const LimitLevel = z.enum(["ok", "low", "out"]);
 export type LimitLevel = z.infer<typeof LimitLevel>;
 

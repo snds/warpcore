@@ -3,7 +3,7 @@ import type { TaskView } from "@warpcore/contracts";
 import { pickTopNeedsYou, screenTaskOf, waitingKind } from "./needs-you";
 import { BANNER_ORDER, DISMISSABLE_STRIPS, pickBanner, pickStrip, STRIP_ORDER, type StripKind } from "./notices";
 
-/** Warpcore U-04: which strip, which banner, and the one yellow shape. */
+/** Warpcore U-04: which strip, which banner, and the one purple shape. */
 
 const ALL_STRIPS = Object.fromEntries(STRIP_ORDER.map((kind) => [kind, true])) as Record<StripKind, boolean>;
 
@@ -105,7 +105,7 @@ describe("needs you at the top of the content", () => {
     expect(pickTopNeedsYou({ ...none, waiting: [QUESTION, elsewhere], screenSession: here })).toEqual({ task: elsewhere, more: 0 });
   });
 
-  it("shows nothing yellow while the sign-in banner shows", () => {
+  it("shows nothing purple while the sign-in banner shows", () => {
     expect(pickTopNeedsYou({ ...none, waiting: [QUESTION, REVIEW], signInShowing: true })).toBeNull();
   });
 

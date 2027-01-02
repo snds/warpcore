@@ -53,7 +53,7 @@ export function startReason(steps: string[], blocked: string | null): string | n
  * Remove after it. Add step, then Runs with (open), then Start, Cancel work and Open chat.
  *
  * Start saves changed steps first (`PATCH /api/tasks/<id>`, empty ones dropped), then starts the
- * task; the screen turns into the running detail. Never yellow: the person made this task a moment
+ * task; the screen turns into the running detail. Never purple: the person made this task a moment
  * ago, and the server leaves planned tasks out of its needs-you count (question 11).
  *
  * `chrome`: a phone's page, whose top row and bottom row hold the way back, Open chat, an extended

@@ -438,7 +438,7 @@ export const scenes: Scene[] = [
     frames: ["51:5677"],
     sizes: ["phone"],
     draw: async (page) => {
-      // States 01, row 1: swiped right, the yellow Review that only opens the review.
+      // States 01, row 1: swiped right, the purple Review that only opens the review.
       await page.goto("/tasks");
       await swipe(page, TASK.opaque, 120);
       await expect(page.locator(`[data-swipe-task="${TASK.opaque}"]`)).toHaveAttribute("data-open", "leading");
