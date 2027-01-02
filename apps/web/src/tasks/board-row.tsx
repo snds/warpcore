@@ -58,9 +58,11 @@ export function ChatQuestionOnBoard({ chat, project, phone }: { chat: Session; p
       leading={<StatusOrb state="needs-you" size="sm" />}
       action={
         // In line with the rows that have a menu after their action, which shows on hover.
-        <a href={sessionPath(chat.id)} aria-label={`Answer: ${title}`} className={buttonVariants({ variant: "secondary", size: "sm" })}>
-          Answer
-        </a>
+        <span className={phone ? undefined : "me-8"}>
+          <a href={sessionPath(chat.id)} aria-label={`Answer: ${title}`} className={buttonVariants({ variant: "secondary", size: "sm" })}>
+            Answer
+          </a>
+        </span>
       }
     />
   );
